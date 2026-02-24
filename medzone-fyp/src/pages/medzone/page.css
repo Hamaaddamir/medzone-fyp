@@ -1,0 +1,17 @@
+.page {
+  padding: 40px;
+}
+
+.page h2 {
+  margin-bottom: 20px;
+  color: #0f766e;
+}
+
+
+.card {
+  background: #abb6c1;
+  padding: 16px;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+}

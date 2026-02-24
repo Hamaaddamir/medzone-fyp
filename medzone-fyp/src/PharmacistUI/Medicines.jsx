@@ -1,0 +1,342 @@
+import { useState, useEffect } from 'react';
+import medicineService from '../services/medicine.service';
+import "./pharmacist.css";
+
+function Medicines() {
+  const [medicines, setMedicines] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [showModal, setShowModal] = useState(false);
+  const [editingMedicine, setEditingMedicine] = useState(null);
+  const [formData, setFormData] = useState({
+    name: '',
+    price: '',
+    stockQuantity: '',
+    prescriptionRequired: false,
+    category: 'Other',
+    expiryDate: '',
+    description: '',
+    image: '',
+  });
+
+  const categories = [
+    'Pain Relief',
+    'Antibiotics',
+    'Vitamins',
+    'First Aid',
+    'Diabetes',
+    'Heart',
+    'Digestive',
+    'Respiratory',
+    'Other',
+  ];
+
+  useEffect(() => {
+    fetchMedicines();
+  }, []);
+
+  const fetchMedicines = async () => {
+    try {
+      setLoading(true);
+      const response = await medicineService.getMedicines();
+      setMedicines(response.data || []);
+      setError('');
+    } catch (err) {
+      setError(err.message || 'Failed to fetch medicines');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleInputChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    setFormData({
+      ...formData,
+      [name]: type === 'checkbox' ? checked : value,
+    });
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    try {
+      if (editingMedicine) {
+        await medicineService.updateMedicine(editingMedicine._id, formData);
+      } else {
+        await medicineService.addMedicine(formData);
+      }
+
+      fetchMedicines();
+      closeModal();
+    } catch (err) {
+      setError(err.message || 'Failed to save medicine');
+    }
+  };
+
+  const handleEdit = (medicine) => {
+    setEditingMedicine(medicine);
+    setFormData({
+      name: medicine.name,
+      price: medicine.price,
+      stockQuantity: medicine.stockQuantity,
+      prescriptionRequired: medicine.prescriptionRequired,
+      category: medicine.category,
+      expiryDate: medicine.expiryDate ? medicine.expiryDate.split('T')[0] : '',
+      description: medicine.description || '',
+      image: medicine.image || '',
+    });
+    setShowModal(true);
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm('Are you sure you want to delete this medicine?')) {
+      return;
+    }
+
+    try {
+      await medicineService.deleteMedicine(id);
+      fetchMedicines();
+    } catch (err) {
+      setError(err.message || 'Failed to delete medicine');
+    }
+  };
+
+  const openAddModal = () => {
+    setEditingMedicine(null);
+    setFormData({
+      name: '',
+      price: '',
+      stockQuantity: '',
+      prescriptionRequired: false,
+      category: 'Other',
+      expiryDate: '',
+      description: '',
+      image: '',
+    });
+    setShowModal(true);
+  };
+
+  const closeModal = () => {
+    setShowModal(false);
+    setEditingMedicine(null);
+    setError('');
+  };
+
+  return (
+    <>
+
+
+      <div className="pharmacist-container">
+        <div className="page-header">
+          <h2>Manage Medicines</h2>
+          <button onClick={openAddModal} className="btn-primary">
+            + Add New Medicine
+          </button>
+        </div>
+
+        {error && <div className="error-message">{error}</div>}
+
+        {loading ? (
+          <div className="loading">Loading medicines...</div>
+        ) : medicines.length === 0 ? (
+          <div className="empty-state">
+            <p>No medicines added yet.</p>
+            <button onClick={openAddModal} className="btn-primary">
+              Add Your First Medicine
+            </button>
+          </div>
+        ) : (
+          <div className="medicines-grid">
+            {medicines.map((medicine) => (
+              <div key={medicine._id} className="medicine-card">
+                {medicine.image && (
+                  <div className="medicine-image">
+                    <img src={medicine.image} alt={medicine.name} />
+                  </div>
+                )}
+                <div className="medicine-content">
+                  <h3>{medicine.name}</h3>
+                  <p className="medicine-category">{medicine.category}</p>
+                  {medicine.description && (
+                    <p className="medicine-description">{medicine.description}</p>
+                  )}
+
+                  <div className="medicine-details">
+                    <div className="detail-item">
+                      <span className="label">Price:</span>
+                      <span className="value">Rs. {medicine.price}</span>
+                    </div>
+                    <div className="detail-item">
+                      <span className="label">Stock:</span>
+                      <span className={`value ${medicine.stockQuantity < 10 ? 'low-stock' : ''}`}>
+                        {medicine.stockQuantity} units
+                      </span>
+                    </div>
+                    <div className="detail-item">
+                      <span className="label">Expiry:</span>
+                      <span className="value">
+                        {new Date(medicine.expiryDate).toLocaleDateString()}
+                      </span>
+                    </div>
+                    <div className="detail-item">
+                      <span className="label">Prescription:</span>
+                      <span className={`badge ${medicine.prescriptionRequired ? 'badge-required' : 'badge-not-required'}`}>
+                        {medicine.prescriptionRequired ? 'Required' : 'Not Required'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="medicine-actions">
+                    <button onClick={() => handleEdit(medicine)} className="btn-edit">
+                      Edit
+                    </button>
+                    <button onClick={() => handleDelete(medicine._id)} className="btn-delete">
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Add/Edit Medicine Modal */}
+        {showModal && (
+          <div className="modal-overlay" onClick={closeModal}>
+            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <h3>{editingMedicine ? 'Edit Medicine' : 'Add New Medicine'}</h3>
+                <button onClick={closeModal} className="modal-close">&times;</button>
+              </div>
+
+              <form onSubmit={handleSubmit} className="medicine-form">
+                <div className="form-row">
+                  <div className="form-group">
+                    <label htmlFor="name">Medicine Name *</label>
+                    <input
+                      type="text"
+                      id="name"
+                      name="name"
+                      value={formData.name}
+                      onChange={handleInputChange}
+                      required
+                      placeholder="Enter medicine name"
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label htmlFor="category">Category *</label>
+                    <select
+                      id="category"
+                      name="category"
+                      value={formData.category}
+                      onChange={handleInputChange}
+                      required
+                    >
+                      {categories.map((cat) => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="form-row">
+                  <div className="form-group">
+                    <label htmlFor="price">Price (Rs.) *</label>
+                    <input
+                      type="number"
+                      id="price"
+                      name="price"
+                      value={formData.price}
+                      onChange={handleInputChange}
+                      required
+                      min="0"
+                      step="0.01"
+                      placeholder="0.00"
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label htmlFor="stockQuantity">Stock Quantity *</label>
+                    <input
+                      type="number"
+                      id="stockQuantity"
+                      name="stockQuantity"
+                      value={formData.stockQuantity}
+                      onChange={handleInputChange}
+                      required
+                      min="0"
+                      placeholder="0"
+                    />
+                  </div>
+                </div>
+
+                <div className="form-row">
+                  <div className="form-group">
+                    <label htmlFor="expiryDate">Expiry Date *</label>
+                    <input
+                      type="date"
+                      id="expiryDate"
+                      name="expiryDate"
+                      value={formData.expiryDate}
+                      onChange={handleInputChange}
+                      required
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label htmlFor="image">Image URL</label>
+                    <input
+                      type="url"
+                      id="image"
+                      name="image"
+                      value={formData.image}
+                      onChange={handleInputChange}
+                      placeholder="https://example.com/image.jpg"
+                    />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="description">Description</label>
+                  <textarea
+                    id="description"
+                    name="description"
+                    value={formData.description}
+                    onChange={handleInputChange}
+                    rows="3"
+                    placeholder="Enter medicine description (optional)"
+                  />
+                </div>
+
+                <div className="form-group checkbox-group">
+                  <label>
+                    <input
+                      type="checkbox"
+                      name="prescriptionRequired"
+                      checked={formData.prescriptionRequired}
+                      onChange={handleInputChange}
+                    />
+                    <span>Prescription Required</span>
+                  </label>
+                </div>
+
+                <div className="modal-actions">
+                  <button type="button" onClick={closeModal} className="btn-secondary">
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn-primary">
+                    {editingMedicine ? 'Update Medicine' : 'Add Medicine'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+export default Medicines;

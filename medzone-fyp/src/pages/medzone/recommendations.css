@@ -1,0 +1,19 @@
+.recommendations {
+  padding: 20px;
+}
+
+.recommend-card {
+  background: rgb(220, 219, 219);
+  padding: 15px;
+  margin-top: 15px;
+  border-left: 5px solid #0a9396;
+}
+
+.recommend-card h4 {
+  margin-bottom: 8px;
+}
+
+.warning {
+  color: red;
+  font-weight: bold;
+}

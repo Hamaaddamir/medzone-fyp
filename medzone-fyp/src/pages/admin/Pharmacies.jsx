@@ -1,0 +1,165 @@
+import { useState, useEffect } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
+import adminService from '../../services/admin.service';
+import './AdminPages.css';
+
+function Pharmacies() {
+    const { user } = useAuth();
+    const navigate = useNavigate();
+    const [pendingPharmacists, setPendingPharmacists] = useState([]);
+    const [allPharmacists, setAllPharmacists] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [activeTab, setActiveTab] = useState('pending');
+
+    useEffect(() => {
+        if (!user || user.role !== 'admin') {
+            navigate('/login');
+            return;
+        }
+        fetchData();
+    }, [user, navigate]);
+
+    const fetchData = async () => {
+        setLoading(true);
+        setError('');
+        try {
+            const [pending, all] = await Promise.all([
+                adminService.getPendingPharmacists(),
+                adminService.getAllPharmacists(),
+            ]);
+            setPendingPharmacists(pending.data);
+            setAllPharmacists(all.data);
+        } catch (err) {
+            setError(err.message || 'Failed to load data');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleApprove = async (id) => {
+        try {
+            await adminService.approvePharmacist(id);
+            fetchData();
+        } catch (err) {
+            setError(err.message || 'Failed to approve pharmacist');
+        }
+    };
+
+    const handleReject = async (id) => {
+        if (window.confirm('Are you sure you want to reject this pharmacist application?')) {
+            try {
+                await adminService.rejectPharmacist(id);
+                fetchData();
+            } catch (err) {
+                setError(err.message || 'Failed to reject pharmacist');
+            }
+        }
+    };
+
+    if (loading) {
+        return <div className="admin-loading">Loading...</div>;
+    }
+
+    return (
+        <div className="admin-page">
+            <div className="page-header">
+                <h1>Pharmacy Management</h1>
+                <p>Manage pharmacy registrations and approvals</p>
+            </div>
+
+            {error && <div className="error-message">{error}</div>}
+
+            <div className="admin-tabs">
+                <button
+                    className={`tab-button ${activeTab === 'pending' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('pending')}
+                >
+                    Pending Approvals ({pendingPharmacists.length})
+                </button>
+                <button
+                    className={`tab-button ${activeTab === 'all' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('all')}
+                >
+                    All Pharmacies ({allPharmacists.length})
+                </button>
+            </div>
+
+            <div className="admin-content">
+                {activeTab === 'pending' && (
+                    <div className="pharmacist-list">
+                        <h2>Pending Applications</h2>
+                        {pendingPharmacists.length === 0 ? (
+                            <p className="no-data">No pending applications</p>
+                        ) : (
+                            <div className="pharmacist-grid">
+                                {pendingPharmacists.map((pharmacist) => (
+                                    <div key={pharmacist._id} className="pharmacist-card">
+                                        <div className="card-header">
+                                            <h3>{pharmacist.name}</h3>
+                                            <span className="badge pending">Pending</span>
+                                        </div>
+                                        <div className="card-body">
+                                            <p><strong>Email:</strong> {pharmacist.email}</p>
+                                            <p><strong>Pharmacy:</strong> {pharmacist.pharmacyName}</p>
+                                            <p><strong>License:</strong> {pharmacist.licenseNumber}</p>
+                                            <p><strong>Applied:</strong> {new Date(pharmacist.createdAt).toLocaleDateString()}</p>
+                                        </div>
+                                        <div className="card-actions">
+                                            <button
+                                                className="btn-approve"
+                                                onClick={() => handleApprove(pharmacist._id)}
+                                            >
+                                                Approve
+                                            </button>
+                                            <button
+                                                className="btn-reject"
+                                                onClick={() => handleReject(pharmacist._id)}
+                                            >
+                                                Reject
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {activeTab === 'all' && (
+                    <div className="pharmacist-list">
+                        <h2>All Pharmacies</h2>
+                        {allPharmacists.length === 0 ? (
+                            <p className="no-data">No pharmacies found</p>
+                        ) : (
+                            <div className="pharmacist-grid">
+                                {allPharmacists.map((pharmacist) => (
+                                    <div key={pharmacist._id} className="pharmacist-card">
+                                        <div className="card-header">
+                                            <h3>{pharmacist.name}</h3>
+                                            <span className={`badge ${pharmacist.isApproved ? 'approved' : 'pending'}`}>
+                                                {pharmacist.isApproved ? 'Approved' : 'Pending'}
+                                            </span>
+                                        </div>
+                                        <div className="card-body">
+                                            <p><strong>Email:</strong> {pharmacist.email}</p>
+                                            <p><strong>Pharmacy:</strong> {pharmacist.pharmacyName}</p>
+                                            <p><strong>License:</strong> {pharmacist.licenseNumber}</p>
+                                            <p><strong>Joined:</strong> {new Date(pharmacist.createdAt).toLocaleDateString()}</p>
+                                            {pharmacist.subscriptionPlan && (
+                                                <p><strong>Plan:</strong> {pharmacist.subscriptionPlan}</p>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+export default Pharmacies;

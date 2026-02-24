@@ -1,0 +1,56 @@
+import api from './api';
+
+const medicineService = {
+    // Get all medicines for pharmacist
+    getMedicines: async () => {
+        try {
+            const response = await api.get('/medicines');
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to fetch medicines' };
+        }
+    },
+
+    // Search medicines (Public)
+    searchMedicines: async (query = '') => {
+        try {
+            const response = await api.get(`/medicines/search?q=${query}`);
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to search medicines' };
+        }
+    },
+
+
+    // Add new medicine
+    addMedicine: async (medicineData) => {
+        try {
+            const response = await api.post('/medicines', medicineData);
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to add medicine' };
+        }
+    },
+
+    // Update medicine
+    updateMedicine: async (id, medicineData) => {
+        try {
+            const response = await api.put(`/medicines/${id}`, medicineData);
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to update medicine' };
+        }
+    },
+
+    // Delete medicine
+    deleteMedicine: async (id) => {
+        try {
+            const response = await api.delete(`/medicines/${id}`);
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to delete medicine' };
+        }
+    },
+};
+
+export default medicineService;
