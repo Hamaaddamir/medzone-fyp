@@ -1,53 +1,106 @@
 import { NavLink } from "react-router-dom";
+import { useState, useContext } from "react";
+import { useSocket } from "../../context/SocketContext";
 import MedicineSearch from "./medicinesearch";
 import "./UserNav.css";
 
 function UserNav() {
+    const [menuOpen, setMenuOpen] = useState(false);
+    const socketCtx = useSocket();
+    const unreadNotifCount = socketCtx?.unreadNotifCount || 0;
+
     return (
         <div className="user-nav-wrapper">
-            <nav className="user-nav">
-                <div className="nav-links">
-                    <NavLink
-                        to="/medzone"
-                        end
-                        className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
-                    >
-                        Home
-                    </NavLink>
-                    <NavLink
-                        to="/medzone/pharmacies"
-                        className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
-                    >
-                        Pharmacies
-                    </NavLink>
-                    <NavLink
-                        to="/medzone/medicines"
-                        className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
-                    >
-                        Medicines
-                    </NavLink>
-                    <NavLink
-                        to="/medzone/emergency"
-                        className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
-                    >
-                        Emergency
-                    </NavLink>
-                    <NavLink
-                        to="/medzone/track-order"
-                        className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
-                    >
-                        Track Order
-                    </NavLink>
-                    <NavLink
-                        to="/medzone/about"
-                        className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
-                    >
-                        About
-                    </NavLink>
+            <div className="container-fluid px-3 px-md-4">
+                <div className="d-flex align-items-center py-2">
+                    {/* Left Spacer for centering */}
+                    <div className="d-none d-md-block flex-grow-1" style={{ flexBasis: 0 }}></div>
+
+                    {/* Nav Links (Centered) */}
+                    <nav className={`user-nav-links ${menuOpen ? 'open' : ''} justify-content-center`}>
+                        <NavLink
+                            to="/medzone"
+                            end
+                            className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
+                            onClick={() => setMenuOpen(false)}
+                        >
+                            <i className="bi bi-house-door me-1"></i>Home
+                        </NavLink>
+                        <NavLink
+                            to="/medzone/pharmacies"
+                            className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
+                            onClick={() => setMenuOpen(false)}
+                        >
+                            <i className="bi bi-hospital me-1"></i>Pharmacies
+                        </NavLink>
+                        <NavLink
+                            to="/medzone/medicines"
+                            className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
+                            onClick={() => setMenuOpen(false)}
+                        >
+                            <i className="bi bi-capsule me-1"></i>Medicines
+                        </NavLink>
+                        <NavLink
+                            to="/medzone/emergency"
+                            className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
+                            onClick={() => setMenuOpen(false)}
+                        >
+                            <i className="bi bi-heart-pulse me-1"></i>Emergency
+                        </NavLink>
+                        <NavLink
+                            to="/medzone/chats"
+                            className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
+                            onClick={() => setMenuOpen(false)}
+                        >
+                            <i className="bi bi-chat-dots me-1"></i>Chats
+                        </NavLink>
+                        <NavLink
+                            to="/medzone/track-order"
+                            className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
+                            onClick={() => setMenuOpen(false)}
+                        >
+                            <i className="bi bi-geo-alt me-1"></i>Track Order
+                        </NavLink>
+                        <NavLink
+                            to="/medzone/notifications"
+                            className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
+                            onClick={() => setMenuOpen(false)}
+                        >
+                            <i className="bi bi-bell me-1"></i>Notifications
+                            {unreadNotifCount > 0 && (
+                                <span className="nav-badge">{unreadNotifCount}</span>
+                            )}
+                        </NavLink>
+                        <NavLink
+                            to="/medzone/about"
+                            className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
+                            onClick={() => setMenuOpen(false)}
+                        >
+                            <i className="bi bi-info-circle me-1"></i>About
+                        </NavLink>
+                    </nav>
+
+                    {/* Right side: search + hamburger */}
+                    <div className="d-flex align-items-center justify-content-end gap-2 flex-grow-1" style={{ flexBasis: 0 }}>
+                        <div className="nav-search d-none d-lg-flex">
+                            <MedicineSearch />
+                        </div>
+                        <button
+                            className="navbar-toggler-btn d-flex d-md-none ms-auto"
+                            onClick={() => setMenuOpen(!menuOpen)}
+                            aria-label="Toggle navigation"
+                        >
+                            <i className={`bi ${menuOpen ? 'bi-x-lg' : 'bi-list'}`}></i>
+                        </button>
+                    </div>
                 </div>
-            </nav>
-            <div className="nav-search">
-                <MedicineSearch />
+
+                {/* Mobile Search Bar */}
+                {menuOpen && (
+                    <div className="d-block d-lg-none pb-2">
+                        <MedicineSearch />
+                    </div>
+                )}
             </div>
         </div>
     );

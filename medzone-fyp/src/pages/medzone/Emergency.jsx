@@ -1,7 +1,227 @@
+import { useState, useEffect } from "react";
+import medicineService from "../../services/medicine.service";
+import orderService from "../../services/order.service";
+import "./user-emergency.css";
+import "./user-medicines.css";
+
 function Emergency() {
-  return <div className="page">
-  <h2>Emergency MeDZone</h2>
-  <p>MeDZone is an AI-assisted medical support system...</p>
-</div>
+  const [medicines, setMedicines] = useState([]);
+  const [quantities, setQuantities] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Order modal
+  const [showModal, setShowModal] = useState(false);
+  const [selectedMed, setSelectedMed] = useState(null);
+  const [orderForm, setOrderForm] = useState({
+    street: "", city: "", state: "", zipCode: "", contactNumber: "", paymentMethod: "COD",
+  });
+  const [orderLoading, setOrderLoading] = useState(false);
+  const [orderSuccess, setOrderSuccess] = useState("");
+  const [orderError, setOrderError] = useState("");
+
+  useEffect(() => {
+    const fetchEmergencyMedicines = async () => {
+      try {
+        setLoading(true);
+        const response = await medicineService.getEmergencyMedicines();
+        const meds = response.data || [];
+        setMedicines(meds);
+        const qMap = {};
+        meds.forEach((m) => (qMap[m._id] = 1));
+        setQuantities(qMap);
+      } catch (err) {
+        setError("Failed to load emergency medicines.");
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchEmergencyMedicines();
+  }, []);
+
+  const changeQty = (id, delta) => {
+    setQuantities((prev) => {
+      const med = medicines.find((m) => m._id === id);
+      const max = med?.stockQuantity || 1;
+      return { ...prev, [id]: Math.max(1, Math.min(max, (prev[id] || 1) + delta)) };
+    });
+  };
+
+  const openOrderModal = (med) => {
+    setSelectedMed(med);
+    setOrderSuccess("");
+    setOrderError("");
+    setShowModal(true);
+  };
+
+  const handleFormChange = (e) => {
+    setOrderForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+  };
+
+  const handlePlaceOrder = async (e) => {
+    e.preventDefault();
+    setOrderLoading(true);
+    setOrderError("");
+    setOrderSuccess("");
+    try {
+      await orderService.placeOrder({
+        medicines: [{ medicineId: selectedMed._id, quantity: quantities[selectedMed._id] || 1 }],
+        deliveryAddress: { street: orderForm.street, city: orderForm.city, state: orderForm.state, zipCode: orderForm.zipCode },
+        contactNumber: orderForm.contactNumber,
+        paymentMethod: orderForm.paymentMethod,
+      });
+      setOrderSuccess("🎉 Emergency order placed! Priority delivery activated.");
+      const response = await medicineService.getEmergencyMedicines();
+      const meds = response.data || [];
+      setMedicines(meds);
+      const qMap = {};
+      meds.forEach((m) => (qMap[m._id] = 1));
+      setQuantities(qMap);
+    } catch (err) {
+      setOrderError(err.message || "Failed to place order. Please log in first.");
+    } finally {
+      setOrderLoading(false);
+    }
+  };
+
+  const orderTotal = selectedMed
+    ? (selectedMed.price * (quantities[selectedMed._id] || 1)).toFixed(2)
+    : "0";
+
+  return (
+    <div className="emergency-page">
+      {/* Emergency Header */}
+      <div className="emergency-header">
+        <div className="emergency-header-icon">🚨</div>
+        <div className="emergency-header-info">
+          <h2>Emergency Medicines</h2>
+          <p>Priority delivery — these medicines are marked for urgent needs</p>
+        </div>
+      </div>
+
+      <div className="emergency-subtitle">
+        Available now for fast delivery
+        {!loading && <span className="emergency-count">{medicines.length} medicines</span>}
+      </div>
+
+      {loading && <div className="loading-spinner">Loading emergency medicines…</div>}
+      {!loading && error && <div className="error-banner">{error}</div>}
+
+      {!loading && !error && medicines.length === 0 && (
+        <div className="emergency-empty">
+          <div className="empty-icon">🚑</div>
+          <p>No emergency medicines available right now.</p>
+        </div>
+      )}
+
+      {!loading && !error && medicines.length > 0 && (
+        <div className="user-medicines-grid">
+          {medicines.map((med) => {
+            const isLowStock = med.stockQuantity <= 2;
+            const outOfStock = med.stockQuantity === 0;
+            return (
+              <div className="emergency-card" key={med._id}>
+                <span className="emergency-badge-priority">🚨 Priority</span>
+                <div className="med-card-image">
+                  {med.image ? <img src={med.image} alt={med.name} /> : <span className="med-placeholder-icon">💊</span>}
+                  <div className="med-badges">
+                    {isLowStock && !outOfStock && <span className="badge-low-stock">Low Stock</span>}
+                    {med.prescriptionRequired && <span className="badge-prescription">Rx Required</span>}
+                  </div>
+                </div>
+                <div className="med-card-body">
+                  <div className="med-card-name">{med.name}</div>
+                  <div className="med-card-category">{med.category}</div>
+                  {med.description && <div className="med-card-description">{med.description}</div>}
+                  <div className="med-card-pharmacy">{med.pharmacistId?.pharmacyName || "Unknown Pharmacy"}</div>
+                  <div className="med-card-meta">
+                    <span className="med-card-price">Rs. {med.price}</span>
+                    <span className={`med-card-stock${isLowStock ? " low" : ""}`}>
+                      {outOfStock ? "Out of stock" : `${med.stockQuantity} in stock`}
+                    </span>
+                  </div>
+                  <div className="med-card-order-row">
+                    <div className="qty-controls">
+                      <button className="qty-btn" onClick={() => changeQty(med._id, -1)} disabled={outOfStock}>−</button>
+                      <span className="qty-display">{quantities[med._id] || 1}</span>
+                      <button className="qty-btn" onClick={() => changeQty(med._id, 1)} disabled={outOfStock}>+</button>
+                    </div>
+                    <button className="btn-add-to-order" disabled={outOfStock} onClick={() => openOrderModal(med)}>
+                      {outOfStock ? "Out of Stock" : "🚨 Order Now"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Order Modal */}
+      {showModal && selectedMed && (
+        <div className="order-modal-overlay" onClick={() => setShowModal(false)}>
+          <div className="order-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="order-modal-header">
+              <h3>🚨 Emergency Order</h3>
+              <button className="modal-close-btn" onClick={() => setShowModal(false)}>✕</button>
+            </div>
+            <div className="order-modal-body">
+              {orderSuccess && <div className="order-success-msg">{orderSuccess}</div>}
+              {orderError && <div className="order-error-msg">{orderError}</div>}
+              <div className="order-summary-section" style={{ background: "#fef2f2", borderColor: "#fecaca" }}>
+                <h4>Order Summary</h4>
+                <div className="order-summary-item"><span>{selectedMed.name}</span><span>x{quantities[selectedMed._id] || 1}</span></div>
+                <div className="order-summary-item"><span>Unit Price</span><span>Rs. {selectedMed.price}</span></div>
+                <div className="order-total-row" style={{ color: "#dc2626", borderColor: "#fecaca" }}><span>Total</span><span>Rs. {orderTotal}</span></div>
+              </div>
+              <form onSubmit={handlePlaceOrder}>
+                <div className="modal-form-group">
+                  <label>Street Address *</label>
+                  <input name="street" required placeholder="e.g. 123 Main Street" value={orderForm.street} onChange={handleFormChange} />
+                </div>
+                <div className="form-row-2">
+                  <div className="modal-form-group">
+                    <label>City *</label>
+                    <input name="city" required placeholder="City" value={orderForm.city} onChange={handleFormChange} />
+                  </div>
+                  <div className="modal-form-group">
+                    <label>State</label>
+                    <input name="state" placeholder="State" value={orderForm.state} onChange={handleFormChange} />
+                  </div>
+                </div>
+                <div className="form-row-2">
+                  <div className="modal-form-group">
+                    <label>ZIP Code</label>
+                    <input name="zipCode" placeholder="ZIP" value={orderForm.zipCode} onChange={handleFormChange} />
+                  </div>
+                  <div className="modal-form-group">
+                    <label>Contact Number *</label>
+                    <input name="contactNumber" required placeholder="03XX-XXXXXXX" value={orderForm.contactNumber} onChange={handleFormChange} />
+                  </div>
+                </div>
+                <div className="modal-form-group">
+                  <label>Payment Method</label>
+                  <div className="payment-options">
+                    <div className="payment-option">
+                      <input type="radio" id="emg-cod" name="paymentMethod" value="COD" checked={orderForm.paymentMethod === "COD"} onChange={handleFormChange} />
+                      <label htmlFor="emg-cod"><span className="pay-icon">💵</span>Cash on Delivery</label>
+                    </div>
+                    <div className="payment-option">
+                      <input type="radio" id="emg-online" name="paymentMethod" value="Online" checked={orderForm.paymentMethod === "Online"} onChange={handleFormChange} />
+                      <label htmlFor="emg-online"><span className="pay-icon">💳</span>Pay Online</label>
+                    </div>
+                  </div>
+                </div>
+                <button type="submit" className="btn-place-order" disabled={orderLoading || !!orderSuccess} style={{ background: orderLoading || orderSuccess ? undefined : "linear-gradient(135deg, #dc2626, #ef4444)", boxShadow: "0 6px 20px rgba(220,38,38,0.3)" }}>
+                  {orderLoading ? "Placing Order…" : `🚨 Confirm Emergency Order — Rs. ${orderTotal}`}
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
+
 export default Emergency;

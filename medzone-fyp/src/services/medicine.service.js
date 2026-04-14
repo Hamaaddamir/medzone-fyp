@@ -21,6 +21,16 @@ const medicineService = {
         }
     },
 
+    // Get emergency medicines (Public)
+    getEmergencyMedicines: async () => {
+        try {
+            const response = await api.get('/medicines/emergency');
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to fetch emergency medicines' };
+        }
+    },
+
 
     // Add new medicine
     addMedicine: async (medicineData) => {

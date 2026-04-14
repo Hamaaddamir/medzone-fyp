@@ -36,7 +36,7 @@ function PharmacistHeader() {
             </div>
           </button>
           {showDropdown && (
-            <div className="dropdown-menu">
+            <div className="dropdown-menu show">
               <div className="dropdown-header">
                 <p className="dropdown-name">{user?.name}</p>
                 <p className="dropdown-email">{user?.email}</p>

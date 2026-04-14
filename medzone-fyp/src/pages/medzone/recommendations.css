@@ -1,19 +1,88 @@
+/* =============================================
+   Recommendations Styling - Premium
+   ============================================= */
+
 .recommendations {
-  padding: 20px;
+    padding: 32px;
+    min-height: calc(100vh - 130px);
+    background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 60%, #ecfdf5 100%);
+}
+
+.recommendations h2 {
+    font-size: 2rem;
+    font-weight: 800;
+    margin-bottom: 24px;
+    background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.recommendation-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 20px;
 }
 
 .recommend-card {
-  background: rgb(220, 219, 219);
-  padding: 15px;
-  margin-top: 15px;
-  border-left: 5px solid #0a9396;
+    background: #ffffff;
+    padding: 24px;
+    border-radius: 16px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+    border: 1px solid #e5f3ee;
+    border-left: 6px solid #10b981;
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.recommend-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 16px 36px rgba(16, 185, 129, 0.12);
 }
 
 .recommend-card h4 {
-  margin-bottom: 8px;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #111827;
+    margin-bottom: 12px;
+}
+
+.recommend-card p {
+    color: #4b5563;
+    line-height: 1.6;
+    margin-bottom: 10px;
+    font-size: 0.95rem;
 }
 
 .warning {
-  color: red;
-  font-weight: bold;
+    color: #dc2626;
+    font-weight: 600;
+    background: #fee2e2;
+    padding: 6px 12px;
+    border-radius: 8px;
+    display: inline-block;
+    margin-top: 8px;
+    font-size: 0.85rem;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .recommendations {
+        padding: 16px;
+    }
+
+    .recommendations h2 {
+        font-size: 1.5rem;
+    }
+
+    .recommendation-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .recommend-card {
+        padding: 16px;
+        border-radius: 12px;
+    }
+
+    .recommend-card h4 {
+        font-size: 1.1rem;
+    }
 }

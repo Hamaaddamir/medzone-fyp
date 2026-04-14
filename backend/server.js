@@ -1,4 +1,5 @@
 import express from 'express';
+import { createServer } from 'http';
 import dotenv from 'dotenv';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -7,6 +8,10 @@ import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
 import medicineRoutes from './routes/medicine.js';
 import orderRoutes from './routes/order.js';
+import pharmaciesRoutes from './routes/pharmacies.js';
+import chatRoutes from './routes/chat.js';
+import notificationRoutes from './routes/notification.js';
+import { initSocket } from './socket.js';
 
 // Load env vars
 dotenv.config();
@@ -52,6 +57,9 @@ app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/medicines', medicineRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/pharmacies', pharmaciesRoutes);
+app.use('/api/chat', chatRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Health check route
 app.get('/api/health', (req, res) => {
@@ -73,6 +81,10 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
+// Create HTTP server and attach Socket.io
+const server = createServer(app);
+initSocket(server);
+
+server.listen(PORT, () => {
     console.log(`Server running in ${process.env.NODE_ENV} mode on port ${PORT}`);
 });

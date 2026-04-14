@@ -1,6 +1,30 @@
 import api from './api';
 
 const orderService = {
+    // ── USER METHODS ─────────────────────────────────────────────────────────
+
+    // Place a new order (user)
+    placeOrder: async (orderData) => {
+        try {
+            const response = await api.post('/orders/user', orderData);
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to place order' };
+        }
+    },
+
+    // Get current user's orders
+    getMyOrders: async () => {
+        try {
+            const response = await api.get('/orders/user/my');
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to fetch your orders' };
+        }
+    },
+
+    // ── PHARMACIST METHODS ───────────────────────────────────────────────────
+
     // Get all orders for pharmacist
     getOrders: async (filters = {}) => {
         try {

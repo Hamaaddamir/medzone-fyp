@@ -15,12 +15,15 @@ router.get('/search', async (req, res) => {
 
         if (q) {
             query = {
+                isEmergency: { $ne: true },
                 $or: [
                     { name: { $regex: q, $options: 'i' } },
                     { category: { $regex: q, $options: 'i' } },
                     { description: { $regex: q, $options: 'i' } }
                 ]
             };
+        } else {
+            query = { isEmergency: { $ne: true } };
         }
 
         const medicines = await Medicine.find(query)
@@ -36,6 +39,29 @@ router.get('/search', async (req, res) => {
         res.status(500).json({
             success: false,
             message: 'Failed to search medicines',
+            error: error.message,
+        });
+    }
+});
+
+// @route   GET /api/medicines/emergency
+// @desc    Get all emergency medicines (Public)
+// @access  Public
+router.get('/emergency', async (req, res) => {
+    try {
+        const medicines = await Medicine.find({ isEmergency: true, stockQuantity: { $gt: 0 } })
+            .populate('pharmacistId', 'pharmacyName name')
+            .sort({ createdAt: -1 });
+
+        res.json({
+            success: true,
+            count: medicines.length,
+            data: medicines,
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: 'Failed to fetch emergency medicines',
             error: error.message,
         });
     }

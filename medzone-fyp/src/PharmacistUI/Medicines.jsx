@@ -13,6 +13,7 @@ function Medicines() {
     price: '',
     stockQuantity: '',
     prescriptionRequired: false,
+    isEmergency: false,
     category: 'Other',
     expiryDate: '',
     description: '',
@@ -81,6 +82,7 @@ function Medicines() {
       price: medicine.price,
       stockQuantity: medicine.stockQuantity,
       prescriptionRequired: medicine.prescriptionRequired,
+      isEmergency: medicine.isEmergency || false,
       category: medicine.category,
       expiryDate: medicine.expiryDate ? medicine.expiryDate.split('T')[0] : '',
       description: medicine.description || '',
@@ -109,6 +111,7 @@ function Medicines() {
       price: '',
       stockQuantity: '',
       prescriptionRequired: false,
+      isEmergency: false,
       category: 'Other',
       expiryDate: '',
       description: '',
@@ -156,7 +159,10 @@ function Medicines() {
                   </div>
                 )}
                 <div className="medicine-content">
-                  <h3>{medicine.name}</h3>
+                  <h3>
+                    {medicine.name}
+                    {medicine.isEmergency && <span className="badge badge-emergency" style={{ marginLeft: '8px', background: '#fee2e2', color: '#dc2626', padding: '2px 8px', borderRadius: '4px', fontSize: '0.72rem', fontWeight: 700 }}>🚨 Emergency</span>}
+                  </h3>
                   <p className="medicine-category">{medicine.category}</p>
                   {medicine.description && (
                     <p className="medicine-description">{medicine.description}</p>
@@ -169,8 +175,10 @@ function Medicines() {
                     </div>
                     <div className="detail-item">
                       <span className="label">Stock:</span>
-                      <span className={`value ${medicine.stockQuantity < 10 ? 'low-stock' : ''}`}>
+                      <span className={`value ${medicine.stockQuantity <= 2 ? 'low-stock' : ''}`}>
                         {medicine.stockQuantity} units
+                        {medicine.stockQuantity <= 2 && medicine.stockQuantity > 0 && ' ⚠ Low Stock'}
+                        {medicine.stockQuantity === 0 && ' ❌ Out of Stock'}
                       </span>
                     </div>
                     <div className="detail-item">
@@ -319,6 +327,18 @@ function Medicines() {
                       onChange={handleInputChange}
                     />
                     <span>Prescription Required</span>
+                  </label>
+                </div>
+
+                <div className="form-group checkbox-group">
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      name="isEmergency"
+                      checked={formData.isEmergency}
+                      onChange={handleInputChange}
+                    />
+                    <span>🚨 Emergency Medicine (Priority Delivery)</span>
                   </label>
                 </div>
 

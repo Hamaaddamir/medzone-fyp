@@ -38,6 +38,10 @@ const medicineSchema = new mongoose.Schema({
         type: String,
         default: '',
     },
+    isEmergency: {
+        type: Boolean,
+        default: false,
+    },
     pharmacistId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',

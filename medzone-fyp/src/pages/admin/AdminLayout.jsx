@@ -1,0 +1,110 @@
+import { useAuth } from '../../context/AuthContext';
+import { useNavigate, Link, Outlet, useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import './AdminDashboard.css';
+
+function AdminLayout() {
+    const { user, logout } = useAuth();
+    const navigate = useNavigate();
+    const location = useLocation();
+    const [sidebarOpen, setSidebarOpen] = useState(false);
+
+    useEffect(() => {
+        if (!user || user.role !== 'admin') {
+            navigate('/login');
+            return;
+        }
+    }, [user, navigate]);
+
+    // Close sidebar on navigation (for mobile)
+    useEffect(() => {
+        setSidebarOpen(false);
+    }, [location.pathname]);
+
+    const handleLogout = async () => {
+        await logout();
+        navigate('/login');
+    };
+
+    return (
+        <div className="admin-dashboard-layout">
+            {/* Mobile overlay */}
+            {sidebarOpen && (
+                <div 
+                    className="sidebar-overlay d-md-none" 
+                    onClick={() => setSidebarOpen(false)}
+                ></div>
+            )}
+
+            {/* Sidebar */}
+            <aside className={`admin-sidebar ${sidebarOpen ? 'open' : ''}`}>
+                <div className="sidebar-header">
+                    <div className="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h2>Admin Panel</h2>
+                            <p>MeDZone</p>
+                        </div>
+                        <button 
+                            className="sidebar-close-btn d-md-none"
+                            onClick={() => setSidebarOpen(false)}
+                        >
+                            <i className="bi bi-x-lg"></i>
+                        </button>
+                    </div>
+                </div>
+                <nav className="sidebar-nav">
+                    <Link to="/admin/dashboard" className={`nav-link ${location.pathname === '/admin/dashboard' ? 'active' : ''}`}>
+                        <span className="nav-icon">📊</span>
+                        Dashboard
+                    </Link>
+                    <Link to="/admin/pharmacies" className={`nav-link ${location.pathname === '/admin/pharmacies' ? 'active' : ''}`}>
+                        <span className="nav-icon">🏥</span>
+                        Pharmacies
+                    </Link>
+                    <Link to="/admin/users" className={`nav-link ${location.pathname === '/admin/users' ? 'active' : ''}`}>
+                        <span className="nav-icon">👥</span>
+                        Users
+                    </Link>
+                    <Link to="/admin/payments" className={`nav-link ${location.pathname === '/admin/payments' ? 'active' : ''}`}>
+                        <span className="nav-icon">💰</span>
+                        Payments
+                    </Link>
+                    <Link to="/admin/statistics" className={`nav-link ${location.pathname === '/admin/statistics' ? 'active' : ''}`}>
+                        <span className="nav-icon">📈</span>
+                        Statistics
+                    </Link>
+                </nav>
+                <div className="sidebar-footer">
+                    <button onClick={handleLogout} className="btn-logout">
+                        <i className="bi bi-box-arrow-right me-2"></i>Logout
+                    </button>
+                </div>
+            </aside>
+
+            {/* Main Content Area */}
+            <main className="admin-main">
+                {/* Mobile top bar */}
+                <div className="admin-mobile-topbar d-md-none">
+                    <button 
+                        className="sidebar-toggle-btn"
+                        onClick={() => setSidebarOpen(true)}
+                    >
+                        <i className="bi bi-list"></i>
+                    </button>
+                    <h3 className="mobile-title">Admin Panel</h3>
+                    <div className="ms-auto">
+                         <button onClick={handleLogout} className="btn btn-sm btn-outline-danger">
+                             <i className="bi bi-box-arrow-right"></i>
+                         </button>
+                    </div>
+                </div>
+
+                <div className="admin-content-wrapper">
+                    <Outlet />
+                </div>
+            </main>
+        </div>
+    );
+}
+
+export default AdminLayout;

@@ -16,51 +16,54 @@ function Header() {
 
   return (
     <header className="header">
-      <div className="header-left"></div>
+      <div className="container-fluid px-3 px-md-4">
+        <div className="d-flex justify-content-between align-items-center w-100">
+          {/* Left spacer */}
+          <div className="header-left d-none d-md-block" style={{ flex: 1 }}></div>
 
-      <div className="header-center">
-        <div className="logo">MeDZone</div>
-      </div>
+          {/* Center: Logo */}
+          <div className="header-center flex-grow-1 flex-md-grow-0 text-center">
+            <div className="logo">MeDZone</div>
+          </div>
 
-      <div className="header-search">
-        <MedicineSearch />
-      </div>
-
-      <div className="header-auth">
-        {isAuthenticated && user ? (
-          <div className="user-menu">
-            <button
-              className="user-button"
-              onClick={() => setShowDropdown(!showDropdown)}
-            >
-              <div className="user-avatar">
-                {user.name.charAt(0).toUpperCase()}
-              </div>
-              <span className="user-name">{user.name}</span>
-            </button>
-            {showDropdown && (
-              <div className="dropdown-menu">
-                <div className="dropdown-header">
-                  <p className="dropdown-name">{user.name}</p>
-                  <p className="dropdown-email">{user.email}</p>
-                </div>
-                <div className="dropdown-divider"></div>
-                <button className="dropdown-item" onClick={handleLogout}>
-                  Logout
+          {/* Right: Auth */}
+          <div className="header-auth ms-auto position-relative" style={{ flex: 1 }}>
+            {isAuthenticated && user ? (
+              <div className="user-menu d-flex justify-content-end">
+                <button
+                  className="user-button"
+                  onClick={() => setShowDropdown(!showDropdown)}
+                >
+                  <div className="user-avatar">
+                    {user.name.charAt(0).toUpperCase()}
+                  </div>
+                  <span className="user-name d-none d-sm-inline">{user.name}</span>
+                  <i className="bi bi-chevron-down text-white ms-1 d-none d-sm-inline" style={{ fontSize: '0.75rem' }}></i>
                 </button>
+                {showDropdown && (
+                  <div className="dropdown-menu show" style={{ right: 0, left: 'auto', minWidth: '220px' }}>
+                    <div className="dropdown-header">
+                      <p className="dropdown-name">{user.name}</p>
+                      <p className="dropdown-email">{user.email}</p>
+                    </div>
+                    <div className="dropdown-divider"></div>
+                    <button className="dropdown-item" onClick={handleLogout}>
+                      <i className="bi bi-box-arrow-right me-2"></i>Logout
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="auth-buttons d-flex justify-content-end gap-2">
+                <Link to="/login" className="btn-login">Login</Link>
+                <Link to="/signup" className="btn-signup d-none d-sm-inline-block">Sign Up</Link>
               </div>
             )}
           </div>
-        ) : (
-          <div className="auth-buttons">
-            <Link to="/login" className="btn-login">Login</Link>
-            <Link to="/signup" className="btn-signup">Sign Up</Link>
-          </div>
-        )}
+        </div>
       </div>
     </header>
   );
 }
 
 export default Header;
-
