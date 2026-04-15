@@ -1,9 +1,18 @@
 import express from 'express';
 import Medicine from '../models/Medicine.js';
 import { protect, authorize } from '../middleware/auth.js';
+import { uploadMedicineImage } from '../middleware/upload.js';
 
 
 const router = express.Router();
+
+const parseBoolean = (value, fallback = false) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') return value.toLowerCase() === 'true';
+    return fallback;
+};
+
+const toImageUrl = (file) => (file ? `/uploads/medicines/${file.filename}` : '');
 
 // @route   GET /api/medicines/search
 // @desc    Search medicines (Public)
@@ -95,10 +104,18 @@ router.get('/', async (req, res) => {
 // @route   POST /api/medicines
 // @desc    Add new medicine
 // @access  Private (Pharmacist)
-router.post('/', async (req, res) => {
+router.post('/', uploadMedicineImage.single('image'), async (req, res) => {
     try {
         const medicineData = {
-            ...req.body,
+            name: req.body.name,
+            price: Number(req.body.price),
+            stockQuantity: Number(req.body.stockQuantity),
+            prescriptionRequired: parseBoolean(req.body.prescriptionRequired),
+            isEmergency: parseBoolean(req.body.isEmergency),
+            category: req.body.category,
+            expiryDate: req.body.expiryDate,
+            description: req.body.description || '',
+            image: toImageUrl(req.file),
             pharmacistId: req.user.id,
         };
 
@@ -121,7 +138,7 @@ router.post('/', async (req, res) => {
 // @route   PUT /api/medicines/:id
 // @desc    Update medicine
 // @access  Private (Pharmacist)
-router.put('/:id', async (req, res) => {
+router.put('/:id', uploadMedicineImage.single('image'), async (req, res) => {
     try {
         let medicine = await Medicine.findById(req.params.id);
 
@@ -140,7 +157,28 @@ router.put('/:id', async (req, res) => {
             });
         }
 
-        medicine = await Medicine.findByIdAndUpdate(req.params.id, req.body, {
+        const updatePayload = {
+            name: req.body.name ?? medicine.name,
+            price: req.body.price !== undefined ? Number(req.body.price) : medicine.price,
+            stockQuantity:
+                req.body.stockQuantity !== undefined
+                    ? Number(req.body.stockQuantity)
+                    : medicine.stockQuantity,
+            prescriptionRequired:
+                req.body.prescriptionRequired !== undefined
+                    ? parseBoolean(req.body.prescriptionRequired)
+                    : medicine.prescriptionRequired,
+            isEmergency:
+                req.body.isEmergency !== undefined
+                    ? parseBoolean(req.body.isEmergency)
+                    : medicine.isEmergency,
+            category: req.body.category ?? medicine.category,
+            expiryDate: req.body.expiryDate ?? medicine.expiryDate,
+            description: req.body.description ?? medicine.description,
+            image: req.file ? toImageUrl(req.file) : medicine.image,
+        };
+
+        medicine = await Medicine.findByIdAndUpdate(req.params.id, updatePayload, {
             new: true,
             runValidators: true,
         });

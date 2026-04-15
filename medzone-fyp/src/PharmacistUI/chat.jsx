@@ -16,10 +16,12 @@ function Chat() {
     const [loading, setLoading] = useState(true);
     const [msgLoading, setMsgLoading] = useState(false);
     const [isTyping, setIsTyping] = useState(false);
+    const [uploadingImage, setUploadingImage] = useState(false);
     const [chatOpen, setChatOpen] = useState(false);
     const [search, setSearch] = useState("");
     const messagesEndRef = useRef(null);
     const typingTimeoutRef = useRef(null);
+    const imageInputRef = useRef(null);
 
     // Load conversations
     useEffect(() => {
@@ -140,6 +142,39 @@ function Chat() {
         });
     };
 
+    const handleImageButtonClick = () => {
+        imageInputRef.current?.click();
+    };
+
+    const handleImageUpload = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file || !activeConv) return;
+
+        const receiverUser = activeConv.participants.find(
+            (p) => p._id !== user._id
+        );
+        if (!receiverUser) return;
+
+        try {
+            setUploadingImage(true);
+            const res = await chatService.sendImageMessage({
+                conversationId: activeConv._id,
+                receiverId: receiverUser._id,
+                imageFile: file,
+            });
+
+            if (res?.data) {
+                setMessages((prev) => [...prev, res.data]);
+                loadConversations();
+            }
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setUploadingImage(false);
+            e.target.value = "";
+        }
+    };
+
     const handleInputChange = (e) => {
         setNewMsg(e.target.value);
 
@@ -197,6 +232,12 @@ function Chat() {
             .join("")
             .toUpperCase()
             .slice(0, 2);
+    };
+
+    const getMediaUrl = (url) => {
+        if (!url) return "";
+        if (url.startsWith("http://") || url.startsWith("https://")) return url;
+        return `http://localhost:5000${url}`;
     };
 
     const filteredConversations = conversations.filter((conv) => {
@@ -357,7 +398,16 @@ function Chat() {
                                                 : "message-received"
                                         }`}
                                     >
-                                        {item.data.content}
+                                        {item.data.messageType === "image" ||
+                                        item.data.imageUrl ? (
+                                            <img
+                                                src={getMediaUrl(item.data.imageUrl)}
+                                                alt="Chat upload"
+                                                className="chat-image"
+                                            />
+                                        ) : (
+                                            item.data.content
+                                        )}
                                         <div className="message-time">
                                             {formatTime(item.data.createdAt)}
                                         </div>
@@ -376,6 +426,22 @@ function Chat() {
 
                         <div className="chat-input-area">
                             <input
+                                ref={imageInputRef}
+                                type="file"
+                                accept="image/*"
+                                capture="environment"
+                                style={{ display: "none" }}
+                                onChange={handleImageUpload}
+                            />
+                            <button
+                                className="btn-upload"
+                                onClick={handleImageButtonClick}
+                                disabled={!activeConv || uploadingImage}
+                                title="Upload image"
+                            >
+                                <i className="bi bi-image-fill"></i>
+                            </button>
+                            <input
                                 type="text"
                                 placeholder="Type a message..."
                                 value={newMsg}
@@ -385,7 +451,7 @@ function Chat() {
                             <button
                                 className="btn-send"
                                 onClick={sendMessage}
-                                disabled={!newMsg.trim()}
+                                disabled={!newMsg.trim() || uploadingImage}
                             >
                                 <i className="bi bi-send-fill"></i>
                             </button>

@@ -2,6 +2,8 @@ import express from 'express';
 import Conversation from '../models/Conversation.js';
 import Message from '../models/Message.js';
 import { protect } from '../middleware/auth.js';
+import { uploadChatImage } from '../middleware/upload.js';
+import { getIO, getOnlineUsers } from '../socket.js';
 
 const router = express.Router();
 
@@ -146,6 +148,91 @@ router.put('/messages/read/:conversationId', async (req, res) => {
         res.status(500).json({
             success: false,
             message: 'Failed to mark messages as read',
+            error: error.message,
+        });
+    }
+});
+
+// @route   POST /api/chat/messages/image
+// @desc    Upload and send image message
+// @access  Private
+router.post('/messages/image', uploadChatImage.single('image'), async (req, res) => {
+    try {
+        const { conversationId, receiverId } = req.body;
+
+        if (!conversationId || !receiverId) {
+            return res.status(400).json({
+                success: false,
+                message: 'conversationId and receiverId are required',
+            });
+        }
+
+        if (!req.file) {
+            return res.status(400).json({
+                success: false,
+                message: 'Image file is required',
+            });
+        }
+
+        const conversation = await Conversation.findById(conversationId);
+        if (!conversation) {
+            return res.status(404).json({
+                success: false,
+                message: 'Conversation not found',
+            });
+        }
+
+        const requesterIsParticipant = conversation.participants.some(
+            (p) => p.toString() === req.user.id
+        );
+        const receiverIsParticipant = conversation.participants.some(
+            (p) => p.toString() === receiverId
+        );
+
+        if (!requesterIsParticipant || !receiverIsParticipant) {
+            return res.status(403).json({
+                success: false,
+                message: 'Not authorized to send image in this conversation',
+            });
+        }
+
+        const imageUrl = `/uploads/chat/${req.file.filename}`;
+
+        const message = await Message.create({
+            conversationId,
+            sender: req.user.id,
+            receiver: receiverId,
+            content: '',
+            messageType: 'image',
+            imageUrl,
+        });
+
+        await Conversation.findByIdAndUpdate(conversationId, {
+            lastMessage: 'Image',
+            lastMessageAt: new Date(),
+        });
+
+        const populatedMsg = await Message.findById(message._id)
+            .populate('sender', 'name role pharmacyName')
+            .populate('receiver', 'name role pharmacyName');
+
+        const io = getIO();
+        const onlineUsers = getOnlineUsers();
+        const receiverSocketId = onlineUsers.get(receiverId);
+
+        if (receiverSocketId) {
+            io.to(receiverSocketId).emit('newMessage', populatedMsg);
+        }
+
+        res.status(201).json({
+            success: true,
+            data: populatedMsg,
+            message: 'Image sent successfully',
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: 'Failed to send image',
             error: error.message,
         });
     }

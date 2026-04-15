@@ -403,6 +403,40 @@
     flex-shrink: 0;
 }
 
+.btn-upload {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 2px solid #d1fae5;
+    background: #ecfdf5;
+    color: #059669;
+    font-size: 1rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+}
+
+.btn-upload:hover {
+    background: #d1fae5;
+    transform: scale(1.05);
+}
+
+.btn-upload:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.chat-image {
+    max-width: 260px;
+    width: 100%;
+    border-radius: 10px;
+    display: block;
+}
+
 .btn-send:hover {
     transform: scale(1.08);
     box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);

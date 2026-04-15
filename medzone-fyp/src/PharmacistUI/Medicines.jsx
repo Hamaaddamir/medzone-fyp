@@ -17,8 +17,9 @@ function Medicines() {
     category: 'Other',
     expiryDate: '',
     description: '',
-    image: '',
   });
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState('');
 
   const categories = [
     'Pain Relief',
@@ -57,15 +58,42 @@ function Medicines() {
     });
   };
 
+  const getMediaUrl = (url) => {
+    if (!url) return '';
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    return `http://localhost:5000${url}`;
+  };
+
+  const handleImageChange = (e) => {
+    const file = e.target.files?.[0];
+    setImageFile(file || null);
+    if (file) {
+      setImagePreview(URL.createObjectURL(file));
+    } else {
+      setImagePreview('');
+    }
+  };
+
+  const buildFormData = () => {
+    const payload = new FormData();
+    Object.entries(formData).forEach(([key, value]) => {
+      payload.append(key, value);
+    });
+    if (imageFile) {
+      payload.append('image', imageFile);
+    }
+    return payload;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
     try {
       if (editingMedicine) {
-        await medicineService.updateMedicine(editingMedicine._id, formData);
+        await medicineService.updateMedicine(editingMedicine._id, buildFormData());
       } else {
-        await medicineService.addMedicine(formData);
+        await medicineService.addMedicine(buildFormData());
       }
 
       fetchMedicines();
@@ -86,8 +114,9 @@ function Medicines() {
       category: medicine.category,
       expiryDate: medicine.expiryDate ? medicine.expiryDate.split('T')[0] : '',
       description: medicine.description || '',
-      image: medicine.image || '',
     });
+    setImageFile(null);
+    setImagePreview(getMediaUrl(medicine.image || ''));
     setShowModal(true);
   };
 
@@ -115,8 +144,9 @@ function Medicines() {
       category: 'Other',
       expiryDate: '',
       description: '',
-      image: '',
     });
+    setImageFile(null);
+    setImagePreview('');
     setShowModal(true);
   };
 
@@ -124,6 +154,8 @@ function Medicines() {
     setShowModal(false);
     setEditingMedicine(null);
     setError('');
+    setImageFile(null);
+    setImagePreview('');
   };
 
   return (
@@ -155,7 +187,7 @@ function Medicines() {
               <div key={medicine._id} className="medicine-card">
                 {medicine.image && (
                   <div className="medicine-image">
-                    <img src={medicine.image} alt={medicine.name} />
+                    <img src={getMediaUrl(medicine.image)} alt={medicine.name} />
                   </div>
                 )}
                 <div className="medicine-content">
@@ -294,15 +326,23 @@ function Medicines() {
                   </div>
 
                   <div className="form-group">
-                    <label htmlFor="image">Image URL</label>
+                    <label htmlFor="image">Medicine Image</label>
                     <input
-                      type="url"
+                      type="file"
                       id="image"
-                      name="image"
-                      value={formData.image}
-                      onChange={handleInputChange}
-                      placeholder="https://example.com/image.jpg"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={handleImageChange}
                     />
+                    {imagePreview && (
+                      <div style={{ marginTop: '8px' }}>
+                        <img
+                          src={imagePreview}
+                          alt="Preview"
+                          style={{ width: '100%', maxWidth: '180px', borderRadius: '8px', border: '1px solid #e5e7eb' }}
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
 

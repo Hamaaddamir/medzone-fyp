@@ -35,7 +35,14 @@ const medicineService = {
     // Add new medicine
     addMedicine: async (medicineData) => {
         try {
-            const response = await api.post('/medicines', medicineData);
+            const isFormData = medicineData instanceof FormData;
+            const response = await api.post('/medicines', medicineData, {
+                headers: isFormData
+                    ? {
+                          'Content-Type': 'multipart/form-data',
+                      }
+                    : undefined,
+            });
             return response.data;
         } catch (error) {
             throw error.response?.data || { message: 'Failed to add medicine' };
@@ -45,7 +52,14 @@ const medicineService = {
     // Update medicine
     updateMedicine: async (id, medicineData) => {
         try {
-            const response = await api.put(`/medicines/${id}`, medicineData);
+            const isFormData = medicineData instanceof FormData;
+            const response = await api.put(`/medicines/${id}`, medicineData, {
+                headers: isFormData
+                    ? {
+                          'Content-Type': 'multipart/form-data',
+                      }
+                    : undefined,
+            });
             return response.data;
         } catch (error) {
             throw error.response?.data || { message: 'Failed to update medicine' };

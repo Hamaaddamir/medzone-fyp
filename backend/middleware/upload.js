@@ -1,0 +1,53 @@
+import fs from 'fs';
+import path from 'path';
+import multer from 'multer';
+
+const uploadsRoot = path.resolve('uploads');
+
+const ensureDir = (dirPath) => {
+    if (!fs.existsSync(dirPath)) {
+        fs.mkdirSync(dirPath, { recursive: true });
+    }
+};
+
+const imageFileFilter = (req, file, cb) => {
+    if (file.mimetype && file.mimetype.startsWith('image/')) {
+        return cb(null, true);
+    }
+    return cb(new Error('Only image files are allowed'));
+};
+
+const buildStorage = (subDir) =>
+    multer.diskStorage({
+        destination: (req, file, cb) => {
+            const targetDir = path.join(uploadsRoot, subDir);
+            ensureDir(targetDir);
+            cb(null, targetDir);
+        },
+        filename: (req, file, cb) => {
+            const ext = path.extname(file.originalname) || '.jpg';
+            const safeBase = path
+                .basename(file.originalname, ext)
+                .replace(/[^a-zA-Z0-9_-]/g, '-')
+                .slice(0, 50);
+            cb(null, `${safeBase}-${Date.now()}${ext.toLowerCase()}`);
+        },
+    });
+
+const commonOptions = {
+    fileFilter: imageFileFilter,
+    limits: {
+        fileSize: 5 * 1024 * 1024, // 5MB
+    },
+};
+
+export const uploadChatImage = multer({
+    storage: buildStorage('chat'),
+    ...commonOptions,
+});
+
+export const uploadMedicineImage = multer({
+    storage: buildStorage('medicines'),
+    ...commonOptions,
+});
+

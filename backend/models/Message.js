@@ -20,8 +20,17 @@ const messageSchema = new mongoose.Schema(
         },
         content: {
             type: String,
-            required: [true, 'Message content is required'],
+            default: '',
             trim: true,
+        },
+        messageType: {
+            type: String,
+            enum: ['text', 'image'],
+            default: 'text',
+        },
+        imageUrl: {
+            type: String,
+            default: '',
         },
         read: {
             type: Boolean,
