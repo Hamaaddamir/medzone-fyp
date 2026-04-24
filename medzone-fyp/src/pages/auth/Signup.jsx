@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import TermsModal from './TermsModal';
 import './Auth.css';
+import './Signup.css';
 
 function Signup() {
     const navigate = useNavigate();
@@ -14,7 +16,11 @@ function Signup() {
         role: 'user',
         pharmacyName: '',
         licenseNumber: '',
+        cnic: '',
+        address: '',
     });
+    const [termsAccepted, setTermsAccepted] = useState(false);
+    const [showTerms, setShowTerms] = useState(false);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
 
@@ -23,7 +29,7 @@ function Signup() {
             ...formData,
             [e.target.name]: e.target.value,
         });
-        setError(''); // Clear error on input change
+        setError('');
     };
 
     const validateForm = () => {
@@ -47,6 +53,18 @@ function Signup() {
                 setError('Pharmacy name and license number are required for pharmacists');
                 return false;
             }
+            if (!formData.cnic) {
+                setError('CNIC number is required for pharmacist verification');
+                return false;
+            }
+            if (!formData.address) {
+                setError('Pharmacy address is required');
+                return false;
+            }
+            if (!termsAccepted) {
+                setError('You must accept the Terms & Conditions to register as a pharmacist');
+                return false;
+            }
         }
 
         return true;
@@ -63,7 +81,6 @@ function Signup() {
         setLoading(true);
 
         try {
-            // Prepare data to send
             const userData = {
                 name: formData.name,
                 email: formData.email,
@@ -71,15 +88,15 @@ function Signup() {
                 role: formData.role,
             };
 
-            // Add pharmacist-specific fields if role is pharmacist
             if (formData.role === 'pharmacist') {
                 userData.pharmacyName = formData.pharmacyName;
                 userData.licenseNumber = formData.licenseNumber;
+                userData.cnic = formData.cnic;
+                userData.address = formData.address;
             }
 
             const response = await signup(userData);
 
-            // Redirect based on role
             if (response.user.role === 'pharmacist') {
                 if (response.user.isApproved) {
                     navigate('/pharmacist/dashboard');
@@ -97,127 +114,192 @@ function Signup() {
     };
 
     return (
-        <div className="auth-container">
-            <div className="auth-card">
-                <div className="auth-header">
-                    <h1>Create Account</h1>
-                    <p>Join MeDZone today</p>
-                </div>
+        <>
+            {showTerms && <TermsModal onClose={() => setShowTerms(false)} />}
 
-                {error && <div className="error-message">{error}</div>}
-
-                <form onSubmit={handleSubmit} className="auth-form">
-                    <div className="form-group">
-                        <label htmlFor="name">Full Name *</label>
-                        <input
-                            type="text"
-                            id="name"
-                            name="name"
-                            value={formData.name}
-                            onChange={handleChange}
-                            placeholder="Enter your full name"
-                            required
-                        />
+            <div className="auth-container">
+                <div className="auth-card signup-card">
+                    <div className="auth-header">
+                        <div className="auth-logo">MeDZone</div>
+                        <h1>Create Account</h1>
+                        <p>Join MeDZone today</p>
                     </div>
 
-                    <div className="form-group">
-                        <label htmlFor="email">Email *</label>
-                        <input
-                            type="email"
-                            id="email"
-                            name="email"
-                            value={formData.email}
-                            onChange={handleChange}
-                            placeholder="Enter your email"
-                            required
-                        />
-                    </div>
+                    {error && <div className="error-message">{error}</div>}
 
-                    <div className="form-group">
-                        <label htmlFor="password">Password *</label>
-                        <input
-                            type="password"
-                            id="password"
-                            name="password"
-                            value={formData.password}
-                            onChange={handleChange}
-                            placeholder="At least 6 characters"
-                            required
-                        />
-                    </div>
+                    <form onSubmit={handleSubmit} className="auth-form">
+                        {/* Role selector tabs */}
+                        <div className="role-tabs">
+                            <button
+                                type="button"
+                                className={`role-tab${formData.role === 'user' ? ' active' : ''}`}
+                                onClick={() => { setFormData({ ...formData, role: 'user' }); setTermsAccepted(false); }}
+                            >
+                                👤 User
+                            </button>
+                            <button
+                                type="button"
+                                className={`role-tab${formData.role === 'pharmacist' ? ' active' : ''}`}
+                                onClick={() => setFormData({ ...formData, role: 'pharmacist' })}
+                            >
+                                🏥 Pharmacist
+                            </button>
+                        </div>
 
-                    <div className="form-group">
-                        <label htmlFor="confirmPassword">Confirm Password *</label>
-                        <input
-                            type="password"
-                            id="confirmPassword"
-                            name="confirmPassword"
-                            value={formData.confirmPassword}
-                            onChange={handleChange}
-                            placeholder="Re-enter your password"
-                            required
-                        />
-                    </div>
+                        {/* Common fields */}
+                        <div className="form-group">
+                            <label htmlFor="name">Full Name *</label>
+                            <input
+                                type="text"
+                                id="name"
+                                name="name"
+                                value={formData.name}
+                                onChange={handleChange}
+                                placeholder="Enter your full name"
+                                required
+                            />
+                        </div>
 
-                    <div className="form-group">
-                        <label htmlFor="role">I am a *</label>
-                        <select
-                            id="role"
-                            name="role"
-                            value={formData.role}
-                            onChange={handleChange}
-                            required
-                        >
-                            <option value="user">User</option>
-                            <option value="pharmacist">Pharmacist</option>
-                        </select>
-                    </div>
+                        <div className="form-group">
+                            <label htmlFor="email">Email *</label>
+                            <input
+                                type="email"
+                                id="email"
+                                name="email"
+                                value={formData.email}
+                                onChange={handleChange}
+                                placeholder="Enter your email"
+                                required
+                            />
+                        </div>
 
-                    {formData.role === 'pharmacist' && (
-                        <>
+                        <div className="form-row-2">
                             <div className="form-group">
-                                <label htmlFor="pharmacyName">Pharmacy Name *</label>
+                                <label htmlFor="password">Password *</label>
                                 <input
-                                    type="text"
-                                    id="pharmacyName"
-                                    name="pharmacyName"
-                                    value={formData.pharmacyName}
+                                    type="password"
+                                    id="password"
+                                    name="password"
+                                    value={formData.password}
                                     onChange={handleChange}
-                                    placeholder="Enter pharmacy name"
+                                    placeholder="At least 6 characters"
                                     required
                                 />
                             </div>
 
                             <div className="form-group">
-                                <label htmlFor="licenseNumber">License Number *</label>
+                                <label htmlFor="confirmPassword">Confirm Password *</label>
                                 <input
-                                    type="text"
-                                    id="licenseNumber"
-                                    name="licenseNumber"
-                                    value={formData.licenseNumber}
+                                    type="password"
+                                    id="confirmPassword"
+                                    name="confirmPassword"
+                                    value={formData.confirmPassword}
                                     onChange={handleChange}
-                                    placeholder="Enter license number"
+                                    placeholder="Re-enter your password"
                                     required
                                 />
                             </div>
-                        </>
-                    )}
+                        </div>
 
-                    <button type="submit" className="auth-button" disabled={loading}>
-                        {loading ? 'Creating Account...' : 'Sign Up'}
-                    </button>
-                </form>
+                        {/* Pharmacist-specific fields */}
+                        {formData.role === 'pharmacist' && (
+                            <div className="pharmacist-fields">
+                                <div className="pharmacist-section-label">
+                                    <span>🏥</span> Pharmacy Details
+                                </div>
 
-                <div className="auth-footer">
-                    <p>
-                        Already have an account? <Link to="/login">Login</Link>
-                    </p>
-                    <p>
-                        <Link to="/">Back to Home</Link>
-                    </p>
+                                <div className="form-row-2">
+                                    <div className="form-group">
+                                        <label htmlFor="pharmacyName">Pharmacy Name *</label>
+                                        <input
+                                            type="text"
+                                            id="pharmacyName"
+                                            name="pharmacyName"
+                                            value={formData.pharmacyName}
+                                            onChange={handleChange}
+                                            placeholder="Enter pharmacy name"
+                                            required
+                                        />
+                                    </div>
+
+                                    <div className="form-group">
+                                        <label htmlFor="licenseNumber">License Number *</label>
+                                        <input
+                                            type="text"
+                                            id="licenseNumber"
+                                            name="licenseNumber"
+                                            value={formData.licenseNumber}
+                                            onChange={handleChange}
+                                            placeholder="e.g. PB-12345"
+                                            required
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="form-group">
+                                    <label htmlFor="cnic">CNIC Number *</label>
+                                    <input
+                                        type="text"
+                                        id="cnic"
+                                        name="cnic"
+                                        value={formData.cnic}
+                                        onChange={handleChange}
+                                        placeholder="e.g. 35202-1234567-1"
+                                        required
+                                    />
+                                </div>
+
+                                <div className="form-group">
+                                    <label htmlFor="address">Pharmacy Address *</label>
+                                    <textarea
+                                        id="address"
+                                        name="address"
+                                        value={formData.address}
+                                        onChange={handleChange}
+                                        placeholder="Enter full pharmacy address"
+                                        rows={3}
+                                        required
+                                        className="auth-textarea"
+                                    />
+                                </div>
+
+                                {/* Terms & Conditions */}
+                                <div className="terms-check-row">
+                                    <input
+                                        type="checkbox"
+                                        id="terms"
+                                        checked={termsAccepted}
+                                        onChange={(e) => setTermsAccepted(e.target.checked)}
+                                    />
+                                    <label htmlFor="terms" className="terms-check-label">
+                                        I agree to the{' '}
+                                        <span
+                                            className="terms-link"
+                                            onClick={() => setShowTerms(true)}
+                                        >
+                                            Terms & Conditions
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+                        )}
+
+                        <button type="submit" className="auth-button" disabled={loading}>
+                            {loading ? 'Creating Account…' : 'Sign Up'}
+                        </button>
+                    </form>
+
+                    <div className="auth-footer">
+                        <p>
+                            Already have an account? <Link to="/login">Login</Link>
+                        </p>
+                        <p>
+                            <Link to="/medzone">← Browse as Guest</Link>
+                        </p>
+                    </div>
                 </div>
             </div>
-        </div>
+        </>
     );
 }
 

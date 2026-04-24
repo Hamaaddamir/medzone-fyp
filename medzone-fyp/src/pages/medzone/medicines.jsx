@@ -1,41 +1,55 @@
-import { useState, useEffect } from "react";
-import { useLocation } from "react-router-dom";
+import { useState, useEffect, useCallback } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import medicineService from "../../services/medicine.service";
 import orderService from "../../services/order.service";
 import "./user-medicines.css";
+import "./auth-guard.css";
+
+const CATEGORIES = ["All", "Pain Relief", "Antibiotics", "Vitamins", "Diabetes", "Cardiac", "Respiratory", "Digestive", "Skin Care", "Emergency"];
 
 function Medicines() {
   const location = useLocation();
-  const query = location.state?.query || "";
+  const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
+  const initialQuery = location.state?.query || "";
 
-  const [medicines, setMedicines] = useState([]);
+  // Resolve backend-relative image paths to full URLs
+  const getMediaUrl = (url) => {
+    if (!url) return '';
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    return `http://localhost:5000${url}`;
+  };
+
+  const [medicines, setMedicines]   = useState([]);
+  const [filtered, setFiltered]     = useState([]);
   const [quantities, setQuantities] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [loading, setLoading]       = useState(true);
+  const [error, setError]           = useState("");
+  const [search, setSearch]         = useState(initialQuery);
+  const [activeCategory, setActiveCategory] = useState("All");
 
   // Order modal state
-  const [showModal, setShowModal] = useState(false);
+  const [showModal, setShowModal]     = useState(false);
   const [selectedMed, setSelectedMed] = useState(null);
-  const [orderForm, setOrderForm] = useState({
-    street: "",
-    city: "",
-    state: "",
-    zipCode: "",
-    contactNumber: "",
-    paymentMethod: "COD",
+  const [orderForm, setOrderForm]     = useState({
+    street: "", city: "", state: "", zipCode: "", contactNumber: "", paymentMethod: "COD",
   });
   const [orderLoading, setOrderLoading] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState("");
-  const [orderError, setOrderError] = useState("");
+  const [orderError, setOrderError]     = useState("");
 
+  // Guest auth-guard modal
+  const [showAuthGuard, setShowAuthGuard] = useState(false);
+
+  // Fetch all medicines once
   useEffect(() => {
     const fetchMedicines = async () => {
       try {
         setLoading(true);
-        const response = await medicineService.searchMedicines(query);
+        const response = await medicineService.searchMedicines("");
         const meds = response.data || [];
         setMedicines(meds);
-        // Init quantities
         const qMap = {};
         meds.forEach((m) => (qMap[m._id] = 1));
         setQuantities(qMap);
@@ -47,7 +61,23 @@ function Medicines() {
       }
     };
     fetchMedicines();
-  }, [query]);
+  }, []);
+
+  // Client-side filter
+  useEffect(() => {
+    const q = search.toLowerCase();
+    let result = medicines;
+    if (q) result = result.filter((m) =>
+      m.name?.toLowerCase().includes(q) ||
+      m.category?.toLowerCase().includes(q) ||
+      m.description?.toLowerCase().includes(q) ||
+      m.pharmacistId?.pharmacyName?.toLowerCase().includes(q)
+    );
+    if (activeCategory !== "All")
+      result = result.filter((m) => m.category?.toLowerCase() === activeCategory.toLowerCase());
+    setFiltered(result);
+  }, [search, activeCategory, medicines]);
+
 
   const changeQty = (id, delta) => {
     setQuantities((prev) => {
@@ -59,6 +89,10 @@ function Medicines() {
   };
 
   const openOrderModal = (med) => {
+    if (!isAuthenticated) {
+      setShowAuthGuard(true);
+      return;
+    }
     setSelectedMed(med);
     setOrderSuccess("");
     setOrderError("");
@@ -121,26 +155,107 @@ function Medicines() {
 
   return (
     <div className="medicines-page">
-      <h2 className="medicines-page-title">
-        {query ? `Results for "${query}"` : "All Medicines"}
-      </h2>
-      <p className="medicines-subtitle">
-        Browse and order medicines from registered pharmacies
-      </p>
+
+      {/* ── Auth Guard Modal (guests) ── */}
+      {showAuthGuard && (
+        <div className="auth-guard-overlay" onClick={() => setShowAuthGuard(false)}>
+          <div className="auth-guard-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="auth-guard-icon">🔐</div>
+            <h3 className="auth-guard-title">Login Required</h3>
+            <p className="auth-guard-desc">
+              You need to be logged in to place an order. Sign in to your account
+              or create a new one — it only takes a minute!
+            </p>
+            <div className="auth-guard-actions">
+              <button
+                className="auth-guard-btn-primary"
+                onClick={() => navigate("/login")}
+              >
+                Login
+              </button>
+              <button
+                className="auth-guard-btn-secondary"
+                onClick={() => navigate("/signup")}
+              >
+                Sign Up
+              </button>
+            </div>
+            <button className="auth-guard-close" onClick={() => setShowAuthGuard(false)}>✕</button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Page Hero ── */}
+      <div className="medicines-hero">
+        <div className="meds-hero-text">
+          <div className="meds-hero-badge">💊 All Medicines</div>
+          <h1 className="medicines-page-title">
+            {search ? `Results for "${search}"` : "Browse Medicines"}
+          </h1>
+          <p className="medicines-subtitle">
+            Discover and order from thousands of medicines listed by verified pharmacies.
+          </p>
+        </div>
+
+        {/* Search Bar */}
+        <div className="meds-search-wrap">
+          <div className="meds-search-box">
+            <span className="meds-search-icon">🔍</span>
+            <input
+              id="medicines-search"
+              type="text"
+              placeholder="Search medicines, categories, pharmacies…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="meds-search-input"
+            />
+            {search && (
+              <button className="meds-search-clear" onClick={() => setSearch("")}>
+                ✕
+              </button>
+            )}
+          </div>
+          {!loading && (
+            <div className="meds-result-count">
+              {filtered.length} {filtered.length === 1 ? "medicine" : "medicines"}
+            </div>
+          )}
+        </div>
+
+        {/* Category Filter */}
+        <div className="meds-category-pills">
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat}
+              className={`meds-cat-pill${activeCategory === cat ? " active" : ""}`}
+              onClick={() => setActiveCategory(cat)}
+              id={`cat-pill-${cat.toLowerCase().replace(" ", "-")}`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {loading && <div className="loading-spinner">Loading medicines…</div>}
       {!loading && error && <div className="error-banner">{error}</div>}
 
-      {!loading && !error && medicines.length === 0 && (
+      {!loading && !error && filtered.length === 0 && (
         <div className="empty-medicines">
           <div className="empty-icon">💊</div>
-          <p>No medicines found{query ? ` for "${query}"` : ""}.</p>
+          <h3>No medicines found</h3>
+          <p>{search ? `No results for "${search}"` : "No medicines available yet."}</p>
+          {(search || activeCategory !== "All") && (
+            <button className="meds-reset-btn" onClick={() => { setSearch(""); setActiveCategory("All"); }}>
+              Clear Filters
+            </button>
+          )}
         </div>
       )}
 
-      {!loading && !error && medicines.length > 0 && (
+      {!loading && !error && filtered.length > 0 && (
         <div className="user-medicines-grid">
-          {medicines.map((med) => {
+          {filtered.map((med) => {
             const isLowStock = med.stockQuantity <= 2;
             const outOfStock = med.stockQuantity === 0;
             return (
@@ -148,7 +263,7 @@ function Medicines() {
                 {/* Image */}
                 <div className="med-card-image">
                   {med.image ? (
-                    <img src={med.image} alt={med.name} />
+                    <img src={getMediaUrl(med.image)} alt={med.name} />
                   ) : (
                     <span className="med-placeholder-icon">💊</span>
                   )}

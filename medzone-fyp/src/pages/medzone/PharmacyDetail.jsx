@@ -1,13 +1,23 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import pharmacyService from "../../services/pharmacy.service";
 import orderService from "../../services/order.service";
 import "./user-pharmacies.css";
 import "./user-medicines.css";
+import "./auth-guard.css";
 
 function PharmacyDetail() {
     const { id } = useParams();
     const navigate = useNavigate();
+    const { isAuthenticated } = useAuth();
+
+    // Resolve backend-relative image paths to full URLs
+    const getMediaUrl = (url) => {
+        if (!url) return '';
+        if (url.startsWith('http://') || url.startsWith('https://')) return url;
+        return `http://localhost:5000${url}`;
+    };
 
     const [pharmacy, setPharmacy] = useState(null);
     const [medicines, setMedicines] = useState([]);
@@ -25,6 +35,9 @@ function PharmacyDetail() {
     const [orderLoading, setOrderLoading] = useState(false);
     const [orderSuccess, setOrderSuccess] = useState("");
     const [orderError, setOrderError] = useState("");
+
+    // Guest auth-guard modal
+    const [showAuthGuard, setShowAuthGuard] = useState(false);
 
     useEffect(() => {
         const fetchData = async () => {
@@ -56,6 +69,10 @@ function PharmacyDetail() {
     };
 
     const openOrderModal = (med) => {
+        if (!isAuthenticated) {
+            setShowAuthGuard(true);
+            return;
+        }
         setSelectedMed(med);
         setOrderSuccess("");
         setOrderError("");
@@ -108,6 +125,25 @@ function PharmacyDetail() {
 
     return (
         <div className="pharmacy-detail-page">
+
+            {/* Auth Guard Modal (guests) */}
+            {showAuthGuard && (
+                <div className="auth-guard-overlay" onClick={() => setShowAuthGuard(false)}>
+                    <div className="auth-guard-modal" onClick={(e) => e.stopPropagation()}>
+                        <div className="auth-guard-icon">🔐</div>
+                        <h3 className="auth-guard-title">Login Required</h3>
+                        <p className="auth-guard-desc">
+                            You need to be logged in to place an order. Sign in to your
+                            account or create a new one — it only takes a minute!
+                        </p>
+                        <div className="auth-guard-actions">
+                            <button className="auth-guard-btn-primary" onClick={() => navigate("/login")}>Login</button>
+                            <button className="auth-guard-btn-secondary" onClick={() => navigate("/signup")}>Sign Up</button>
+                        </div>
+                        <button className="auth-guard-close" onClick={() => setShowAuthGuard(false)}>✕</button>
+                    </div>
+                </div>
+            )}
             <button className="back-btn" onClick={() => navigate("/medzone/pharmacies")}>
                 ← Back to Pharmacies
             </button>
@@ -170,7 +206,7 @@ function PharmacyDetail() {
                                 key={med._id}
                             >
                                 <div className="med-card-image">
-                                    {med.image ? <img src={med.image} alt={med.name} /> : <span className="med-placeholder-icon">{med.isEmergency ? "🚨" : "💊"}</span>}
+                                    {med.image ? <img src={getMediaUrl(med.image)} alt={med.name} /> : <span className="med-placeholder-icon">{med.isEmergency ? "🚨" : "💊"}</span>}
                                     <div className="med-badges">
                                         {med.isEmergency && <span className="badge-emergency">🚨 Emergency</span>}
                                         {isLowStock && !outOfStock && <span className="badge-low-stock">Low Stock</span>}

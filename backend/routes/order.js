@@ -7,11 +7,88 @@ import { getIO, getOnlineUsers } from '../socket.js';
 
 const router = express.Router();
 
-// ─── USER ROUTES ─────────────────────────────────────────────────────────────
+// ─── USER ROUTES ──────────────────────────────────────────────────────────────
 
-// @route   POST /api/orders/user
-// @desc    Place a new order (User)
-// @access  Private (User)
+/**
+ * @swagger
+ * /api/orders/user:
+ *   post:
+ *     summary: Place a new order (User only)
+ *     description: Places an order for one or more medicines. Orders are automatically grouped per pharmacy. Stock is decremented and the pharmacist is notified in real-time.
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/OrderRequest'
+ *           example:
+ *             medicines:
+ *               - medicineId: 64f1a2b3c4d5e6f7a8b9c0d2
+ *                 quantity: 2
+ *               - medicineId: 64f1a2b3c4d5e6f7a8b9c0d5
+ *                 quantity: 1
+ *             deliveryAddress:
+ *               street: 123 Main Street
+ *               city: Karachi
+ *               state: Sindh
+ *               zipCode: "75000"
+ *             contactNumber: 0300-1234567
+ *             paymentMethod: COD
+ *     responses:
+ *       201:
+ *         description: Order(s) placed successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 count:
+ *                   type: integer
+ *                   example: 1
+ *                 message:
+ *                   type: string
+ *                   example: Order placed successfully
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/Order'
+ *       400:
+ *         description: No medicines provided or insufficient stock
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *             examples:
+ *               NoMedicines:
+ *                 value:
+ *                   success: false
+ *                   message: No medicines in order
+ *               InsufficientStock:
+ *                 value:
+ *                   success: false
+ *                   message: Insufficient stock for Panadol Extra
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       404:
+ *         description: Medicine not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *             example:
+ *               success: false
+ *               message: Medicine not found
+ *       500:
+ *         $ref: '#/components/responses/ServerError'
+ */
 router.post('/user', protect, authorize('user'), async (req, res) => {
     try {
         const { medicines, deliveryAddress, contactNumber, paymentMethod } = req.body;
@@ -20,31 +97,19 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
             return res.status(400).json({ success: false, message: 'No medicines in order' });
         }
 
-        // Fetch medicine details and compute totals
         let totalAmount = 0;
         const medicineItems = [];
 
         for (const item of medicines) {
             const med = await Medicine.findById(item.medicineId);
-            if (!med) {
-                return res.status(404).json({ success: false, message: `Medicine not found: ${item.medicineId}` });
-            }
-            if (med.stockQuantity < item.quantity) {
+            if (!med) return res.status(404).json({ success: false, message: `Medicine not found: ${item.medicineId}` });
+            if (med.stockQuantity < item.quantity)
                 return res.status(400).json({ success: false, message: `Insufficient stock for ${med.name}` });
-            }
 
-            medicineItems.push({
-                medicineId: med._id,
-                name: med.name,
-                quantity: item.quantity,
-                price: med.price,
-                pharmacistId: med.pharmacistId,
-            });
-
+            medicineItems.push({ medicineId: med._id, name: med.name, quantity: item.quantity, price: med.price, pharmacistId: med.pharmacistId });
             totalAmount += med.price * item.quantity;
         }
 
-        // Group by pharmacist — create one order per pharmacy
         const byPharmacist = {};
         for (const item of medicineItems) {
             const pid = item.pharmacistId.toString();
@@ -53,36 +118,24 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
         }
 
         const createdOrders = [];
-
         for (const [pharmacistId, items] of Object.entries(byPharmacist)) {
             const subTotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-
             const order = await Order.create({
                 customerId: req.user.id,
                 customerName: req.user.name,
                 pharmacistId,
-                medicines: items.map(i => ({
-                    medicineId: i.medicineId,
-                    name: i.name,
-                    quantity: i.quantity,
-                    price: i.price,
-                })),
+                medicines: items.map(i => ({ medicineId: i.medicineId, name: i.name, quantity: i.quantity, price: i.price })),
                 totalAmount: subTotal,
                 paymentStatus: paymentMethod === 'COD' ? 'COD' : 'Pending',
                 deliveryAddress,
                 contactNumber,
             });
 
-            // Decrement stock
             for (const item of items) {
-                await Medicine.findByIdAndUpdate(item.medicineId, {
-                    $inc: { stockQuantity: -item.quantity },
-                });
+                await Medicine.findByIdAndUpdate(item.medicineId, { $inc: { stockQuantity: -item.quantity } });
             }
-
             createdOrders.push(order);
 
-            // Notify pharmacist about new order
             try {
                 const notification = await Notification.create({
                     userId: pharmacistId,
@@ -94,32 +147,54 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
                 const io = getIO();
                 const onlineUsers = getOnlineUsers();
                 const pharmacistSocketId = onlineUsers.get(pharmacistId);
-                if (pharmacistSocketId) {
-                    io.to(pharmacistSocketId).emit('newNotification', notification);
-                }
+                if (pharmacistSocketId) io.to(pharmacistSocketId).emit('newNotification', notification);
             } catch (e) { /* notification non-critical */ }
         }
 
-        res.status(201).json({
-            success: true,
-            count: createdOrders.length,
-            data: createdOrders,
-            message: 'Order placed successfully',
-        });
+        res.status(201).json({ success: true, count: createdOrders.length, data: createdOrders, message: 'Order placed successfully' });
     } catch (error) {
         res.status(400).json({ success: false, message: 'Failed to place order', error: error.message });
     }
 });
 
-// @route   GET /api/orders/user/my
-// @desc    Get all orders for the logged-in user
-// @access  Private (User)
+/**
+ * @swagger
+ * /api/orders/user/my:
+ *   get:
+ *     summary: Get all orders for the logged-in user
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: List of the user's orders (newest first)
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 count:
+ *                   type: integer
+ *                   example: 3
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/Order'
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       500:
+ *         $ref: '#/components/responses/ServerError'
+ */
 router.get('/user/my', protect, authorize('user'), async (req, res) => {
     try {
         const orders = await Order.find({ customerId: req.user.id })
             .populate('pharmacistId', 'pharmacyName name')
             .sort({ createdAt: -1 });
-
         res.json({ success: true, count: orders.length, data: orders });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to fetch orders', error: error.message });
@@ -127,14 +202,58 @@ router.get('/user/my', protect, authorize('user'), async (req, res) => {
 });
 
 // ─── PHARMACIST ROUTES ────────────────────────────────────────────────────────
-
-// All routes below require authentication and pharmacist role
 router.use(protect);
 router.use(authorize('pharmacist'));
 
-// @route   GET /api/orders
-// @desc    Get all orders for logged-in pharmacist
-// @access  Private (Pharmacist)
+/**
+ * @swagger
+ * /api/orders:
+ *   get:
+ *     summary: Get all orders for the logged-in pharmacist
+ *     description: Supports optional filtering by `status` and `paymentStatus` query parameters.
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: status
+ *         schema:
+ *           type: string
+ *           enum: [Pending, Confirmed, Dispatched, Delivered, Rejected]
+ *         required: false
+ *         description: Filter by order status
+ *       - in: query
+ *         name: paymentStatus
+ *         schema:
+ *           type: string
+ *           enum: [COD, Pending, Paid]
+ *         required: false
+ *         description: Filter by payment status
+ *     responses:
+ *       200:
+ *         description: List of pharmacist's orders
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 count:
+ *                   type: integer
+ *                   example: 10
+ *                 data:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/Order'
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       500:
+ *         $ref: '#/components/responses/ServerError'
+ */
 router.get('/', async (req, res) => {
     try {
         const { status, paymentStatus } = req.query;
@@ -142,19 +261,55 @@ router.get('/', async (req, res) => {
         if (status) query.orderStatus = status;
         if (paymentStatus) query.paymentStatus = paymentStatus;
 
-        const orders = await Order.find(query)
-            .populate('customerId', 'name email')
-            .sort({ createdAt: -1 });
-
+        const orders = await Order.find(query).populate('customerId', 'name email').sort({ createdAt: -1 });
         res.json({ success: true, count: orders.length, data: orders });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to fetch orders', error: error.message });
     }
 });
 
-// @route   PUT /api/orders/:id/accept
-// @desc    Accept an order
-// @access  Private (Pharmacist)
+/**
+ * @swagger
+ * /api/orders/{id}/accept:
+ *   put:
+ *     summary: Accept an order (Pharmacist only)
+ *     description: Sets orderStatus to **Confirmed** and sends a real-time notification to the customer.
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Order MongoDB ObjectId
+ *         example: 64f1a2b3c4d5e6f7a8b9c0d4
+ *     responses:
+ *       200:
+ *         description: Order accepted
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: Order accepted successfully
+ *                 data:
+ *                   $ref: '#/components/schemas/Order'
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       404:
+ *         $ref: '#/components/responses/NotFound'
+ *       500:
+ *         $ref: '#/components/responses/ServerError'
+ */
 router.put('/:id/accept', async (req, res) => {
     try {
         const order = await Order.findById(req.params.id);
@@ -165,7 +320,6 @@ router.put('/:id/accept', async (req, res) => {
         order.orderStatus = 'Confirmed';
         await order.save();
 
-        // Notify customer
         try {
             const notification = await Notification.create({
                 userId: order.customerId.toString(),
@@ -177,9 +331,7 @@ router.put('/:id/accept', async (req, res) => {
             const io = getIO();
             const onlineUsers = getOnlineUsers();
             const customerSocketId = onlineUsers.get(order.customerId.toString());
-            if (customerSocketId) {
-                io.to(customerSocketId).emit('newNotification', notification);
-            }
+            if (customerSocketId) io.to(customerSocketId).emit('newNotification', notification);
         } catch (e) { /* non-critical */ }
 
         res.json({ success: true, data: order, message: 'Order accepted successfully' });
@@ -188,9 +340,48 @@ router.put('/:id/accept', async (req, res) => {
     }
 });
 
-// @route   PUT /api/orders/:id/reject
-// @desc    Reject an order
-// @access  Private (Pharmacist)
+/**
+ * @swagger
+ * /api/orders/{id}/reject:
+ *   put:
+ *     summary: Reject an order (Pharmacist only)
+ *     description: Sets orderStatus to **Rejected** and notifies the customer.
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Order MongoDB ObjectId
+ *         example: 64f1a2b3c4d5e6f7a8b9c0d4
+ *     responses:
+ *       200:
+ *         description: Order rejected
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: Order rejected successfully
+ *                 data:
+ *                   $ref: '#/components/schemas/Order'
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       404:
+ *         $ref: '#/components/responses/NotFound'
+ *       500:
+ *         $ref: '#/components/responses/ServerError'
+ */
 router.put('/:id/reject', async (req, res) => {
     try {
         const order = await Order.findById(req.params.id);
@@ -201,7 +392,6 @@ router.put('/:id/reject', async (req, res) => {
         order.orderStatus = 'Rejected';
         await order.save();
 
-        // Notify customer
         try {
             const notification = await Notification.create({
                 userId: order.customerId.toString(),
@@ -213,9 +403,7 @@ router.put('/:id/reject', async (req, res) => {
             const io = getIO();
             const onlineUsers = getOnlineUsers();
             const customerSocketId = onlineUsers.get(order.customerId.toString());
-            if (customerSocketId) {
-                io.to(customerSocketId).emit('newNotification', notification);
-            }
+            if (customerSocketId) io.to(customerSocketId).emit('newNotification', notification);
         } catch (e) { /* non-critical */ }
 
         res.json({ success: true, data: order, message: 'Order rejected successfully' });
@@ -224,17 +412,79 @@ router.put('/:id/reject', async (req, res) => {
     }
 });
 
-// @route   PUT /api/orders/:id/status
-// @desc    Update order status
-// @access  Private (Pharmacist)
+/**
+ * @swagger
+ * /api/orders/{id}/status:
+ *   put:
+ *     summary: Update order status to any valid state (Pharmacist only)
+ *     description: |
+ *       Allowed statuses: **Pending**, **Confirmed**, **Dispatched**, **Delivered**, **Rejected**.
+ *       Customer receives a real-time notification on status change.
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Order MongoDB ObjectId
+ *         example: 64f1a2b3c4d5e6f7a8b9c0d4
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [status]
+ *             properties:
+ *               status:
+ *                 type: string
+ *                 enum: [Pending, Confirmed, Dispatched, Delivered, Rejected]
+ *                 example: Dispatched
+ *           example:
+ *             status: Dispatched
+ *     responses:
+ *       200:
+ *         description: Status updated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: Order status updated successfully
+ *                 data:
+ *                   $ref: '#/components/schemas/Order'
+ *       400:
+ *         description: Invalid status value
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *             example:
+ *               success: false
+ *               message: Invalid order status
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       404:
+ *         $ref: '#/components/responses/NotFound'
+ *       500:
+ *         $ref: '#/components/responses/ServerError'
+ */
 router.put('/:id/status', async (req, res) => {
     try {
         const { status } = req.body;
         const validStatuses = ['Pending', 'Confirmed', 'Dispatched', 'Delivered', 'Rejected'];
-
-        if (!validStatuses.includes(status)) {
+        if (!validStatuses.includes(status))
             return res.status(400).json({ success: false, message: 'Invalid order status' });
-        }
 
         const order = await Order.findById(req.params.id);
         if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
@@ -244,14 +494,8 @@ router.put('/:id/status', async (req, res) => {
         order.orderStatus = status;
         await order.save();
 
-        // Notify customer about status change
         try {
-            const typeMap = {
-                Dispatched: 'order_dispatched',
-                Delivered: 'order_delivered',
-                Confirmed: 'order_confirmed',
-                Rejected: 'order_rejected',
-            };
+            const typeMap = { Dispatched: 'order_dispatched', Delivered: 'order_delivered', Confirmed: 'order_confirmed', Rejected: 'order_rejected' };
             const notifType = typeMap[status];
             if (notifType) {
                 const notification = await Notification.create({
@@ -264,9 +508,7 @@ router.put('/:id/status', async (req, res) => {
                 const io = getIO();
                 const onlineUsers = getOnlineUsers();
                 const customerSocketId = onlineUsers.get(order.customerId.toString());
-                if (customerSocketId) {
-                    io.to(customerSocketId).emit('newNotification', notification);
-                }
+                if (customerSocketId) io.to(customerSocketId).emit('newNotification', notification);
             }
         } catch (e) { /* non-critical */ }
 

@@ -1,12 +1,7 @@
 
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { SocketProvider } from "./context/SocketContext";
-
-/* ===============================
-   ENTRY / ROLE SELECTION
-   =============================== */
-import SelectRole from "./auth/SelectRole";
 
 /* ===============================
    AUTHENTICATION PAGES
@@ -28,7 +23,6 @@ import Statistics from "./pages/admin/Statistics";
    USER MODULE
    =============================== */
 import UserLayout from "./pages/medzone/UserLayout";
-import SymptomBox from "./components/medzone/symptombox";
 
 import Home from "./pages/medzone/home";
 import UserPharmacies from "./pages/medzone/pharmacies";
@@ -63,8 +57,8 @@ function App() {
       <AuthProvider>
         <SocketProvider>
           <Routes>
-            {/* Default Route - Redirect or Select Role */}
-            <Route path="/" element={<SelectRole />} />
+            {/* Default Route - Redirect to guest home */}
+            <Route path="/" element={<Navigate to="/medzone" replace />} />
 
             {/* Auth Routes */}
             <Route path="/login" element={<Login />} />
@@ -81,15 +75,7 @@ function App() {
 
             {/* User Routes */}
             <Route element={<UserLayout />}>
-              <Route
-                path="/medzone"
-                element={
-                  <>
-                    <SymptomBox />
-                    <Home />
-                  </>
-                }
-              />
+              <Route path="/medzone" element={<Home />} />
               <Route path="/medzone/pharmacies" element={<UserPharmacies />} />
               <Route path="/medzone/pharmacies/:id" element={<PharmacyDetail />} />
               <Route path="/medzone/medicines" element={<Medicines />} />

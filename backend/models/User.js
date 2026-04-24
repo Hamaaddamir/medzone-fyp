@@ -49,6 +49,18 @@ const userSchema = new mongoose.Schema(
                 return this.role === 'pharmacist';
             },
         },
+        cnic: {
+            type: String,
+            required: function () {
+                return this.role === 'pharmacist';
+            },
+        },
+        address: {
+            type: String,
+            required: function () {
+                return this.role === 'pharmacist';
+            },
+        },
         // Subscription fields for pharmacists
         subscriptionPlan: {
             type: String,

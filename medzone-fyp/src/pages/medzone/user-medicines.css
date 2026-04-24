@@ -2,27 +2,203 @@
    User Medicines Page - Premium Styling
    ============================================= */
 
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
 .medicines-page {
-    padding: 28px;
+    font-family: 'Inter', sans-serif;
     min-height: calc(100vh - 130px);
-    background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 60%, #ecfdf5 100%);
+    background: #f8fffe;
+}
+
+/* ===========================
+   HERO / HEADER SECTION
+   =========================== */
+.medicines-hero {
+    background: linear-gradient(135deg, #ecfdf5 0%, #ffffff 55%, #f0fdf4 100%);
+    padding: 44px 40px 32px;
+    border-bottom: 1px solid #e5f3ee;
+    position: relative;
+    overflow: hidden;
+}
+
+.medicines-hero::before {
+    content: '';
+    position: absolute;
+    top: -60px;
+    right: -60px;
+    width: 280px;
+    height: 280px;
+    background: radial-gradient(circle, rgba(16,185,129,0.1) 0%, transparent 70%);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.meds-hero-text {
+    margin-bottom: 22px;
+}
+
+.meds-hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: linear-gradient(135deg, #d1fae5, #a7f3d0);
+    color: #065f46;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 30px;
+    margin-bottom: 14px;
+    border: 1px solid #6ee7b7;
+    width: fit-content;
 }
 
 /* Page Title */
 .medicines-page-title {
-    font-size: 1.8rem;
-    font-weight: 800;
+    font-size: 2rem;
+    font-weight: 900;
     background: linear-gradient(135deg, #059669 0%, #10b981 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
-    margin-bottom: 6px;
+    background-clip: text;
+    margin-bottom: 8px;
+    line-height: 1.2;
 }
 
 .medicines-subtitle {
-    color: #6b7280;
-    font-size: 0.95rem;
-    margin-bottom: 24px;
+    color: #4b5563;
+    font-size: 0.97rem;
+    line-height: 1.65;
+    margin-bottom: 0;
 }
+
+/* Search Row */
+.meds-search-wrap {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+}
+
+.meds-search-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: white;
+    border: 2px solid #d1fae5;
+    border-radius: 14px;
+    padding: 10px 16px;
+    flex: 1;
+    max-width: 560px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+}
+
+.meds-search-box:focus-within {
+    border-color: #10b981;
+    box-shadow: 0 0 0 4px rgba(16,185,129,0.1);
+}
+
+.meds-search-icon { font-size: 1.1rem; flex-shrink: 0; }
+
+.meds-search-input {
+    flex: 1;
+    border: none;
+    outline: none;
+    font-size: 0.92rem;
+    color: #111827;
+    font-family: 'Inter', sans-serif;
+    background: transparent;
+}
+
+.meds-search-input::placeholder { color: #9ca3af; }
+
+.meds-search-clear {
+    background: #f3f4f6;
+    border: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    font-size: 0.75rem;
+    cursor: pointer;
+    color: #6b7280;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.2s;
+}
+.meds-search-clear:hover { background: #e5e7eb; color: #111827; }
+
+.meds-result-count {
+    font-size: 0.84rem;
+    color: #6b7280;
+    font-weight: 500;
+    white-space: nowrap;
+    background: white;
+    border: 1px solid #e5f3ee;
+    padding: 8px 14px;
+    border-radius: 10px;
+}
+
+/* Category Pills */
+.meds-category-pills {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.meds-cat-pill {
+    background: white;
+    border: 1.5px solid #d1fae5;
+    color: #374151;
+    padding: 6px 16px;
+    border-radius: 30px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: 'Inter', sans-serif;
+    white-space: nowrap;
+}
+
+.meds-cat-pill:hover {
+    border-color: #10b981;
+    color: #059669;
+    background: #f0fdf4;
+}
+
+.meds-cat-pill.active {
+    background: linear-gradient(135deg, #059669, #10b981);
+    color: white;
+    border-color: transparent;
+    box-shadow: 0 4px 10px rgba(16,185,129,0.3);
+}
+
+/* Grid wrapper padding */
+.user-medicines-grid {
+    padding: 28px 40px;
+}
+
+/* Reset / Clear button */
+.meds-reset-btn {
+    background: linear-gradient(135deg, #059669, #10b981);
+    color: white;
+    border: none;
+    padding: 10px 24px;
+    border-radius: 10px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: 'Inter', sans-serif;
+    transition: all 0.2s;
+    margin-top: 12px;
+}
+.meds-reset-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(16,185,129,0.35);
+}
+
 
 /* Loading / Error */
 .loading-spinner {
@@ -62,17 +238,26 @@
 
 .empty-medicines {
     text-align: center;
-    padding: 60px 20px;
+    padding: 80px 40px;
     color: #9ca3af;
 }
 
 .empty-medicines .empty-icon {
-    font-size: 3.5rem;
-    margin-bottom: 14px;
+    font-size: 4rem;
+    margin-bottom: 16px;
+    display: block;
+}
+
+.empty-medicines h3 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: #374151;
+    margin-bottom: 8px;
 }
 
 .empty-medicines p {
-    font-size: 1rem;
+    font-size: 0.9rem;
+    margin-bottom: 0;
 }
 
 /* ===========================
@@ -82,6 +267,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
     gap: 20px;
+    /* padding is in the wrapper selector above */
 }
 
 /* Medicine Card */
@@ -104,19 +290,27 @@
 
 /* Card image area */
 .med-card-image {
-    height: 160px;
+    height: 220px;
     background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
     display: flex;
     align-items: center;
     justify-content: center;
     position: relative;
     overflow: hidden;
+    border-bottom: 1px solid #e5f3ee;
 }
 
 .med-card-image img {
-    width: 100%;
+    width: auto;
     height: 100%;
-    object-fit: cover;
+    max-width: 100%;
+    object-fit: contain;
+    padding: 16px;
+    transition: transform 0.3s ease;
+}
+
+.user-medicine-card:hover .med-card-image img {
+    transform: scale(1.05);
 }
 
 .med-card-image .med-placeholder-icon {

@@ -59,6 +59,7 @@ function Login() {
         <div className="auth-container">
             <div className="auth-card">
                 <div className="auth-header">
+                    <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#10b981', marginBottom: '0.5rem' }}>MeDZone</div>
                     <h1>Welcome Back</h1>
                     <p>Login to your MeDZone account</p>
                 </div>
@@ -102,7 +103,7 @@ function Login() {
                         Don't have an account? <Link to="/signup">Sign up</Link>
                     </p>
                     <p>
-                        <Link to="/">Back to Home</Link>
+                        <Link to="/medzone">← Browse as Guest</Link>
                     </p>
                 </div>
             </div>
