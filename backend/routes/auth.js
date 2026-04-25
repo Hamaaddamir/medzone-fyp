@@ -225,6 +225,47 @@ router.post('/login', async (req, res) => {
  *       401:
  *         $ref: '#/components/responses/Unauthorized'
  */
+// @route   POST /api/auth/admin-login  @access Public (Admin Only)
+// This endpoint is exclusively for admin authentication.
+// Regular users and pharmacists are rejected even if credentials are valid.
+router.post('/admin-login', async (req, res) => {
+    try {
+        const { email, password } = req.body;
+        console.log('🔐 Admin login attempt:', email);
+
+        if (!email || !password) {
+            return res.status(400).json({ success: false, message: 'Please provide email and password' });
+        }
+
+        const user = await User.findOne({ email }).select('+password');
+        if (!user) {
+            console.log('❌ Admin login failed: User not found -', email);
+            return res.status(401).json({ success: false, message: 'Invalid credentials' });
+        }
+
+        // Block non-admin accounts — even if password is correct
+        if (user.role !== 'admin') {
+            console.log('❌ Admin login rejected: Not an admin -', email);
+            return res.status(403).json({
+                success: false,
+                message: 'Access denied. This portal is for administrators only.',
+            });
+        }
+
+        const isMatch = await user.comparePassword(password);
+        if (!isMatch) {
+            console.log('❌ Admin login failed: Invalid password -', email);
+            return res.status(401).json({ success: false, message: 'Invalid credentials' });
+        }
+
+        console.log('✅ Admin login successful:', email);
+        sendTokenResponse(user, 200, res);
+    } catch (error) {
+        console.error('Admin login error:', error);
+        res.status(500).json({ success: false, message: 'Server error during login', error: error.message });
+    }
+});
+
 // @route   POST /api/auth/logout  @access Private
 router.post('/logout', (req, res) => {
     res.cookie('token', 'none', { expires: new Date(Date.now() + 10 * 1000), httpOnly: true });

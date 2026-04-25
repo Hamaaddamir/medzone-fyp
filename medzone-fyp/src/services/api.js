@@ -30,7 +30,7 @@ api.interceptors.response.use(
         // 3. The request wasn't to check auth (getCurrentUser)
         if (error.response?.status === 401) {
             const currentPath = window.location.pathname;
-            const isAuthPage = currentPath === '/login' || currentPath === '/signup' || currentPath === '/';
+            const isAuthPage = currentPath === '/login' || currentPath === '/signup' || currentPath === '/' || currentPath === '/login-admin';
             const isAuthCheck = error.config?.url?.includes('/auth/me');
 
             // Don't redirect if we're already on auth page or just checking auth status

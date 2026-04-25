@@ -8,6 +8,7 @@ import { SocketProvider } from "./context/SocketContext";
    =============================== */
 import Login from "./pages/auth/Login";
 import Signup from "./pages/auth/Signup";
+import AdminLogin from "./pages/auth/AdminLogin";
 
 /* ===============================
    ADMIN MODULE
@@ -63,6 +64,9 @@ function App() {
             {/* Auth Routes */}
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
+
+            {/* Admin-only portal — no link from anywhere in the app */}
+            <Route path="/login-admin" element={<AdminLogin />} />
 
             {/* Admin Routes */}
             <Route element={<AdminLayout />}>

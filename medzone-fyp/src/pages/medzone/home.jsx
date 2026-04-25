@@ -1,16 +1,20 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import medicineService from "../../services/medicine.service";
 import pharmacyService from "../../services/pharmacy.service";
 import heroImg from "../../assets/hero_illustration.png";
 import "./home.css";
+import "./auth-guard.css";
 
 function Home() {
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const [medicines, setMedicines] = useState([]);
   const [pharmacies, setPharmacies] = useState([]);
   const [medsLoading, setMedsLoading] = useState(true);
   const [pharmsLoading, setPharmsLoading] = useState(true);
+  const [showAuthGuard, setShowAuthGuard] = useState(false);
 
   // Resolve backend-relative image paths to full URLs
   const getMediaUrl = (url) => {
@@ -90,6 +94,35 @@ function Home() {
 
   return (
     <div className="home-page">
+
+      {/* ── Auth Guard Modal (guests) ── */}
+      {showAuthGuard && (
+        <div className="auth-guard-overlay" onClick={() => setShowAuthGuard(false)}>
+          <div className="auth-guard-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="auth-guard-icon">🔐</div>
+            <h3 className="auth-guard-title">Login Required</h3>
+            <p className="auth-guard-desc">
+              You need to be logged in to chat with a pharmacist. Sign in to your
+              account or create a new one — it only takes a minute!
+            </p>
+            <div className="auth-guard-actions">
+              <button
+                className="auth-guard-btn-primary"
+                onClick={() => navigate("/login")}
+              >
+                Login
+              </button>
+              <button
+                className="auth-guard-btn-secondary"
+                onClick={() => navigate("/signup")}
+              >
+                Sign Up
+              </button>
+            </div>
+            <button className="auth-guard-close" onClick={() => setShowAuthGuard(false)}>✕</button>
+          </div>
+        </div>
+      )}
 
       {/* ─── HERO ─── */}
       <section className="home-hero">
@@ -274,6 +307,10 @@ function Home() {
                     className="btn-ph-chat"
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (!isAuthenticated) {
+                        setShowAuthGuard(true);
+                        return;
+                      }
                       navigate(`/medzone/chats?pharmacyId=${ph._id}`);
                     }}
                   >

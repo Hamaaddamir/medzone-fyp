@@ -11,13 +11,23 @@ const authService = {
         }
     },
 
-    // Login user
+    // Login user (user / pharmacist only)
     login: async (credentials) => {
         try {
             const response = await api.post('/auth/login', credentials);
             return response.data;
         } catch (error) {
             throw error.response?.data || { message: 'Login failed' };
+        }
+    },
+
+    // Admin-only login — uses separate backend endpoint
+    adminLogin: async (credentials) => {
+        try {
+            const response = await api.post('/auth/admin-login', credentials);
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Admin login failed' };
         }
     },
 

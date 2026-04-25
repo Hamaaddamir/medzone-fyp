@@ -4,17 +4,21 @@ import { useEffect, useState } from 'react';
 import './AdminDashboard.css';
 
 function AdminLayout() {
-    const { user, logout } = useAuth();
+    const { user, logout, loading } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
     const [sidebarOpen, setSidebarOpen] = useState(false);
 
     useEffect(() => {
+        // Wait for auth check to complete before redirecting
+        // Without this, user is null during the initial cookie verification
+        // and would incorrectly redirect to /login
+        if (loading) return;
         if (!user || user.role !== 'admin') {
-            navigate('/login');
+            navigate('/login-admin');
             return;
         }
-    }, [user, navigate]);
+    }, [user, loading, navigate]);
 
     // Close sidebar on navigation (for mobile)
     useEffect(() => {
@@ -23,8 +27,11 @@ function AdminLayout() {
 
     const handleLogout = async () => {
         await logout();
-        navigate('/login');
+        navigate('/login-admin');
     };
+
+    // Show nothing while we're still verifying the auth cookie
+    if (loading) return null;
 
     return (
         <div className="admin-dashboard-layout">

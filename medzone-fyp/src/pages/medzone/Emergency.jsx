@@ -1,10 +1,15 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import medicineService from "../../services/medicine.service";
 import orderService from "../../services/order.service";
 import "./user-emergency.css";
 import "./user-medicines.css";
+import "./auth-guard.css";
 
 function Emergency() {
+  const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const [medicines, setMedicines] = useState([]);
   const [quantities, setQuantities] = useState({});
   const [loading, setLoading] = useState(true);
@@ -19,6 +24,9 @@ function Emergency() {
   const [orderLoading, setOrderLoading] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState("");
   const [orderError, setOrderError] = useState("");
+
+  // Guest auth guard
+  const [showAuthGuard, setShowAuthGuard] = useState(false);
 
   useEffect(() => {
     const fetchEmergencyMedicines = async () => {
@@ -48,6 +56,10 @@ function Emergency() {
   };
 
   const openOrderModal = (med) => {
+    if (!isAuthenticated) {
+      setShowAuthGuard(true);
+      return;
+    }
     setSelectedMed(med);
     setOrderSuccess("");
     setOrderError("");
@@ -90,6 +102,36 @@ function Emergency() {
 
   return (
     <div className="emergency-page">
+
+      {/* ── Auth Guard Modal (guests) ── */}
+      {showAuthGuard && (
+        <div className="auth-guard-overlay" onClick={() => setShowAuthGuard(false)}>
+          <div className="auth-guard-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="auth-guard-icon">🔐</div>
+            <h3 className="auth-guard-title">Login Required</h3>
+            <p className="auth-guard-desc">
+              You need to be logged in to place an emergency order. Sign in to
+              your account or create a new one — it only takes a minute!
+            </p>
+            <div className="auth-guard-actions">
+              <button
+                className="auth-guard-btn-primary"
+                onClick={() => navigate("/login")}
+              >
+                Login
+              </button>
+              <button
+                className="auth-guard-btn-secondary"
+                onClick={() => navigate("/signup")}
+              >
+                Sign Up
+              </button>
+            </div>
+            <button className="auth-guard-close" onClick={() => setShowAuthGuard(false)}>✕</button>
+          </div>
+        </div>
+      )}
+
       {/* Emergency Header */}
       <div className="emergency-header">
         <div className="emergency-header-icon">🚨</div>

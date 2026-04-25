@@ -36,9 +36,11 @@ function Login() {
         try {
             const response = await login(formData);
 
-            // Redirect based on role
+            // Block admin from logging in here
             if (response.user.role === 'admin') {
-                navigate('/admin/dashboard');
+                setError('Admin accounts are not allowed here. Please use the dedicated admin portal.');
+                setLoading(false);
+                return;
             } else if (response.user.role === 'pharmacist') {
                 if (response.user.isApproved) {
                     navigate('/pharmacist/dashboard');

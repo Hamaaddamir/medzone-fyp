@@ -1,11 +1,13 @@
 import { NavLink } from "react-router-dom";
-import { useState, useContext } from "react";
+import { useState } from "react";
+import { useAuth } from "../../context/AuthContext";
 import { useSocket } from "../../context/SocketContext";
 import MedicineSearch from "./medicinesearch";
 import "./UserNav.css";
 
 function UserNav() {
     const [menuOpen, setMenuOpen] = useState(false);
+    const { isAuthenticated } = useAuth();
     const socketCtx = useSocket();
     const unreadNotifCount = socketCtx?.unreadNotifCount || 0;
 
@@ -48,36 +50,42 @@ function UserNav() {
                             <i className="bi bi-heart-pulse me-1"></i>Emergency
                         </NavLink>
                         <NavLink
-                            to="/medzone/chats"
-                            className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
-                            onClick={() => setMenuOpen(false)}
-                        >
-                            <i className="bi bi-chat-dots me-1"></i>Chats
-                        </NavLink>
-                        <NavLink
-                            to="/medzone/track-order"
-                            className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
-                            onClick={() => setMenuOpen(false)}
-                        >
-                            <i className="bi bi-geo-alt me-1"></i>Track Order
-                        </NavLink>
-                        <NavLink
-                            to="/medzone/notifications"
-                            className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
-                            onClick={() => setMenuOpen(false)}
-                        >
-                            <i className="bi bi-bell me-1"></i>Notifications
-                            {unreadNotifCount > 0 && (
-                                <span className="nav-badge">{unreadNotifCount}</span>
-                            )}
-                        </NavLink>
-                        <NavLink
                             to="/medzone/about"
                             className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
                             onClick={() => setMenuOpen(false)}
                         >
                             <i className="bi bi-info-circle me-1"></i>About
                         </NavLink>
+
+                        {/* Extra pages — only visible when logged in */}
+                        {isAuthenticated && (
+                            <>
+                                <NavLink
+                                    to="/medzone/chats"
+                                    className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
+                                    onClick={() => setMenuOpen(false)}
+                                >
+                                    <i className="bi bi-chat-dots me-1"></i>Chats
+                                </NavLink>
+                                <NavLink
+                                    to="/medzone/track-order"
+                                    className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
+                                    onClick={() => setMenuOpen(false)}
+                                >
+                                    <i className="bi bi-geo-alt me-1"></i>Track Order
+                                </NavLink>
+                                <NavLink
+                                    to="/medzone/notifications"
+                                    className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
+                                    onClick={() => setMenuOpen(false)}
+                                >
+                                    <i className="bi bi-bell me-1"></i>Notifications
+                                    {unreadNotifCount > 0 && (
+                                        <span className="nav-badge">{unreadNotifCount}</span>
+                                    )}
+                                </NavLink>
+                            </>
+                        )}
                     </nav>
 
                     {/* Right side: search + hamburger */}
