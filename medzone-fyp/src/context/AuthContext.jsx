@@ -16,10 +16,22 @@ export const AuthProvider = ({ children }) => {
     const [loading, setLoading] = useState(true);
     const [isAuthenticated, setIsAuthenticated] = useState(false);
 
-    // Check if user is logged in on mount
+    // Always initialize app in guest mode on startup.
     useEffect(() => {
-        checkAuth();
+        initializeGuestSession();
     }, []);
+
+    const initializeGuestSession = async () => {
+        try {
+            await authService.logout();
+        } catch (error) {
+            // Ignore startup logout errors when no active session exists.
+        } finally {
+            setUser(null);
+            setIsAuthenticated(false);
+            setLoading(false);
+        }
+    };
 
     const checkAuth = async () => {
         try {

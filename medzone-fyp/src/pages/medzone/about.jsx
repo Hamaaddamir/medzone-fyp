@@ -172,30 +172,6 @@ function About() {
         </div>
       </section>
 
-      {/* ─── TECH STACK ─── */}
-      <section className="about-tech-section">
-        <div className="about-section-header center">
-          <h2 className="about-section-title" style={{ color: "white" }}>Built With Modern Tech</h2>
-          <p className="about-section-sub" style={{ color: "rgba(255,255,255,0.7)" }}>A cutting-edge stack for a seamless experience</p>
-        </div>
-        <div className="about-tech-grid">
-          {[
-            { name: "React.js", desc: "Frontend UI", icon: "⚛️" },
-            { name: "Node.js", desc: "Backend API", icon: "🟢" },
-            { name: "Express.js", desc: "REST Framework", icon: "🚂" },
-            { name: "MongoDB", desc: "Database", icon: "🍃" },
-            { name: "Socket.io", desc: "Real-time Chat", icon: "⚡" },
-            { name: "JWT Auth", desc: "Security", icon: "🔑" },
-          ].map((tech, i) => (
-            <div className="tech-card" key={i}>
-              <div className="tech-icon">{tech.icon}</div>
-              <div className="tech-name">{tech.name}</div>
-              <div className="tech-desc">{tech.desc}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-
       {/* ─── CTA ─── */}
       <section className="about-cta">
         <h2>Ready to experience MeDZone?</h2>
