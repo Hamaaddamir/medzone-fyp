@@ -1,0 +1,866 @@
+/* =============================================
+   User Medicines Page - Premium Styling
+   ============================================= */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+.medicines-page {
+    font-family: 'Inter', sans-serif;
+    min-height: calc(100vh - 130px);
+    background: #f8fffe;
+}
+
+/* ===========================
+   HERO / HEADER SECTION
+   =========================== */
+.medicines-hero {
+    background: linear-gradient(135deg, #ecfdf5 0%, #ffffff 55%, #f0fdf4 100%);
+    padding: 44px 40px 32px;
+    border-bottom: 1px solid #e5f3ee;
+    position: relative;
+    overflow: hidden;
+}
+
+.medicines-hero::before {
+    content: '';
+    position: absolute;
+    top: -60px;
+    right: -60px;
+    width: 280px;
+    height: 280px;
+    background: radial-gradient(circle, rgba(16,185,129,0.1) 0%, transparent 70%);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.meds-hero-text {
+    margin-bottom: 22px;
+}
+
+.meds-hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: linear-gradient(135deg, #d1fae5, #a7f3d0);
+    color: #065f46;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 30px;
+    margin-bottom: 14px;
+    border: 1px solid #6ee7b7;
+    width: fit-content;
+}
+
+/* Page Title */
+.medicines-page-title {
+    font-size: 2rem;
+    font-weight: 900;
+    background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 8px;
+    line-height: 1.2;
+}
+
+.medicines-subtitle {
+    color: #4b5563;
+    font-size: 0.97rem;
+    line-height: 1.65;
+    margin-bottom: 0;
+}
+
+/* Search Row */
+.meds-search-wrap {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+}
+
+.meds-search-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: white;
+    border: 2px solid #d1fae5;
+    border-radius: 14px;
+    padding: 10px 16px;
+    flex: 1;
+    max-width: 560px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+}
+
+.meds-search-box:focus-within {
+    border-color: #10b981;
+    box-shadow: 0 0 0 4px rgba(16,185,129,0.1);
+}
+
+.meds-search-icon { font-size: 1.1rem; flex-shrink: 0; }
+
+.meds-search-input {
+    flex: 1;
+    border: none;
+    outline: none;
+    font-size: 0.92rem;
+    color: #111827;
+    font-family: 'Inter', sans-serif;
+    background: transparent;
+}
+
+.meds-search-input::placeholder { color: #9ca3af; }
+
+.meds-search-clear {
+    background: #f3f4f6;
+    border: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    font-size: 0.75rem;
+    cursor: pointer;
+    color: #6b7280;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.2s;
+}
+.meds-search-clear:hover { background: #e5e7eb; color: #111827; }
+
+.meds-result-count {
+    font-size: 0.84rem;
+    color: #6b7280;
+    font-weight: 500;
+    white-space: nowrap;
+    background: white;
+    border: 1px solid #e5f3ee;
+    padding: 8px 14px;
+    border-radius: 10px;
+}
+
+/* Category Pills */
+.meds-category-pills {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.meds-cat-pill {
+    background: white;
+    border: 1.5px solid #d1fae5;
+    color: #374151;
+    padding: 6px 16px;
+    border-radius: 30px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: 'Inter', sans-serif;
+    white-space: nowrap;
+}
+
+.meds-cat-pill:hover {
+    border-color: #10b981;
+    color: #059669;
+    background: #f0fdf4;
+}
+
+.meds-cat-pill.active {
+    background: linear-gradient(135deg, #059669, #10b981);
+    color: white;
+    border-color: transparent;
+    box-shadow: 0 4px 10px rgba(16,185,129,0.3);
+}
+
+/* Grid wrapper padding */
+.user-medicines-grid {
+    padding: 28px 40px;
+}
+
+/* Reset / Clear button */
+.meds-reset-btn {
+    background: linear-gradient(135deg, #059669, #10b981);
+    color: white;
+    border: none;
+    padding: 10px 24px;
+    border-radius: 10px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: 'Inter', sans-serif;
+    transition: all 0.2s;
+    margin-top: 12px;
+}
+.meds-reset-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(16,185,129,0.35);
+}
+
+
+/* Loading / Error */
+.loading-spinner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 60px 20px;
+    font-size: 1rem;
+    color: #059669;
+    gap: 12px;
+}
+
+.loading-spinner::before {
+    content: '';
+    width: 24px;
+    height: 24px;
+    border: 3px solid #d1fae5;
+    border-top-color: #059669;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.error-banner {
+    background: #fee2e2;
+    color: #dc2626;
+    padding: 12px 16px;
+    border-radius: 10px;
+    border: 1px solid #fca5a5;
+    margin-bottom: 16px;
+    font-weight: 500;
+    font-size: 0.9rem;
+}
+
+.empty-medicines {
+    text-align: center;
+    padding: 80px 40px;
+    color: #9ca3af;
+}
+
+.empty-medicines .empty-icon {
+    font-size: 4rem;
+    margin-bottom: 16px;
+    display: block;
+}
+
+.empty-medicines h3 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: #374151;
+    margin-bottom: 8px;
+}
+
+.empty-medicines p {
+    font-size: 0.9rem;
+    margin-bottom: 0;
+}
+
+/* ===========================
+   MEDICINES GRID
+   =========================== */
+.user-medicines-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 20px;
+    /* padding is in the wrapper selector above */
+}
+
+/* Medicine Card */
+.user-medicine-card {
+    background: #ffffff;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    border: 1px solid #e5f3ee;
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+.user-medicine-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 14px 28px rgba(16, 185, 129, 0.12);
+}
+
+/* Card image area */
+.med-card-image {
+    height: 220px;
+    background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+    border-bottom: 1px solid #e5f3ee;
+}
+
+.med-card-image img {
+    width: auto;
+    height: 100%;
+    max-width: 100%;
+    object-fit: contain;
+    padding: 16px;
+    transition: transform 0.3s ease;
+}
+
+.user-medicine-card:hover .med-card-image img {
+    transform: scale(1.05);
+}
+
+.med-card-image .med-placeholder-icon {
+    font-size: 50px;
+    opacity: 0.6;
+}
+
+/* Badges on image */
+.med-badges {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.badge-low-stock {
+    background: #fee2e2;
+    color: #dc2626;
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 20px;
+    border: 1px solid #fca5a5;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.badge-low-stock::before {
+    content: '⚠';
+}
+
+.badge-prescription {
+    background: #fff7ed;
+    color: #c2410c;
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 20px;
+    border: 1px solid #fed7aa;
+}
+
+/* Card Body */
+.med-card-body {
+    padding: 16px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.med-card-name {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #111827;
+    margin-bottom: 4px;
+}
+
+.med-card-category {
+    font-size: 0.75rem;
+    color: #059669;
+    background: #ecfdf5;
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    margin-bottom: 8px;
+    font-weight: 500;
+}
+
+.med-card-description {
+    font-size: 0.84rem;
+    color: #6b7280;
+    line-height: 1.5;
+    margin-bottom: 10px;
+    flex: 1;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.med-card-pharmacy {
+    font-size: 0.8rem;
+    color: #6b7280;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.med-card-pharmacy::before {
+    content: '🏥';
+}
+
+/* Price & Stock row */
+.med-card-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid #f0fdf4;
+    padding-top: 10px;
+    margin-bottom: 12px;
+}
+
+.med-card-price {
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: #059669;
+}
+
+.med-card-stock {
+    font-size: 0.78rem;
+    color: #6b7280;
+}
+
+.med-card-stock.low {
+    color: #dc2626;
+    font-weight: 600;
+}
+
+/* Quantity + Order row */
+.med-card-order-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.qty-controls {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    border: 2px solid #d1fae5;
+    border-radius: 10px;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.qty-btn {
+    background: #d1fae5;
+    border: none;
+    width: 30px;
+    height: 30px;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #059669;
+    cursor: pointer;
+    transition: background 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.qty-btn:hover {
+    background: #a7f3d0;
+}
+
+.qty-display {
+    width: 30px;
+    text-align: center;
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: #111827;
+    padding: 0 2px;
+}
+
+.btn-add-to-order {
+    flex: 1;
+    background: linear-gradient(135deg, #059669, #10b981);
+    color: white;
+    border: none;
+    padding: 9px 14px;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 4px 10px rgba(16, 185, 129, 0.25);
+    white-space: nowrap;
+}
+
+.btn-add-to-order:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 14px rgba(16, 185, 129, 0.35);
+}
+
+.btn-add-to-order:disabled {
+    background: #d1d5db;
+    box-shadow: none;
+    cursor: not-allowed;
+    transform: none;
+}
+
+/* ===========================
+   ORDER MODAL
+   =========================== */
+.order-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1050;
+    padding: 16px;
+    animation: fadeIn 0.2s ease;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.order-modal {
+    background: white;
+    border-radius: 18px;
+    width: 100%;
+    max-width: 500px;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+    animation: slideUp 0.25s ease;
+}
+
+@keyframes slideUp {
+    from { transform: translateY(30px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+.order-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px 22px 14px;
+    border-bottom: 1px solid #f0fdf4;
+}
+
+.order-modal-header h3 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: #111827;
+}
+
+.modal-close-btn {
+    background: #f3f4f6;
+    border: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    font-size: 1rem;
+    cursor: pointer;
+    color: #6b7280;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+}
+
+.modal-close-btn:hover {
+    background: #e5e7eb;
+    color: #111827;
+}
+
+.order-modal-body {
+    padding: 20px 22px;
+}
+
+/* Order summary */
+.order-summary-section {
+    background: #f0fdf4;
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 16px;
+}
+
+.order-summary-section h4 {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #6b7280;
+    margin-bottom: 8px;
+    font-weight: 600;
+}
+
+.order-summary-item {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.88rem;
+    padding: 3px 0;
+    color: #374151;
+}
+
+.order-total-row {
+    display: flex;
+    justify-content: space-between;
+    border-top: 1px solid #d1fae5;
+    padding-top: 8px;
+    margin-top: 6px;
+    font-weight: 700;
+    color: #059669;
+    font-size: 0.95rem;
+}
+
+/* Modal form */
+.modal-form-group {
+    margin-bottom: 14px;
+}
+
+.modal-form-group label {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #374151;
+    margin-bottom: 5px;
+}
+
+.modal-form-group input,
+.modal-form-group select {
+    width: 100%;
+    padding: 9px 12px;
+    border: 2px solid #e5e7eb;
+    border-radius: 10px;
+    font-size: 0.88rem;
+    color: #111827;
+    background: #f9fafb;
+    transition: all 0.2s;
+    box-sizing: border-box;
+    font-family: inherit;
+}
+
+.modal-form-group input:focus,
+.modal-form-group select:focus {
+    outline: none;
+    border-color: #10b981;
+    background: white;
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.1);
+}
+
+.form-row-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+/* Payment options */
+.payment-options {
+    display: flex;
+    gap: 10px;
+}
+
+.payment-option {
+    flex: 1;
+    position: relative;
+}
+
+.payment-option input[type="radio"] {
+    display: none;
+}
+
+.payment-option label {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 10px;
+    border: 2px solid #e5e7eb;
+    border-radius: 10px;
+    cursor: pointer;
+    background: #f9fafb;
+    transition: all 0.2s;
+    text-align: center;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #6b7280;
+    gap: 4px;
+}
+
+.payment-option label .pay-icon {
+    font-size: 1.3rem;
+}
+
+.payment-option input[type="radio"]:checked+label {
+    border-color: #10b981;
+    background: #ecfdf5;
+    color: #059669;
+}
+
+/* Submit button */
+.btn-place-order {
+    width: 100%;
+    background: linear-gradient(135deg, #059669, #10b981);
+    color: white;
+    border: none;
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 16px;
+    transition: all 0.2s;
+    box-shadow: 0 6px 18px rgba(16, 185, 129, 0.3);
+}
+
+.btn-place-order:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(16, 185, 129, 0.4);
+}
+
+.btn-place-order:disabled {
+    background: #9ca3af;
+    box-shadow: none;
+    cursor: not-allowed;
+    transform: none;
+}
+
+/* Messages */
+.order-success-msg {
+    background: #d1fae5;
+    color: #059669;
+    border: 1px solid #6ee7b7;
+    padding: 10px 14px;
+    border-radius: 10px;
+    margin-bottom: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+}
+
+.order-error-msg {
+    background: #fee2e2;
+    color: #dc2626;
+    border: 1px solid #fca5a5;
+    padding: 10px 14px;
+    border-radius: 10px;
+    margin-bottom: 14px;
+    font-weight: 500;
+    font-size: 0.9rem;
+}
+
+/* ===========================
+   RESPONSIVE — TABLET
+   =========================== */
+@media (max-width: 991px) {
+    .medicines-page {
+        padding: 20px 16px;
+    }
+
+    .medicines-page-title {
+        font-size: 1.5rem;
+    }
+
+    .user-medicines-grid {
+        grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+        gap: 16px;
+    }
+}
+
+/* ===========================
+   RESPONSIVE — MOBILE
+   =========================== */
+@media (max-width: 767px) {
+    .medicines-page {
+        padding: 14px 10px;
+    }
+
+    .medicines-page-title {
+        font-size: 1.3rem;
+    }
+
+    .medicines-subtitle {
+        font-size: 0.85rem;
+        margin-bottom: 16px;
+    }
+
+    .user-medicines-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+    }
+
+    .med-card-image {
+        height: 120px;
+    }
+
+    .med-card-body {
+        padding: 12px;
+    }
+
+    .med-card-name {
+        font-size: 0.9rem;
+    }
+
+    .med-card-price {
+        font-size: 1rem;
+    }
+
+    .med-card-description {
+        display: none;
+    }
+
+    .med-card-pharmacy {
+        font-size: 0.72rem;
+    }
+
+    .med-card-order-row {
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .qty-controls {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .btn-add-to-order {
+        width: 100%;
+        text-align: center;
+    }
+
+    .form-row-2 {
+        grid-template-columns: 1fr;
+    }
+
+    .payment-options {
+        flex-direction: column;
+    }
+
+    .order-modal-header {
+        padding: 16px;
+    }
+
+    .order-modal-body {
+        padding: 16px;
+    }
+}
+
+/* ===========================
+   RESPONSIVE — SMALL PHONE
+   =========================== */
+@media (max-width: 400px) {
+    .user-medicines-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .medicines-page {
+        padding: 10px 8px;
+    }
+}

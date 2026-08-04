@@ -1,0 +1,400 @@
+import express from 'express';
+import User from '../models/User.js';
+import { sendTokenResponse } from '../utils/jwt.js';
+import { protect } from '../middleware/auth.js';
+
+const router = express.Router();
+
+/**
+ * @swagger
+ * /api/auth/signup:
+ *   post:
+ *     summary: Register a new user or pharmacist
+ *     tags: [Auth]
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/SignupRequest'
+ *           examples:
+ *             UserSignup:
+ *               summary: Register a regular user
+ *               value:
+ *                 name: John Doe
+ *                 email: john@example.com
+ *                 password: password123
+ *                 role: user
+ *             PharmacistSignup:
+ *               summary: Register a pharmacist
+ *               value:
+ *                 name: Dr. Ahmed Ali
+ *                 email: ahmed@pharmacy.com
+ *                 password: password123
+ *                 role: pharmacist
+ *                 pharmacyName: City Pharmacy
+ *                 licenseNumber: LIC-2024-001
+ *     responses:
+ *       201:
+ *         description: User registered successfully. JWT cookie is set automatically.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 token:
+ *                   type: string
+ *                   example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+ *                 user:
+ *                   $ref: '#/components/schemas/User'
+ *       400:
+ *         description: Validation error or duplicate email
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *             examples:
+ *               MissingFields:
+ *                 value:
+ *                   success: false
+ *                   message: Please provide name, email, and password
+ *               AlreadyExists:
+ *                 value:
+ *                   success: false
+ *                   message: User already exists with this email
+ *       500:
+ *         $ref: '#/components/responses/ServerError'
+ */
+// @route   POST /api/auth/signup  @access Public
+router.post('/signup', async (req, res) => {
+    try {
+        const { name, email, password, role, pharmacyName, licenseNumber, cnic, address } = req.body;
+        console.log('📝 Signup attempt:', { email, role: role || 'user' });
+
+        if (!name || !email || !password) {
+            console.log('❌ Signup failed: Missing required fields');
+            return res.status(400).json({ success: false, message: 'Please provide name, email, and password' });
+        }
+
+        const existingUser = await User.findOne({ email });
+        if (existingUser) {
+            console.log('❌ Signup failed: User already exists -', email);
+            return res.status(400).json({ success: false, message: 'User already exists with this email' });
+        }
+
+        const userData = { name, email, password, role: role || 'user' };
+
+        if (role === 'pharmacist') {
+            if (!pharmacyName || !licenseNumber) {
+                return res.status(400).json({ success: false, message: 'Pharmacists must provide pharmacy name and license number' });
+            }
+            if (!cnic) {
+                return res.status(400).json({ success: false, message: 'CNIC number is required for pharmacist verification' });
+            }
+            if (!address) {
+                return res.status(400).json({ success: false, message: 'Pharmacy address is required' });
+            }
+            userData.pharmacyName = pharmacyName;
+            userData.licenseNumber = licenseNumber;
+            userData.cnic = cnic;
+            userData.address = address;
+        }
+
+        const user = await User.create(userData);
+        console.log('✅ User created:', { id: user._id, email: user.email, role: user.role, isApproved: user.isApproved });
+        sendTokenResponse(user, 201, res);
+    } catch (error) {
+        console.error('Signup error:', error);
+        res.status(500).json({ success: false, message: 'Server error during signup', error: error.message });
+    }
+});
+
+/**
+ * @swagger
+ * /api/auth/login:
+ *   post:
+ *     summary: Login and receive a JWT token
+ *     tags: [Auth]
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/LoginRequest'
+ *           examples:
+ *             UserLogin:
+ *               summary: Login as a user
+ *               value:
+ *                 email: john@example.com
+ *                 password: password123
+ *             PharmacistLogin:
+ *               summary: Login as a pharmacist
+ *               value:
+ *                 email: ahmed@pharmacy.com
+ *                 password: password123
+ *     responses:
+ *       200:
+ *         description: Login successful. JWT is set as a cookie AND returned in the body — copy the token and click Authorize above.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 token:
+ *                   type: string
+ *                   example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.payload.signature
+ *                 user:
+ *                   $ref: '#/components/schemas/User'
+ *       400:
+ *         description: Missing credentials
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *             example:
+ *               success: false
+ *               message: Please provide email and password
+ *       401:
+ *         description: Invalid credentials
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *             example:
+ *               success: false
+ *               message: Invalid credentials
+ *       500:
+ *         $ref: '#/components/responses/ServerError'
+ */
+// @route   POST /api/auth/login  @access Public
+router.post('/login', async (req, res) => {
+    try {
+        const { email, password } = req.body;
+        console.log('🔐 Login attempt:', email);
+
+        if (!email || !password) {
+            return res.status(400).json({ success: false, message: 'Please provide email and password' });
+        }
+
+        const user = await User.findOne({ email }).select('+password');
+        if (!user) {
+            console.log('❌ Login failed: User not found -', email);
+            return res.status(401).json({ success: false, message: 'Invalid credentials' });
+        }
+
+        const isMatch = await user.comparePassword(password);
+        if (!isMatch) {
+            console.log('❌ Login failed: Invalid password -', email);
+            return res.status(401).json({ success: false, message: 'Invalid credentials' });
+        }
+
+        console.log('✅ Login successful:', { email: user.email, role: user.role, isApproved: user.isApproved });
+        sendTokenResponse(user, 200, res);
+    } catch (error) {
+        console.error('Login error:', error);
+        res.status(500).json({ success: false, message: 'Server error during login', error: error.message });
+    }
+});
+
+/**
+ * @swagger
+ * /api/auth/logout:
+ *   post:
+ *     summary: Logout the current user (clears JWT cookie)
+ *     tags: [Auth]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Logged out successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/SuccessResponse'
+ *             example:
+ *               success: true
+ *               message: Logged out successfully
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ */
+// @route   POST /api/auth/admin-login  @access Public (Admin Only)
+// This endpoint is exclusively for admin authentication.
+// Regular users and pharmacists are rejected even if credentials are valid.
+router.post('/admin-login', async (req, res) => {
+    try {
+        const { email, password } = req.body;
+        console.log('🔐 Admin login attempt:', email);
+
+        if (!email || !password) {
+            return res.status(400).json({ success: false, message: 'Please provide email and password' });
+        }
+
+        const user = await User.findOne({ email }).select('+password');
+        if (!user) {
+            console.log('❌ Admin login failed: User not found -', email);
+            return res.status(401).json({ success: false, message: 'Invalid credentials' });
+        }
+
+        // Block non-admin accounts — even if password is correct
+        if (user.role !== 'admin') {
+            console.log('❌ Admin login rejected: Not an admin -', email);
+            return res.status(403).json({
+                success: false,
+                message: 'Access denied. This portal is for administrators only.',
+            });
+        }
+
+        const isMatch = await user.comparePassword(password);
+        if (!isMatch) {
+            console.log('❌ Admin login failed: Invalid password -', email);
+            return res.status(401).json({ success: false, message: 'Invalid credentials' });
+        }
+
+        console.log('✅ Admin login successful:', email);
+        sendTokenResponse(user, 200, res);
+    } catch (error) {
+        console.error('Admin login error:', error);
+        res.status(500).json({ success: false, message: 'Server error during login', error: error.message });
+    }
+});
+
+// @route   POST /api/auth/logout  @access Private
+router.post('/logout', (req, res) => {
+    res.cookie('token', 'none', { expires: new Date(Date.now() + 10 * 1000), httpOnly: true });
+    res.status(200).json({ success: true, message: 'Logged out successfully' });
+});
+
+/**
+ * @swagger
+ * /api/auth/me:
+ *   get:
+ *     summary: Get the currently authenticated user's profile
+ *     tags: [Auth]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Returns the logged-in user's details
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 user:
+ *                   $ref: '#/components/schemas/User'
+ *             example:
+ *               success: true
+ *               user:
+ *                 _id: 64f1a2b3c4d5e6f7a8b9c0d1
+ *                 name: John Doe
+ *                 email: john@example.com
+ *                 role: user
+ *                 isApproved: true
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       500:
+ *         $ref: '#/components/responses/ServerError'
+ */
+// ... (all your existing code stays exactly the same) ...
+
+// @route   GET /api/auth/me  @access Private
+router.get('/me', protect, async (req, res) => {
+    try {
+        const user = await User.findById(req.user.id);
+        res.status(200).json({
+            success: true,
+            user: { _id: user._id, name: user.name, email: user.email, role: user.role, isApproved: user.isApproved },
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// 👇 ADDED: GET /api/auth/users — Admin only
+router.get('/users', protect, async (req, res) => {
+    try {
+        const adminUser = await User.findById(req.user.id);
+        if (adminUser.role !== 'admin') {
+            return res.status(403).json({ success: false, message: 'Access denied. Admin only.' });
+        }
+        const users = await User.find().select('-password');
+        res.status(200).json({
+            success: true,
+            count: users.length,
+            data: users
+        });
+    } catch (error) {
+        console.error('Get users error:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// 👇 ADDED: PATCH /api/auth/users/:id — Admin approve/reject
+router.patch('/users/:id', protect, async (req, res) => {
+    try {
+        // Verify admin
+        const adminUser = await User.findById(req.user.id);
+        if (adminUser.role !== 'admin') {
+            return res.status(403).json({ success: false, message: 'Access denied. Admin only.' });
+        }
+
+        const user = await User.findByIdAndUpdate(
+            req.params.id,
+            { isApproved: req.body.isApproved },
+            { new: true, runValidators: true }
+        );
+        if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+        res.json({ success: true, data: user });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// 👇 ADDED: PUT /api/auth/updatedetails
+router.put('/updatedetails', protect, async (req, res) => {
+    try {
+        const user = await User.findById(req.user.id);
+        if (!user) {
+            return res.status(404).json({ success: false, message: 'User not found' });
+        }
+        const allowedFields = ['name', 'pharmacyName', 'address', 'licenseNumber', 'cnic', 'phone'];
+        allowedFields.forEach(field => {
+            if (req.body[field] !== undefined) {
+                user[field] = req.body[field];
+            }
+        });
+        await user.save();
+        res.json({
+            success: true,
+            message: 'Profile updated successfully',
+            data: {
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+                pharmacyName: user.pharmacyName,
+                address: user.address,
+                licenseNumber: user.licenseNumber,
+                cnic: user.cnic,
+                phone: user.phone,
+                isApproved: user.isApproved
+            }
+        });
+    } catch (error) {
+        console.error('Update profile error:', error);
+        res.status(500).json({ success: false, message: 'Server error during profile update' });
+    }
+});
+
+export default router;

@@ -1,0 +1,481 @@
+import { useState, useEffect, useCallback } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
+import medicineService from "../../services/medicine.service";
+import orderService from "../../services/order.service";
+import "./user-medicines.css";
+import "./auth-guard.css";
+
+const CATEGORIES = ["All", "Pain Relief", "Antibiotics", "Vitamins", "Diabetes", "Cardiac", "Respiratory", "Digestive", "Skin Care", "Emergency"];
+
+function Medicines() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
+  const initialQuery = location.state?.query || "";
+
+  // Resolve backend-relative image paths to full URLs
+  const getMediaUrl = (url) => {
+    if (!url) return '';
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    return `http://localhost:5000${url}`;
+  };
+
+  const [medicines, setMedicines]   = useState([]);
+  const [filtered, setFiltered]     = useState([]);
+  const [quantities, setQuantities] = useState({});
+  const [loading, setLoading]       = useState(true);
+  const [error, setError]           = useState("");
+  const [search, setSearch]         = useState(initialQuery);
+  const [activeCategory, setActiveCategory] = useState("All");
+
+  // Order modal state
+  const [showModal, setShowModal]     = useState(false);
+  const [selectedMed, setSelectedMed] = useState(null);
+  const [orderForm, setOrderForm]     = useState({
+    street: "", city: "", state: "", zipCode: "", contactNumber: "", paymentMethod: "COD",
+  });
+  const [orderLoading, setOrderLoading] = useState(false);
+  const [orderSuccess, setOrderSuccess] = useState("");
+  const [orderError, setOrderError]     = useState("");
+
+  // Guest auth-guard modal
+  const [showAuthGuard, setShowAuthGuard] = useState(false);
+
+  // Fetch all medicines once
+  useEffect(() => {
+    const fetchMedicines = async () => {
+      try {
+        setLoading(true);
+        const response = await medicineService.searchMedicines("");
+        const meds = response.data || [];
+        setMedicines(meds);
+        const qMap = {};
+        meds.forEach((m) => (qMap[m._id] = 1));
+        setQuantities(qMap);
+      } catch (err) {
+        console.error(err);
+        setError("Failed to load medicines. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchMedicines();
+  }, []);
+
+  // Client-side filter
+  useEffect(() => {
+    const q = search.toLowerCase();
+    let result = medicines;
+    if (q) result = result.filter((m) =>
+      m.name?.toLowerCase().includes(q) ||
+      m.category?.toLowerCase().includes(q) ||
+      m.description?.toLowerCase().includes(q) ||
+      m.pharmacistId?.pharmacyName?.toLowerCase().includes(q)
+    );
+    if (activeCategory !== "All")
+      result = result.filter((m) => m.category?.toLowerCase() === activeCategory.toLowerCase());
+    setFiltered(result);
+  }, [search, activeCategory, medicines]);
+
+
+  const changeQty = (id, delta) => {
+    setQuantities((prev) => {
+      const med = medicines.find((m) => m._id === id);
+      const max = med?.stockQuantity || 1;
+      const newQty = Math.max(1, Math.min(max, (prev[id] || 1) + delta));
+      return { ...prev, [id]: newQty };
+    });
+  };
+
+  const openOrderModal = (med) => {
+    if (!isAuthenticated) {
+      setShowAuthGuard(true);
+      return;
+    }
+    setSelectedMed(med);
+    setOrderSuccess("");
+    setOrderError("");
+    setShowModal(true);
+  };
+
+  const closeModal = () => {
+    setShowModal(false);
+    setSelectedMed(null);
+  };
+
+  const handleFormChange = (e) => {
+    setOrderForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+  };
+
+  const handlePlaceOrder = async (e) => {
+    e.preventDefault();
+    setOrderLoading(true);
+    setOrderError("");
+    setOrderSuccess("");
+
+    try {
+      const payload = {
+        medicines: [
+          {
+            medicineId: selectedMed._id,
+            quantity: quantities[selectedMed._id] || 1,
+          },
+        ],
+        deliveryAddress: {
+          street: orderForm.street,
+          city: orderForm.city,
+          state: orderForm.state,
+          zipCode: orderForm.zipCode,
+        },
+        contactNumber: orderForm.contactNumber,
+        paymentMethod: orderForm.paymentMethod,
+      };
+
+      await orderService.placeOrder(payload);
+      setOrderSuccess("🎉 Order placed successfully! You can track it in Track Order.");
+      // Refresh medicines to update stock
+      const response = await medicineService.searchMedicines(query);
+      const meds = response.data || [];
+      setMedicines(meds);
+      const qMap = {};
+      meds.forEach((m) => (qMap[m._id] = 1));
+      setQuantities(qMap);
+    } catch (err) {
+      setOrderError(err.message || "Failed to place order. Please make sure you are logged in.");
+    } finally {
+      setOrderLoading(false);
+    }
+  };
+
+  const orderTotal =
+    selectedMed
+      ? (selectedMed.price * (quantities[selectedMed?._id] || 1)).toFixed(2)
+      : "0";
+
+  return (
+    <div className="medicines-page">
+
+      {/* ── Auth Guard Modal (guests) ── */}
+      {showAuthGuard && (
+        <div className="auth-guard-overlay" onClick={() => setShowAuthGuard(false)}>
+          <div className="auth-guard-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="auth-guard-icon">🔐</div>
+            <h3 className="auth-guard-title">Login Required</h3>
+            <p className="auth-guard-desc">
+              You need to be logged in to place an order. Sign in to your account
+              or create a new one — it only takes a minute!
+            </p>
+            <div className="auth-guard-actions">
+              <button
+                className="auth-guard-btn-primary"
+                onClick={() => navigate("/login")}
+              >
+                Login
+              </button>
+              <button
+                className="auth-guard-btn-secondary"
+                onClick={() => navigate("/signup")}
+              >
+                Sign Up
+              </button>
+            </div>
+            <button className="auth-guard-close" onClick={() => setShowAuthGuard(false)}>✕</button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Page Hero ── */}
+      <div className="medicines-hero">
+        <div className="meds-hero-text">
+          <div className="meds-hero-badge">💊 All Medicines</div>
+          <h1 className="medicines-page-title">
+            {search ? `Results for "${search}"` : "Browse Medicines"}
+          </h1>
+          <p className="medicines-subtitle">
+            Discover and order from thousands of medicines listed by verified pharmacies.
+          </p>
+        </div>
+
+        {/* Search Bar */}
+        <div className="meds-search-wrap">
+          <div className="meds-search-box">
+            <span className="meds-search-icon">🔍</span>
+            <input
+              id="medicines-search"
+              type="text"
+              placeholder="Search medicines, categories, pharmacies…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="meds-search-input"
+            />
+            {search && (
+              <button className="meds-search-clear" onClick={() => setSearch("")}>
+                ✕
+              </button>
+            )}
+          </div>
+          {!loading && (
+            <div className="meds-result-count">
+              {filtered.length} {filtered.length === 1 ? "medicine" : "medicines"}
+            </div>
+          )}
+        </div>
+
+        {/* Category Filter */}
+        <div className="meds-category-pills">
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat}
+              className={`meds-cat-pill${activeCategory === cat ? " active" : ""}`}
+              onClick={() => setActiveCategory(cat)}
+              id={`cat-pill-${cat.toLowerCase().replace(" ", "-")}`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loading && <div className="loading-spinner">Loading medicines…</div>}
+      {!loading && error && <div className="error-banner">{error}</div>}
+
+      {!loading && !error && filtered.length === 0 && (
+        <div className="empty-medicines">
+          <div className="empty-icon">💊</div>
+          <h3>No medicines found</h3>
+          <p>{search ? `No results for "${search}"` : "No medicines available yet."}</p>
+          {(search || activeCategory !== "All") && (
+            <button className="meds-reset-btn" onClick={() => { setSearch(""); setActiveCategory("All"); }}>
+              Clear Filters
+            </button>
+          )}
+        </div>
+      )}
+
+      {!loading && !error && filtered.length > 0 && (
+        <div className="user-medicines-grid">
+          {filtered.map((med) => {
+            const isLowStock = med.stockQuantity <= 2;
+            const outOfStock = med.stockQuantity === 0;
+            return (
+              <div className="user-medicine-card" key={med._id}>
+                {/* Image */}
+                <div className="med-card-image">
+                  {med.image ? (
+                    <img src={getMediaUrl(med.image)} alt={med.name} />
+                  ) : (
+                    <span className="med-placeholder-icon">💊</span>
+                  )}
+                  {/* Badges */}
+                  <div className="med-badges">
+                    {isLowStock && !outOfStock && (
+                      <span className="badge-low-stock">Low Stock</span>
+                    )}
+                    {outOfStock && (
+                      <span className="badge-low-stock">Out of Stock</span>
+                    )}
+                    {med.prescriptionRequired && (
+                      <span className="badge-prescription">Rx Required</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Body */}
+                <div className="med-card-body">
+                  <div className="med-card-name">{med.name}</div>
+                  <div className="med-card-category">{med.category}</div>
+                  {med.description && (
+                    <div className="med-card-description">{med.description}</div>
+                  )}
+                  <div className="med-card-pharmacy">
+                    {med.pharmacistId?.pharmacyName || "Unknown Pharmacy"}
+                  </div>
+
+                  <div className="med-card-meta">
+                    <span className="med-card-price">Rs. {med.price}</span>
+                    <span className={`med-card-stock${isLowStock ? " low" : ""}`}>
+                      {outOfStock
+                        ? "Out of stock"
+                        : `${med.stockQuantity} in stock`}
+                    </span>
+                  </div>
+
+                  {/* Quantity + Order */}
+                  <div className="med-card-order-row">
+                    <div className="qty-controls">
+                      <button
+                        className="qty-btn"
+                        onClick={() => changeQty(med._id, -1)}
+                        disabled={outOfStock}
+                      >
+                        −
+                      </button>
+                      <span className="qty-display">{quantities[med._id] || 1}</span>
+                      <button
+                        className="qty-btn"
+                        onClick={() => changeQty(med._id, 1)}
+                        disabled={outOfStock}
+                      >
+                        +
+                      </button>
+                    </div>
+                    <button
+                      className="btn-add-to-order"
+                      disabled={outOfStock}
+                      onClick={() => openOrderModal(med)}
+                    >
+                      {outOfStock ? "Out of Stock" : "Order Now"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ─── ORDER MODAL ────────────────────────────────────────────────── */}
+      {showModal && selectedMed && (
+        <div className="order-modal-overlay" onClick={closeModal}>
+          <div className="order-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="order-modal-header">
+              <h3>Place Order</h3>
+              <button className="modal-close-btn" onClick={closeModal}>✕</button>
+            </div>
+
+            <div className="order-modal-body">
+              {/* Success / Error */}
+              {orderSuccess && (
+                <div className="order-success-msg">{orderSuccess}</div>
+              )}
+              {orderError && (
+                <div className="order-error-msg">{orderError}</div>
+              )}
+
+              {/* Order Summary */}
+              <div className="order-summary-section">
+                <h4>Order Summary</h4>
+                <div className="order-summary-item">
+                  <span>{selectedMed.name}</span>
+                  <span>x{quantities[selectedMed._id] || 1}</span>
+                </div>
+                <div className="order-summary-item">
+                  <span>Unit Price</span>
+                  <span>Rs. {selectedMed.price}</span>
+                </div>
+                <div className="order-total-row">
+                  <span>Total</span>
+                  <span>Rs. {orderTotal}</span>
+                </div>
+              </div>
+
+              <form onSubmit={handlePlaceOrder}>
+                {/* Address */}
+                <div className="modal-form-group">
+                  <label>Street Address *</label>
+                  <input
+                    name="street"
+                    required
+                    placeholder="e.g. 123 Main Street"
+                    value={orderForm.street}
+                    onChange={handleFormChange}
+                  />
+                </div>
+
+                <div className="form-row-2">
+                  <div className="modal-form-group">
+                    <label>City *</label>
+                    <input
+                      name="city"
+                      required
+                      placeholder="City"
+                      value={orderForm.city}
+                      onChange={handleFormChange}
+                    />
+                  </div>
+                  <div className="modal-form-group">
+                    <label>State</label>
+                    <input
+                      name="state"
+                      placeholder="State"
+                      value={orderForm.state}
+                      onChange={handleFormChange}
+                    />
+                  </div>
+                </div>
+
+                <div className="form-row-2">
+                  <div className="modal-form-group">
+                    <label>ZIP Code</label>
+                    <input
+                      name="zipCode"
+                      placeholder="ZIP"
+                      value={orderForm.zipCode}
+                      onChange={handleFormChange}
+                    />
+                  </div>
+                  <div className="modal-form-group">
+                    <label>Contact Number *</label>
+                    <input
+                      name="contactNumber"
+                      required
+                      placeholder="03XX-XXXXXXX"
+                      value={orderForm.contactNumber}
+                      onChange={handleFormChange}
+                    />
+                  </div>
+                </div>
+
+                {/* Payment */}
+                <div className="modal-form-group">
+                  <label>Payment Method</label>
+                  <div className="payment-options">
+                    <div className="payment-option">
+                      <input
+                        type="radio"
+                        id="cod"
+                        name="paymentMethod"
+                        value="COD"
+                        checked={orderForm.paymentMethod === "COD"}
+                        onChange={handleFormChange}
+                      />
+                      <label htmlFor="cod">
+                        <span className="pay-icon">💵</span>
+                        Cash on Delivery
+                      </label>
+                    </div>
+                    <div className="payment-option">
+                      <input
+                        type="radio"
+                        id="online"
+                        name="paymentMethod"
+                        value="Online"
+                        checked={orderForm.paymentMethod === "Online"}
+                        onChange={handleFormChange}
+                      />
+                      <label htmlFor="online">
+                        <span className="pay-icon">💳</span>
+                        Pay Online
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="btn-place-order"
+                  disabled={orderLoading || !!orderSuccess}
+                >
+                  {orderLoading ? "Placing Order…" : `Confirm Order — Rs. ${orderTotal}`}
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default Medicines;

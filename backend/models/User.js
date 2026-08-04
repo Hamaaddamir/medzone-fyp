@@ -1,0 +1,127 @@
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+
+const userSchema = new mongoose.Schema(
+    {
+        name: {
+            type: String,
+            required: [true, 'Please provide a name'],
+            trim: true,
+        },
+        email: {
+            type: String,
+            required: [true, 'Please provide an email'],
+            unique: true,
+            lowercase: true,
+            trim: true,
+            match: [
+                /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/,
+                'Please provide a valid email',
+            ],
+        },
+        password: {
+            type: String,
+            required: [true, 'Please provide a password'],
+            minlength: [6, 'Password must be at least 6 characters'],
+            select: false, // Don't return password by default
+        },
+        role: {
+            type: String,
+            enum: ['user', 'pharmacist', 'admin'],
+            default: 'user',
+        },
+        isApproved: {
+            type: Boolean,
+            default: function () {
+                // Auto-approve users and admins, pharmacists need manual approval
+                return this.role === 'user' || this.role === 'admin';
+            },
+        },
+        pharmacyName: {
+            type: String,
+            required: function () {
+                return this.role === 'pharmacist';
+            },
+        },
+        licenseNumber: {
+            type: String,
+            required: function () {
+                return this.role === 'pharmacist';
+            },
+        },
+        cnic: {
+            type: String,
+            required: function () {
+                return this.role === 'pharmacist';
+            },
+        },
+        address: {
+            type: String,
+            required: function () {
+                return this.role === 'pharmacist';
+            },
+        },
+        // Subscription fields for pharmacists
+        subscriptionPlan: {
+            type: String,
+            enum: ['free', 'basic', 'premium'],
+            default: 'free',
+        },
+        subscriptionStatus: {
+            type: String,
+            enum: ['active', 'inactive', 'expired', 'pending'],
+            default: 'pending',
+        },
+        subscriptionStartDate: {
+            type: Date,
+        },
+        subscriptionEndDate: {
+            type: Date,
+        },
+        paymentHistory: [
+            {
+                amount: {
+                    type: Number,
+                    required: true,
+                },
+                plan: {
+                    type: String,
+                    enum: ['basic', 'premium'],
+                    required: true,
+                },
+                status: {
+                    type: String,
+                    enum: ['pending', 'completed', 'failed'],
+                    default: 'pending',
+                },
+                paymentDate: {
+                    type: Date,
+                    default: Date.now,
+                },
+                transactionId: String,
+            },
+        ],
+    },
+    {
+        timestamps: true,
+    }
+);
+
+// Hash password before saving
+userSchema.pre('save', async function (next) {
+    if (!this.isModified('password')) {
+        next();
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    this.password = await bcrypt.hash(this.password, salt);
+});
+
+// Method to compare password
+userSchema.methods.comparePassword = async function (enteredPassword) {
+    return await bcrypt.compare(enteredPassword, this.password);
+};
+
+const User = mongoose.model('User', userSchema);
+
+export default User;

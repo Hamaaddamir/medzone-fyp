@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Python virtual environments
+venv/
+.venv/
+env/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Build / cache
+dist/
+dist-ssr/
+*.local
+__pycache__/
+*.pyc
+.cache/
+
+# Uploads & logs
+uploads/
+logs/
+*.log
+
+# Editor / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Local corrupted git backup (do not push)
+.git.corrupted-backup/
