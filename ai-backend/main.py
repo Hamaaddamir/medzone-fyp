@@ -3,6 +3,7 @@ import re
 import json
 import io
 import time
+import asyncio
 import httpx
 from typing import Optional, List
 from fastapi import FastAPI, HTTPException, UploadFile, File, Request
@@ -381,7 +382,7 @@ async def get_chat_response(message: str) -> tuple[str, bool]:
                         print(f"[DEBUG] Gemini {model_name} quota dead")
                         break
                     if "429" in error_str or "quota" in error_str.lower():
-                        time.sleep(1)
+                        await asyncio.sleep(1)
                         continue
         except Exception as e:
             print(f"[DEBUG] Gemini chat error: {e}")
@@ -473,7 +474,7 @@ Respond ONLY in this exact JSON format:
                         print(f"[DEBUG] Gemini {model_name} quota dead")
                         break
                     if "429" in error_str or "quota" in error_str.lower():
-                        time.sleep(1)
+                        await asyncio.sleep(1)
                         continue
         except Exception as e:
             print(f"[DEBUG] Gemini prescription error: {e}")
@@ -575,6 +576,8 @@ async def chat_endpoint(request: Request):
     message = payload.get("message") if isinstance(payload, dict) else None
     if not message or not isinstance(message, str):
         raise HTTPException(status_code=422, detail="Field 'message' is required and must be a string.")
+    if len(message) > 2000:
+        raise HTTPException(status_code=422, detail="Message must not exceed 2,000 characters.")
 
     # Guardrails check
     input_check = guardrails.scan_input(message)
@@ -599,6 +602,9 @@ async def chat_endpoint(request: Request):
 
     # Multi-API chat
     ai_reply, used_ai = await get_chat_response(message)
+    output_check = guardrails.scan_output(ai_reply)
+    if not output_check.get("allowed", False):
+        ai_reply = output_check["safe_response"]
     
     return ChatResponse(
         reply=ai_reply,
@@ -629,7 +635,17 @@ async def prescription_scan(file: UploadFile = File(...)):
         )
     
     try:
-        image_bytes = await file.read()
+        image_bytes = await file.read(5 * 1024 * 1024 + 1)
+        if len(image_bytes) > 5 * 1024 * 1024:
+            return PrescriptionResponse(
+                extracted_text="",
+                medicines=[],
+                warnings=["The image must be 5 MB or smaller."],
+                summary="Upload failed.",
+                type="ERROR"
+            )
+        image = Image.open(io.BytesIO(image_bytes))
+        image.verify()
         image = Image.open(io.BytesIO(image_bytes))
         
         pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
@@ -681,7 +697,7 @@ async def prescription_scan(file: UploadFile = File(...)):
         return PrescriptionResponse(
             extracted_text="",
             medicines=[],
-            warnings=[f"System error: {str(e)}"],
+            warnings=["Unable to process this image. Please upload a valid image and try again."],
             summary="Failed to process prescription.",
             type="ERROR"
         )

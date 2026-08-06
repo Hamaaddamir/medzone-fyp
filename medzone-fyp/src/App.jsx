@@ -2,7 +2,6 @@ import React from "react";
 import { BrowserRouter as Router, Routes, Route, useLocation, Navigate, Outlet } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
 import { SocketProvider } from "./context/SocketContext.jsx";
-import api from "./services/api";
 
 // Auth Pages
 import Login from "./pages/auth/Login";
@@ -13,6 +12,7 @@ import AdminLogin from "./pages/auth/AdminLogin";
 import Home from "./pages/medzone/home";
 import Medicines from "./pages/medzone/medicines";
 import Pharmacies from "./pages/medzone/pharmacies";
+import PharmacyDetail from "./pages/medzone/PharmacyDetail";
 import About from "./pages/medzone/about";
 import Emergency from "./pages/medzone/Emergency";
 import UserChats from "./pages/medzone/UserChats";
@@ -47,22 +47,40 @@ function AdminLayout() {
   );
 }
 
-// 🆕 NEW: Redirects based on role after login
-function PostLoginRedirect() {
-  const { user } = useAuth();
+// Route guards that read auth state directly — fixes the redirect race condition
+function PharmacistGuard() {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100vh" }}>
+        <p>Loading...</p>
+      </div>
+    );
+  }
+  if (user?.role !== "pharmacist") {
+    return <Navigate to="/medzone" replace />;
+  }
+  return <PharmacistLayout />;
+}
 
-  if (user?.role === "pharmacist") {
-    return <Navigate to="/pharmacist/dashboard" replace />;
+function AdminGuard() {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100vh" }}>
+        <p>Loading...</p>
+      </div>
+    );
   }
-  if (user?.role === "admin") {
-    return <Navigate to="/admin/dashboard" replace />;
+  if (user?.role !== "admin") {
+    return <Navigate to="/medzone" replace />;
   }
-  return <Navigate to="/medzone" replace />;
+  return <AdminLayout />;
 }
 
 function AppContent() {
   const location = useLocation();
-  const { isAuthenticated, user, loading } = useAuth();
+  const { isAuthenticated, loading } = useAuth();
 
   const hideChatPages = ["/login", "/signup", "/login-admin", "/admin-login"];
   const hideChatWidget = hideChatPages.includes(location.pathname) ||
@@ -77,9 +95,6 @@ function AppContent() {
     );
   }
 
-  const isPharmacist = user?.role === "pharmacist";
-  const isAdmin = user?.role === "admin";
-
   return (
     <>
       <Routes>
@@ -87,19 +102,19 @@ function AppContent() {
         <Route path="/medzone" element={<Home />} />
         <Route path="/medzone/medicines" element={<Medicines />} />
         <Route path="/medzone/pharmacies" element={<Pharmacies />} />
+        <Route path="/medzone/pharmacies/:id" element={<PharmacyDetail />} />
         <Route path="/medzone/about" element={<About />} />
         <Route path="/medzone/emergency" element={<Emergency />} />
         <Route path="/medzone/chats" element={isAuthenticated ? <UserChats /> : <Navigate to="/login" replace />} />
         <Route path="/medzone/track-order" element={isAuthenticated ? <TrackOrder /> : <Navigate to="/login" replace />} />
         <Route path="/medzone/notifications" element={isAuthenticated ? <UserNotifications /> : <Navigate to="/login" replace />} />
 
-        {/* 🆕 FIXED: Role-aware redirect instead of hardcoded /medzone */}
-        <Route path="/login" element={!isAuthenticated ? <Login /> : <PostLoginRedirect />} />
-        <Route path="/signup" element={!isAuthenticated ? <Signup /> : <PostLoginRedirect />} />
+        <Route path="/login" element={isAuthenticated ? <Navigate to="/medzone" replace /> : <Login />} />
+        <Route path="/signup" element={isAuthenticated ? <Navigate to="/medzone" replace /> : <Signup />} />
         <Route path="/login-admin" element={!isAuthenticated ? <AdminLogin /> : <Navigate to="/admin/dashboard" replace />} />
         <Route path="/admin-login" element={!isAuthenticated ? <AdminLogin /> : <Navigate to="/admin/dashboard" replace />} />
 
-        <Route path="/admin" element={isAdmin ? <AdminLayout /> : <Navigate to="/medzone" replace />}>
+        <Route path="/admin" element={<AdminGuard />}>
           <Route path="dashboard" element={<AdminDashboard />} />
           <Route path="statistics" element={<AdminStatistics />} />
           <Route path="pharmacies" element={<AdminPharmacies />} />
@@ -108,7 +123,7 @@ function AppContent() {
           <Route index element={<Navigate to="dashboard" replace />} />
         </Route>
 
-        <Route path="/pharmacist" element={isPharmacist ? <PharmacistLayout /> : <Navigate to="/medzone" replace />}>
+        <Route path="/pharmacist" element={<PharmacistGuard />}>
           <Route path="dashboard" element={<PharmacistDashboardPage />} />
           <Route path="medicines" element={<PharmacistMedicines />} />
           <Route path="orders" element={<PharmacistOrders />} />

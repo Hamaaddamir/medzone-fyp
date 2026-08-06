@@ -36,12 +36,18 @@ export const sendTokenResponse = (user, statusCode, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
+        pharmacyName: user.pharmacyName,
+        licenseNumber: user.licenseNumber,
+        cnic: user.cnic,
+        address: user.address,
+        phone: user.phone,
+        latitude: user.latitude,
+        longitude: user.longitude,
         isApproved: user.isApproved,
     };
 
     res.status(statusCode).cookie('token', token, options).json({
         success: true,
-        token,
         user: userResponse,
     });
 };

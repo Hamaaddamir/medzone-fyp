@@ -1,6 +1,6 @@
 import express from 'express';
 import Medicine from '../models/Medicine.js';
-import { protect, authorize } from '../middleware/auth.js';
+import { protect, authorize, checkApproval } from '../middleware/auth.js';
 import { uploadMedicineImage } from '../middleware/upload.js';
 
 const router = express.Router();
@@ -12,6 +12,7 @@ const parseBoolean = (value, fallback = false) => {
 };
 
 const toImageUrl = (file) => (file ? `/uploads/medicines/${file.filename}` : '');
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // ─── PUBLIC ROUTES ────────────────────────────────────────────────────────────
 
@@ -58,11 +59,12 @@ router.get('/search', async (req, res) => {
         let query = { isEmergency: { $ne: true } };
 
         // Text search
-        if (q) {
+        if (typeof q === 'string' && q.trim()) {
+            const searchTerm = escapeRegex(q.trim().slice(0, 100));
             query.$or = [
-                { name: { $regex: q, $options: 'i' } },
-                { category: { $regex: q, $options: 'i' } },
-                { description: { $regex: q, $options: 'i' } },
+                { name: { $regex: searchTerm, $options: 'i' } },
+                { category: { $regex: searchTerm, $options: 'i' } },
+                { description: { $regex: searchTerm, $options: 'i' } },
             ];
         }
 
@@ -84,11 +86,11 @@ router.get('/search', async (req, res) => {
         else sortOption = { createdAt: -1 };                     // Newest first
 
         const medicines = await Medicine.find(query)
-            .populate('pharmacistId', 'pharmacyName name licenseNumber')
+            .populate({ path: 'pharmacistId', select: 'pharmacyName name licenseNumber', match: { role: 'pharmacist', isApproved: true } })
             .sort(sortOption);
 
         // Add availability flag
-        const enriched = medicines.map(med => ({
+        const enriched = medicines.filter((med) => med.pharmacistId).map(med => ({
             ...med.toObject(),
             inStock: med.stockQuantity > 0,
             stockStatus: med.stockQuantity > 10 ? 'In Stock' : 
@@ -112,13 +114,13 @@ router.get('/search', async (req, res) => {
  */
 router.get('/compare/:name', async (req, res) => {
     try {
-        const medicineName = req.params.name;
+        const medicineName = escapeRegex(req.params.name.trim().slice(0, 100));
         
         const medicines = await Medicine.find({
             name: { $regex: medicineName, $options: 'i' },
             stockQuantity: { $gt: 0 }
         })
-        .populate('pharmacistId', 'pharmacyName name licenseNumber address')
+        .populate({ path: 'pharmacistId', select: 'pharmacyName name licenseNumber address', match: { role: 'pharmacist', isApproved: true } })
         .sort({ price: 1 }); // Cheapest first
 
         if (medicines.length === 0) {
@@ -200,9 +202,10 @@ router.get('/compare/:name', async (req, res) => {
 router.get('/emergency', async (req, res) => {
     try {
         const medicines = await Medicine.find({ isEmergency: true, stockQuantity: { $gt: 0 } })
-            .populate('pharmacistId', 'pharmacyName name')
+            .populate({ path: 'pharmacistId', select: 'pharmacyName name', match: { role: 'pharmacist', isApproved: true } })
             .sort({ createdAt: -1 });
-        res.json({ success: true, count: medicines.length, data: medicines });
+        const availableMedicines = medicines.filter((medicine) => medicine.pharmacistId);
+        res.json({ success: true, count: availableMedicines.length, data: availableMedicines });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to fetch emergency medicines', error: error.message });
     }
@@ -211,6 +214,7 @@ router.get('/emergency', async (req, res) => {
 // ─── PHARMACIST-ONLY ROUTES (require auth) ────────────────────────────────────
 router.use(protect);
 router.use(authorize('pharmacist'));
+router.use(checkApproval);
 
 /**
  * @swagger

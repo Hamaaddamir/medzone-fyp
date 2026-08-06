@@ -1,6 +1,7 @@
 import express from 'express';
 import Conversation from '../models/Conversation.js';
 import Message from '../models/Message.js';
+import User from '../models/User.js';
 import { protect } from '../middleware/auth.js';
 import { uploadChatImage } from '../middleware/upload.js';
 import { getIO, getOnlineUsers } from '../socket.js';
@@ -58,6 +59,15 @@ router.post('/conversations', async (req, res) => {
                 success: false,
                 message: 'participantId is required',
             });
+        }
+
+        if (participantId === req.user.id) {
+            return res.status(400).json({ success: false, message: 'You cannot start a conversation with yourself' });
+        }
+
+        const participant = await User.findById(participantId).select('_id role isApproved');
+        if (!participant || (participant.role === 'pharmacist' && !participant.isApproved)) {
+            return res.status(404).json({ success: false, message: 'Conversation participant not found' });
         }
 
         // Check if conversation already exists

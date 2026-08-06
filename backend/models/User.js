@@ -61,6 +61,18 @@ const userSchema = new mongoose.Schema(
                 return this.role === 'pharmacist';
             },
         },
+        phone: {
+            type: String,
+            default: '',
+        },
+        latitude: {
+            type: Number,
+            default: null,
+        },
+        longitude: {
+            type: Number,
+            default: null,
+        },
         // Subscription fields for pharmacists
         subscriptionPlan: {
             type: String,
@@ -110,7 +122,7 @@ const userSchema = new mongoose.Schema(
 // Hash password before saving
 userSchema.pre('save', async function (next) {
     if (!this.isModified('password')) {
-        next();
+        return next();
     }
 
     const salt = await bcrypt.genSalt(10);

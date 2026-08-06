@@ -12,7 +12,12 @@ router.get('/', async (req, res) => {
         const pharmacies = await User.find({
             role: 'pharmacist',
             isApproved: true,
-        }).select('name pharmacyName licenseNumber createdAt');
+        })
+            .select('name email pharmacyName licenseNumber address phone latitude longitude role isApproved createdAt')
+            .sort({ createdAt: -1 });
+
+        console.log('Found pharmacies:', pharmacies.length);
+        console.log('Pharmacy names:', pharmacies.map(p => ({ name: p.pharmacyName, role: p.role, isApproved: p.isApproved })));
 
         res.json({
             success: true,

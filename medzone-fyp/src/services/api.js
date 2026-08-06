@@ -11,27 +11,13 @@ const api = axios.create({
   },
 });
 
-// Add request interceptor to include auth token
-api.interceptors.request.use(
-  (config) => {
-    const token = sessionStorage.getItem("authToken");
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
-
 // Add response interceptor to handle errors
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
       // Token expired or invalid
-      sessionStorage.removeItem("authToken");
       sessionStorage.removeItem("authUser");
-      localStorage.removeItem("authToken");
       localStorage.removeItem("authUser");
 
       // Prevent redirecting when a guest is on a public page or when trying to validate an old/expired token on startup

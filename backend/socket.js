@@ -67,19 +67,25 @@ export const initSocket = (server) => {
         socket.on('sendMessage', async (data) => {
             try {
                 const { conversationId, receiverId, content } = data;
-                if (!conversationId || !receiverId || !content) return;
+                if (!conversationId || !receiverId || typeof content !== 'string' || !content.trim()) return;
+                const messageText = content.trim().slice(0, 2000);
+                const conversation = await Conversation.findById(conversationId);
+                const participantIds = conversation?.participants.map((participant) => participant.toString()) || [];
+                if (!participantIds.includes(userId) || !participantIds.includes(receiverId) || receiverId === userId) {
+                    return socket.emit('messageError', { message: 'Not authorized to send to this conversation' });
+                }
 
                 // Save message
                 const message = await Message.create({
                     conversationId,
                     sender: userId,
                     receiver: receiverId,
-                    content: content.trim(),
+                    content: messageText,
                 });
 
                 // Update conversation
                 await Conversation.findByIdAndUpdate(conversationId, {
-                    lastMessage: content.trim().substring(0, 100),
+                    lastMessage: messageText.substring(0, 100),
                     lastMessageAt: new Date(),
                 });
 
@@ -107,7 +113,7 @@ export const initSocket = (server) => {
                     userId: receiverId,
                     type: 'message',
                     title: `New message from ${senderName}`,
-                    body: content.trim().substring(0, 80),
+                    body: messageText.substring(0, 80),
                     relatedId: conversationId,
                 });
 
@@ -122,6 +128,8 @@ export const initSocket = (server) => {
         // ── Mark Messages Read ────────────────────────────────────
         socket.on('markRead', async ({ conversationId }) => {
             try {
+                const conversation = await Conversation.findById(conversationId);
+                if (!conversation?.participants.some((participant) => participant.toString() === userId)) return;
                 await Message.updateMany(
                     { conversationId, receiver: userId, read: false },
                     { $set: { read: true } }
@@ -133,23 +141,23 @@ export const initSocket = (server) => {
 
         // ── Typing indicators ─────────────────────────────────────
         socket.on('typing', ({ conversationId, receiverId }) => {
-            const receiverSocketId = onlineUsers.get(receiverId);
-            if (receiverSocketId) {
-                io.to(receiverSocketId).emit('userTyping', {
-                    conversationId,
-                    userId,
-                });
-            }
+            Conversation.findById(conversationId).then((conversation) => {
+                const participantIds = conversation?.participants.map((participant) => participant.toString()) || [];
+                const receiverSocketId = onlineUsers.get(receiverId);
+                if (participantIds.includes(userId) && participantIds.includes(receiverId) && receiverSocketId) {
+                    io.to(receiverSocketId).emit('userTyping', { conversationId, userId });
+                }
+            }).catch(() => {});
         });
 
         socket.on('stopTyping', ({ conversationId, receiverId }) => {
-            const receiverSocketId = onlineUsers.get(receiverId);
-            if (receiverSocketId) {
-                io.to(receiverSocketId).emit('userStopTyping', {
-                    conversationId,
-                    userId,
-                });
-            }
+            Conversation.findById(conversationId).then((conversation) => {
+                const participantIds = conversation?.participants.map((participant) => participant.toString()) || [];
+                const receiverSocketId = onlineUsers.get(receiverId);
+                if (participantIds.includes(userId) && participantIds.includes(receiverId) && receiverSocketId) {
+                    io.to(receiverSocketId).emit('userStopTyping', { conversationId, userId });
+                }
+            }).catch(() => {});
         });
 
         // ── Disconnect ───────────────────────────────────────────

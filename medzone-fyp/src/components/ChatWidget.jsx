@@ -51,7 +51,7 @@ const ChatWidget = () => {
         bubbleClass: bubbleClass
       }]);
 
-    } catch (error) {
+    } catch {
       setMessages(prev => [...prev, {
         role: 'assistant',
         content: 'Sorry, I\'m having trouble connecting. Please check that the backend is running.',
@@ -104,7 +104,7 @@ const ChatWidget = () => {
         type: data.type 
       }]);
 
-    } catch (error) {
+    } catch {
       setMessages(prev => [...prev, { 
         role: 'assistant', 
         content: '❌ Failed to analyze prescription. Please try again.' 

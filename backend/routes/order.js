@@ -2,7 +2,7 @@ import express from 'express';
 import Order from '../models/Order.js';
 import Medicine from '../models/Medicine.js';
 import Notification from '../models/Notification.js';
-import { protect, authorize } from '../middleware/auth.js';
+import { protect, authorize, checkApproval } from '../middleware/auth.js';
 import { getIO, getOnlineUsers } from '../socket.js';
 
 const router = express.Router();
@@ -204,6 +204,7 @@ router.get('/user/my', protect, authorize('user'), async (req, res) => {
 // ─── PHARMACIST ROUTES ────────────────────────────────────────────────────────
 router.use(protect);
 router.use(authorize('pharmacist'));
+router.use(checkApproval);
 
 /**
  * @swagger

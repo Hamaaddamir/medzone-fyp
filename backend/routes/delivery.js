@@ -3,8 +3,9 @@ import Openrouteservice from 'openrouteservice-js';
 
 const router = express.Router();
 
-const Directions = new Openrouteservice.Directions({
-    api_key: process.env.ORS_API_KEY
+const createDirections = () => new Openrouteservice.Directions({
+    api_key: process.env.ORS_API_KEY,
+    timeout: 15000
 });
 
 // POST /api/delivery/route
@@ -13,11 +14,16 @@ router.post('/route', async (req, res) => {
     const { start, end } = req.body;
 
     if (!start || !end || start.length !== 2 || end.length !== 2) {
-        return res.status(400).json({ error: 'Send start and end as [lon, lat] arrays' });
+        return res.status(400).json({ error: 'Send start and end as [longitude, latitude] arrays' });
+    }
+
+    const coordinates = [...start, ...end];
+    if (!coordinates.every((value) => Number.isFinite(Number(value)))) {
+        return res.status(400).json({ error: 'Coordinates must be valid numbers' });
     }
 
     try {
-        const response = await Directions.calculate({
+        const response = await createDirections().calculate({
             coordinates: [start, end],
             profile: 'driving-car',
             format: 'json'
@@ -28,11 +34,11 @@ router.post('/route', async (req, res) => {
             distanceMeters: route.summary.distance,
             durationSeconds: route.summary.duration,
             durationMinutes: Math.round(route.summary.duration / 60),
-            geometry: route.geometry
+            geometry: route.geometry,
         });
     } catch (err) {
-        console.error('ORS Error:', err);
-        res.status(500).json({ error: 'Failed to calculate route', details: err.message });
+        console.error('Route calculation failed:', err.message);
+        res.status(502).json({ error: 'Unable to calculate a route right now' });
     }
 });
 

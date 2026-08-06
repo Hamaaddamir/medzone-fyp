@@ -4,27 +4,9 @@ import pharmacyService from "../../services/pharmacy.service";
 import PharmacyMap from "../../components/PharmacyMap";
 import "./user-pharmacies.css";
 
-// 👇 NEW: Free address-to-GPS converter
-const geocodeAddress = async (address) => {
-  try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address + ', Pakistan')}&limit=1`,
-      { headers: { 'User-Agent': 'MedZone/1.0' } }
-    );
-    const data = await res.json();
-    if (data && data[0]) {
-      return { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) };
-    }
-    return null;
-  } catch (e) {
-    return null;
-  }
-};
-
 function Pharmacies() {
   const [pharmacies, setPharmacies] = useState([]);
   const [filtered, setFiltered] = useState([]);
-  const [mappedPharmacies, setMappedPharmacies] = useState([]); // 👈 NEW: pharmacies with GPS coords
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -61,40 +43,21 @@ function Pharmacies() {
     );
   }, [search, pharmacies]);
 
-  // 👇 NEW: Look up GPS coordinates for every pharmacy address
-  useEffect(() => {
-    const enrichCoords = async () => {
-      if (filtered.length === 0) return;
-
-      const enriched = await Promise.all(
-        filtered.map(async (p) => {
-          // If backend already has coords, keep them
-          if (p.latitude && p.longitude) return p;
-          // If no address, skip
-          if (!p.address) return p;
-
-          const coords = await geocodeAddress(p.address);
-          if (coords) {
-            return { ...p, latitude: coords.lat, longitude: coords.lon };
-          }
-          return p;
-        })
-      );
-      setMappedPharmacies(enriched);
-    };
-
-    enrichCoords();
-  }, [filtered]);
-
   const handleChat = (e, pharmacyId) => {
     e.stopPropagation();
     navigate(`/medzone/chats?pharmacyId=${pharmacyId}`);
   };
 
-  // 👇 ADDED: Get driving directions from user to pharmacy
   const getDirections = async (pharmacy) => {
     if (!pharmacy.latitude || !pharmacy.longitude) {
-      alert("Pharmacy location not available yet. Try again in a few seconds.");
+      alert("This pharmacy has not set a valid address yet.");
+      return;
+    }
+
+    const lat = parseFloat(pharmacy.latitude);
+    const lon = parseFloat(pharmacy.longitude);
+    if (Number.isNaN(lat) || Number.isNaN(lon)) {
+      alert("Invalid pharmacy coordinates.");
       return;
     }
 
@@ -108,13 +71,18 @@ function Pharmacies() {
         const userLat = position.coords.latitude;
         const userLon = position.coords.longitude;
 
+        if (!userLat || !userLon) {
+          alert("Could not get your location. Please allow location access and try again.");
+          return;
+        }
+
         try {
           const res = await fetch('http://localhost:5000/api/delivery/route', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               start: [userLon, userLat],
-              end: [pharmacy.longitude, pharmacy.latitude]
+              end: [lon, lat]
             })
           });
 
@@ -130,7 +98,7 @@ function Pharmacies() {
             `🚗 Distance: ${(data.distanceMeters / 1000).toFixed(1)} km\n` +
             `⏱️ ETA: ${data.durationMinutes} minutes`
           );
-        } catch (err) {
+        } catch {
           alert("Failed to get directions. Is backend running?");
         }
       },
@@ -177,10 +145,14 @@ function Pharmacies() {
         </div>
       </div>
 
-      {/* 👇 CHANGED: pass mappedPharmacies (with GPS) instead of filtered */}
-      {!loading && !error && mappedPharmacies.length > 0 && (
-        <div style={{ margin: "0 24px 24px", borderRadius: "12px", overflow: "hidden" }}>
-          <PharmacyMap pharmacies={mappedPharmacies} />
+      {!loading && !error && filtered.length > 0 && (
+        <div style={{ maxWidth: '1100px', margin: '0 auto 32px', padding: '0 20px' }}>
+          <h2 style={{ textAlign: 'center', marginBottom: '16px', fontSize: '1.5rem', fontWeight: 600 }}>
+            Find Pharmacies Near You
+          </h2>
+          <div style={{ borderRadius: '16px', overflow: 'hidden', boxShadow: '0 4px 20px rgba(0,0,0,0.08)' }}>
+            <PharmacyMap pharmacies={filtered} />
+          </div>
         </div>
       )}
 
@@ -238,6 +210,14 @@ function Pharmacies() {
                   </div>
                   <div className="pharmacy-info-item">
                     <span className="ph-info-dot"></span>
+                    <span>Address: <strong>{pharmacy.address || "Not available"}</strong></span>
+                  </div>
+                  <div className="pharmacy-info-item">
+                    <span className="ph-info-dot"></span>
+                    <span>Phone: <strong>{pharmacy.phone || "Not available"}</strong></span>
+                  </div>
+                  <div className="pharmacy-info-item">
+                    <span className="ph-info-dot"></span>
                     <span>Member since <strong>{new Date(pharmacy.createdAt).getFullYear()}</strong></span>
                   </div>
                 </div>
@@ -255,7 +235,6 @@ function Pharmacies() {
                   >
                     💬
                   </button>
-                  {/* 👇 ADDED: Directions button */}
                   <button
                     className="btn-directions"
                     onClick={(e) => {

@@ -39,8 +39,8 @@ function AdminLogin() {
             // 👇 CHANGED: use api directly + login() from AuthContext, just like Login.jsx
             const res = await api.post('/auth/admin-login', formData);
 
-            if (res.data.token && res.data.user) {
-                login({ token: res.data.token, user: res.data.user });
+            if (res.data.user) {
+                login({ user: res.data.user });
                 navigate('/admin/dashboard');
             } else {
                 setError('Invalid response from server');

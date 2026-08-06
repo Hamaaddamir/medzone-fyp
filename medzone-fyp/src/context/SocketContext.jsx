@@ -1,6 +1,6 @@
-import { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { createContext, useContext, useState, useEffect } from 'react';
 import { useAuth } from './AuthContext';
-import { connectSocket, disconnectSocket, getSocket } from '../services/socket';
+import { connectSocket, disconnectSocket } from '../services/socket';
 import notificationService from '../services/notification.service';
 
 const SocketContext = createContext(null);
@@ -23,19 +23,19 @@ export const SocketProvider = ({ children }) => {
     const [onlineUsers, setOnlineUsers] = useState([]);
     const [unreadNotifCount, setUnreadNotifCount] = useState(0);
     const [newMessageFlag, setNewMessageFlag] = useState(null);
-    const socketRef = useRef(null);
+    const [socket, setSocket] = useState(null);
 
     // Connect socket when authenticated
     useEffect(() => {
         if (isAuthenticated && user) {
             const socket = connectSocket();
-            socketRef.current = socket;
+            setSocket(socket);
 
             socket.on('onlineUsers', (users) => {
                 setOnlineUsers(users);
             });
 
-            socket.on('newNotification', (notification) => {
+            socket.on('newNotification', () => {
                 setUnreadNotifCount((prev) => prev + 1);
             });
 
@@ -53,6 +53,7 @@ export const SocketProvider = ({ children }) => {
                 socket.off('newNotification');
                 socket.off('newMessage');
                 disconnectSocket();
+                setSocket(null);
             };
         }
     }, [isAuthenticated, user]);
@@ -61,13 +62,13 @@ export const SocketProvider = ({ children }) => {
         try {
             const res = await notificationService.getUnreadCount();
             setUnreadNotifCount(res.count || 0);
-        } catch (e) {
+        } catch {
             // ignore
         }
     };
 
     const value = {
-        socket: socketRef.current || getSocket(),
+        socket,
         onlineUsers,
         unreadNotifCount,
         setUnreadNotifCount,

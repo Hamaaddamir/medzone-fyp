@@ -82,8 +82,8 @@ export default function Signup() {
 
       const res = await api.post("/auth/signup", payload);
 
-      if (res.data.token && res.data.user) {
-        signup({ token: res.data.token, user: res.data.user });
+      if (res.data.user) {
+        signup({ user: res.data.user });
 
         if (res.data.user.role === "pharmacist") {
           navigate("/pharmacist/dashboard");

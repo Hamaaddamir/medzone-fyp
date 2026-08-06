@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { flushSync } from "react-dom";  // <-- FIXED: was "react", now "react-dom"
 import api from "../../services/api";
 import { useAuth } from "../../context/AuthContext.jsx";
 import "./Auth.css";
@@ -9,27 +10,13 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const { login, isAuthenticated, user } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
 
-  // Clear credentials on mount to prevent browser autofill
   React.useEffect(() => {
     setEmail("");
     setPassword("");
   }, []);
-
-  // If already logged in, redirect to appropriate page
-  React.useEffect(() => {
-    if (isAuthenticated && user) {
-      if (user.role === "pharmacist") {
-        navigate("/pharmacist/dashboard", { replace: true });
-      } else if (user.role === "admin") {
-        navigate("/admin/dashboard", { replace: true });
-      } else {
-        navigate("/medzone", { replace: true });
-      }
-    }
-  }, [isAuthenticated, user, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -37,19 +24,27 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const res = await api.post("/auth/login", { email, password }); // ✅ Removed /api
+      const res = await api.post("/auth/login", { email, password });
 
-      if (res.data.token && res.data.user) {
-        login({ token: res.data.token, user: res.data.user });
+      const user = res.data.user || res.data.data;
+      const role = user?.role;
 
-        // Redirect based on role
-        if (res.data.user.role === "pharmacist") {
-          navigate("/pharmacist/dashboard");
-        } else if (res.data.user.role === "admin") {
-          navigate("/admin/dashboard");
-        } else {
-          navigate("/medzone"); // Regular user
-        }
+      if (user) {
+        flushSync(() => {
+          login({ user });
+        });
+      } else {
+        setError("Login response did not include user details.");
+        setLoading(false);
+        return;
+      }
+
+      if (role === "pharmacist") {
+        navigate("/pharmacist/dashboard", { replace: true });
+      } else if (role === "admin") {
+        navigate("/admin/dashboard", { replace: true });
+      } else {
+        navigate("/medzone", { replace: true });
       }
     } catch (err) {
       setError(err.response?.data?.message || "Login failed");

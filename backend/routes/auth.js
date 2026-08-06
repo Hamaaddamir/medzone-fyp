@@ -2,6 +2,7 @@ import express from 'express';
 import User from '../models/User.js';
 import { sendTokenResponse } from '../utils/jwt.js';
 import { protect } from '../middleware/auth.js';
+import { authRateLimit } from '../middleware/rateLimit.js';
 
 const router = express.Router();
 
@@ -86,6 +87,11 @@ router.post('/signup', async (req, res) => {
             return res.status(400).json({ success: false, message: 'User already exists with this email' });
         }
 
+        // Registration must never be able to create an administrator account.
+        if (role && !['user', 'pharmacist'].includes(role)) {
+            return res.status(400).json({ success: false, message: 'Invalid registration role' });
+        }
+
         const userData = { name, email, password, role: role || 'user' };
 
         if (role === 'pharmacist') {
@@ -109,7 +115,7 @@ router.post('/signup', async (req, res) => {
         sendTokenResponse(user, 201, res);
     } catch (error) {
         console.error('Signup error:', error);
-        res.status(500).json({ success: false, message: 'Server error during signup', error: error.message });
+        res.status(500).json({ success: false, message: 'Server error during signup' });
     }
 });
 
@@ -175,7 +181,7 @@ router.post('/signup', async (req, res) => {
  *         $ref: '#/components/responses/ServerError'
  */
 // @route   POST /api/auth/login  @access Public
-router.post('/login', async (req, res) => {
+router.post('/login', authRateLimit(), async (req, res) => {
     try {
         const { email, password } = req.body;
         console.log('🔐 Login attempt:', email);
@@ -200,7 +206,7 @@ router.post('/login', async (req, res) => {
         sendTokenResponse(user, 200, res);
     } catch (error) {
         console.error('Login error:', error);
-        res.status(500).json({ success: false, message: 'Server error during login', error: error.message });
+        res.status(500).json({ success: false, message: 'Server error during login' });
     }
 });
 
@@ -228,7 +234,7 @@ router.post('/login', async (req, res) => {
 // @route   POST /api/auth/admin-login  @access Public (Admin Only)
 // This endpoint is exclusively for admin authentication.
 // Regular users and pharmacists are rejected even if credentials are valid.
-router.post('/admin-login', async (req, res) => {
+router.post('/admin-login', authRateLimit(), async (req, res) => {
     try {
         const { email, password } = req.body;
         console.log('🔐 Admin login attempt:', email);
@@ -262,13 +268,17 @@ router.post('/admin-login', async (req, res) => {
         sendTokenResponse(user, 200, res);
     } catch (error) {
         console.error('Admin login error:', error);
-        res.status(500).json({ success: false, message: 'Server error during login', error: error.message });
+        res.status(500).json({ success: false, message: 'Server error during login' });
     }
 });
 
 // @route   POST /api/auth/logout  @access Private
 router.post('/logout', (req, res) => {
-    res.cookie('token', 'none', { expires: new Date(Date.now() + 10 * 1000), httpOnly: true });
+    res.clearCookie('token', {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
+    });
     res.status(200).json({ success: true, message: 'Logged out successfully' });
 });
 
@@ -314,7 +324,20 @@ router.get('/me', protect, async (req, res) => {
         const user = await User.findById(req.user.id);
         res.status(200).json({
             success: true,
-            user: { _id: user._id, name: user.name, email: user.email, role: user.role, isApproved: user.isApproved },
+            user: {
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+                pharmacyName: user.pharmacyName,
+                licenseNumber: user.licenseNumber,
+                cnic: user.cnic,
+                address: user.address,
+                phone: user.phone,
+                latitude: user.latitude,
+                longitude: user.longitude,
+                isApproved: user.isApproved,
+            },
         });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Server error' });
@@ -375,6 +398,24 @@ router.put('/updatedetails', protect, async (req, res) => {
             }
         });
         await user.save();
+
+        if (req.body.address && req.body.address.trim()) {
+            try {
+                const geoRes = await fetch(
+                    `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(req.body.address + ', Pakistan')}&limit=1`,
+                    { headers: { 'User-Agent': 'MedZone/1.0' } }
+                );
+                const data = await geoRes.json();
+                if (data && data[0]) {
+                    user.latitude = parseFloat(data[0].lat);
+                    user.longitude = parseFloat(data[0].lon);
+                    await user.save();
+                }
+            } catch (geoError) {
+                console.error('Geocoding failed:', geoError);
+            }
+        }
+
         res.json({
             success: true,
             message: 'Profile updated successfully',
@@ -388,6 +429,8 @@ router.put('/updatedetails', protect, async (req, res) => {
                 licenseNumber: user.licenseNumber,
                 cnic: user.cnic,
                 phone: user.phone,
+                latitude: user.latitude,
+                longitude: user.longitude,
                 isApproved: user.isApproved
             }
         });

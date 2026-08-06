@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import medicineService from "../../services/medicine.service";
@@ -135,7 +135,7 @@ function Medicines() {
       await orderService.placeOrder(payload);
       setOrderSuccess("🎉 Order placed successfully! You can track it in Track Order.");
       // Refresh medicines to update stock
-      const response = await medicineService.searchMedicines(query);
+      const response = await medicineService.searchMedicines("");
       const meds = response.data || [];
       setMedicines(meds);
       const qMap = {};

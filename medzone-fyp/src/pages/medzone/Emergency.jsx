@@ -38,7 +38,7 @@ function Emergency() {
         const qMap = {};
         meds.forEach((m) => (qMap[m._id] = 1));
         setQuantities(qMap);
-      } catch (err) {
+      } catch {
         setError("Failed to load emergency medicines.");
       } finally {
         setLoading(false);

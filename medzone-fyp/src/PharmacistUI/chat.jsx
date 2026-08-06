@@ -58,7 +58,7 @@ function Chat() {
             loadConversations();
         };
 
-        const handleTyping = ({ conversationId, userId }) => {
+        const handleTyping = ({ conversationId }) => {
             if (activeConv && conversationId === activeConv._id) {
                 setIsTyping(true);
             }
