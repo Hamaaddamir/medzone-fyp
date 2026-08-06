@@ -1,25 +1,15 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../context/AuthContext.jsx"; // ✅ Fixed .jsx
 import MedicineSearch from "./medicinesearch";
+import UserDropdown from "./UserDropdown";
 import "./header.css";
 
 function Header() {
-  const { user, isAuthenticated, logout } = useAuth();
-  const navigate = useNavigate();
+  const { user, isAuthenticated } = useAuth();
   const [showDropdown, setShowDropdown] = useState(false);
   const dropdownRef = useRef(null);
   const togglerRef = useRef(null);
-
-  const handleLogout = async () => {
-    try {
-      await logout();
-      setShowDropdown(false);
-      navigate("/login");
-    } catch (err) {
-      console.error("Logout failed:", err);
-    }
-  };
 
   // Close dropdown when clicking outside or pressing Escape
   useEffect(() => {
@@ -76,36 +66,7 @@ function Header() {
                 </button>
 
                 {showDropdown && (
-                  <div
-                    id="user-dropdown"
-                    ref={dropdownRef}
-                    className="dropdown-menu show"
-                    style={{ right: 0, left: 'auto', minWidth: '220px' }}
-                    role="menu"
-                  >
-                    <div className="dropdown-header">
-                      <p className="dropdown-name">{user.name}</p>
-                      <p className="dropdown-email">{user.email}</p>
-                    </div>
-
-                    <div className="dropdown-divider"></div>
-
-                    <Link to="/medzone/profile" className="dropdown-item" onClick={() => setShowDropdown(false)}>
-                      <i className="bi bi-person me-2"></i>Profile
-                    </Link>
-
-                    <Link to="/medzone/orders" className="dropdown-item" onClick={() => setShowDropdown(false)}>
-                      <i className="bi bi-receipt me-2"></i>Orders
-                    </Link>
-
-                    <Link to="/medzone/subscription" className="dropdown-item d-none d-sm-block" onClick={() => setShowDropdown(false)}>
-                      <i className="bi bi-card-list me-2"></i>Subscription
-                    </Link>
-
-                    <button className="dropdown-item" onClick={handleLogout}>
-                      <i className="bi bi-box-arrow-right me-2"></i>Logout
-                    </button>
-                  </div>
+                  <UserDropdown user={user} onClose={() => setShowDropdown(false)} dropdownRef={dropdownRef} />
                 )}
               </div>
             ) : (

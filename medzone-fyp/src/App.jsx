@@ -47,7 +47,6 @@ function AdminLayout() {
   );
 }
 
-// Route guards that read auth state directly — fixes the redirect race condition
 function PharmacistGuard() {
   const { user, loading } = useAuth();
   if (loading) {
@@ -100,6 +99,9 @@ function AppContent() {
       <Routes>
         <Route path="/" element={<Navigate to="/medzone" replace />} />
         <Route path="/medzone" element={<Home />} />
+        <Route path="/medzone/profile" element={<div>User Profile Page</div>} />
+        <Route path="/medzone/orders" element={<div>User Orders Page</div>} />
+        <Route path="/medzone/subscription" element={<div>Subscription Page</div>} />
         <Route path="/medzone/medicines" element={<Medicines />} />
         <Route path="/medzone/pharmacies" element={<Pharmacies />} />
         <Route path="/medzone/pharmacies/:id" element={<PharmacyDetail />} />
@@ -109,10 +111,11 @@ function AppContent() {
         <Route path="/medzone/track-order" element={isAuthenticated ? <TrackOrder /> : <Navigate to="/login" replace />} />
         <Route path="/medzone/notifications" element={isAuthenticated ? <UserNotifications /> : <Navigate to="/login" replace />} />
 
-        <Route path="/login" element={isAuthenticated ? <Navigate to="/medzone" replace /> : <Login />} />
-        <Route path="/signup" element={isAuthenticated ? <Navigate to="/medzone" replace /> : <Signup />} />
-        <Route path="/login-admin" element={!isAuthenticated ? <AdminLogin /> : <Navigate to="/admin/dashboard" replace />} />
-        <Route path="/admin-login" element={!isAuthenticated ? <AdminLogin /> : <Navigate to="/admin/dashboard" replace />} />
+        {/* FIXED: Login/Signup pages are always reachable — no auth redirect */}
+        <Route path="/login" element={<Login />} />
+        <Route path="/signup" element={<Signup />} />
+        <Route path="/login-admin" element={<AdminLogin />} />
+        <Route path="/admin-login" element={<AdminLogin />} />
 
         <Route path="/admin" element={<AdminGuard />}>
           <Route path="dashboard" element={<AdminDashboard />} />

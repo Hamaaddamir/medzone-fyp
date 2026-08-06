@@ -37,13 +37,25 @@ export function AuthProvider({ children }) {
     });
   };
 
-  const logout = () => {
+  const logout = async () => {
+    // Tell backend to clear the cookie/session
+    try {
+      await api.post('/auth/logout');
+    } catch {
+      // Ignore error — still clear frontend
+    }
+
+    // Clear ALL auth data from storage
     sessionStorage.clear();
     localStorage.removeItem("authToken");
     localStorage.removeItem("authUser");
     localStorage.removeItem("user");
+    localStorage.removeItem("token");
+
     setUser(null);
-    window.location.href = "/medzone";
+
+    // Go to login page (not /medzone) so user sees Login / Sign Up / Browse as Guest
+    window.location.replace("/login");
   };
 
   return (
