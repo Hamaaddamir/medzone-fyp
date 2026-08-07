@@ -18,6 +18,7 @@ import Emergency from "./pages/medzone/Emergency";
 import UserChats from "./pages/medzone/UserChats";
 import TrackOrder from "./pages/medzone/trackorder";
 import UserNotifications from "./pages/medzone/UserNotifications";
+import ExploreMap from "./pages/medzone/ExploreMap";
 
 // Admin Pages
 import AdminDashboard from "./pages/admin/AdminDashboard";
@@ -110,6 +111,7 @@ function AppContent() {
         <Route path="/medzone/chats" element={isAuthenticated ? <UserChats /> : <Navigate to="/login" replace />} />
         <Route path="/medzone/track-order" element={isAuthenticated ? <TrackOrder /> : <Navigate to="/login" replace />} />
         <Route path="/medzone/notifications" element={isAuthenticated ? <UserNotifications /> : <Navigate to="/login" replace />} />
+        <Route path="/medzone/explore-map" element={<ExploreMap />} />
 
         {/* FIXED: Login/Signup pages are always reachable — no auth redirect */}
         <Route path="/login" element={<Login />} />

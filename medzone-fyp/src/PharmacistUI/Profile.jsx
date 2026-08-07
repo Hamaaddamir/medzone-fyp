@@ -1,7 +1,28 @@
 import { useState, useEffect } from 'react';
+import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css';
+import L from 'leaflet';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext.jsx';
 import "./pharmacist.css";
+
+// Fix broken default marker icon in React
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+    iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
+    iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
+    shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
+});
+
+// Map click handler — picks lat/lng and reverse geocodes to address
+function MapClickHandler({ onPick }) {
+    useMapEvents({
+        click: (e) => {
+            onPick(e.latlng.lat, e.latlng.lng);
+        },
+    });
+    return null;
+}
 
 const Profile = () => {
     const { user, updateUser } = useAuth();
@@ -12,6 +33,10 @@ const Profile = () => {
         phone: '',
         licenseNumber: '',
         cnic: '',
+        openingTime: '',
+        closingTime: '',
+        latitude: '',
+        longitude: '',
     });
     const [email, setEmail] = useState('');
     const [loading, setLoading] = useState(true);
@@ -29,6 +54,10 @@ const Profile = () => {
                 phone: user.phone || '',
                 licenseNumber: user.licenseNumber || '',
                 cnic: user.cnic || '',
+                openingTime: user.openingTime || '9:00 AM',
+                closingTime: user.closingTime || '11:00 PM',
+                latitude: user.latitude || '',
+                longitude: user.longitude || '',
             });
             setEmail(user.email || '');
         }
@@ -37,6 +66,23 @@ const Profile = () => {
 
     const handleChange = (e) => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
+    };
+
+    // Handle map click — set lat/lng and reverse geocode to address
+    const handleMapPick = async (lat, lng) => {
+        setFormData(prev => ({ ...prev, latitude: lat, longitude: lng }));
+        try {
+            const res = await fetch(
+                `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
+                { headers: { 'User-Agent': 'MedZone/1.0' } }
+            );
+            const data = await res.json();
+            if (data?.display_name) {
+                setFormData(prev => ({ ...prev, address: data.display_name }));
+            }
+        } catch (e) {
+            console.error('Reverse geocode failed:', e);
+        }
     };
 
     const handleSubmit = async (e) => {
@@ -111,6 +157,32 @@ const Profile = () => {
                     </div>
 
                     <div className="form-group">
+                        <label>Pharmacy Location</label>
+                        <div style={{ height: '280px', width: '100%', borderRadius: '8px', overflow: 'hidden', marginBottom: '8px' }}>
+                            <MapContainer
+                                center={[
+                                    formData.latitude ? parseFloat(formData.latitude) : 24.8607,
+                                    formData.longitude ? parseFloat(formData.longitude) : 67.0011,
+                                ]}
+                                zoom={13}
+                                style={{ height: '100%', width: '100%' }}
+                            >
+                                <TileLayer
+                                    attribution='&copy; OpenStreetMap contributors'
+                                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                                />
+                                {formData.latitude && formData.longitude && (
+                                    <Marker position={[parseFloat(formData.latitude), parseFloat(formData.longitude)]} />
+                                )}
+                                <MapClickHandler onPick={handleMapPick} />
+                            </MapContainer>
+                        </div>
+                        <p style={{ fontSize: '0.85rem', color: '#6b7280', marginBottom: '8px' }}>
+                            Click anywhere on the map to set your pharmacy location. The address will auto-fill.
+                        </p>
+                    </div>
+
+                    <div className="form-group">
                         <label>Address</label>
                         <textarea
                             name="address"
@@ -150,6 +222,28 @@ const Profile = () => {
                             value={formData.cnic}
                             onChange={handleChange}
                             required
+                        />
+                    </div>
+
+                    <div className="form-group">
+                        <label>Opening Time</label>
+                        <input
+                            type="text"
+                            name="openingTime"
+                            value={formData.openingTime}
+                            onChange={handleChange}
+                            placeholder="e.g. 9:00 AM"
+                        />
+                    </div>
+
+                    <div className="form-group">
+                        <label>Closing Time</label>
+                        <input
+                            type="text"
+                            name="closingTime"
+                            value={formData.closingTime}
+                            onChange={handleChange}
+                            placeholder="e.g. 11:00 PM"
                         />
                     </div>
 

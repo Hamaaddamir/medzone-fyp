@@ -336,6 +336,8 @@ router.get('/me', protect, async (req, res) => {
                 phone: user.phone,
                 latitude: user.latitude,
                 longitude: user.longitude,
+                openingTime: user.openingTime,
+                closingTime: user.closingTime,
                 isApproved: user.isApproved,
             },
         });
@@ -391,7 +393,7 @@ router.put('/updatedetails', protect, async (req, res) => {
         if (!user) {
             return res.status(404).json({ success: false, message: 'User not found' });
         }
-        const allowedFields = ['name', 'pharmacyName', 'address', 'licenseNumber', 'cnic', 'phone'];
+        const allowedFields = ['name', 'pharmacyName', 'address', 'licenseNumber', 'cnic', 'phone', 'openingTime', 'closingTime', 'latitude', 'longitude'];
         allowedFields.forEach(field => {
             if (req.body[field] !== undefined) {
                 user[field] = req.body[field];
@@ -399,7 +401,7 @@ router.put('/updatedetails', protect, async (req, res) => {
         });
         await user.save();
 
-        if (req.body.address && req.body.address.trim()) {
+        if (req.body.address && req.body.address.trim() && req.body.latitude === undefined) {
             try {
                 const geoRes = await fetch(
                     `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(req.body.address + ', Pakistan')}&limit=1`,
@@ -431,6 +433,8 @@ router.put('/updatedetails', protect, async (req, res) => {
                 phone: user.phone,
                 latitude: user.latitude,
                 longitude: user.longitude,
+                openingTime: user.openingTime,
+                closingTime: user.closingTime,
                 isApproved: user.isApproved
             }
         });

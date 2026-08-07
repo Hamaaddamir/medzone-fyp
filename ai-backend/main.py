@@ -130,6 +130,7 @@ class ChatRequest(BaseModel):
     message: str
     session_id: Optional[str] = "default"
     user_id: Optional[str] = None
+    context: Optional[dict] = None
 
 class ChatResponse(BaseModel):
     reply: str
@@ -578,6 +579,52 @@ async def chat_endpoint(request: Request):
         raise HTTPException(status_code=422, detail="Field 'message' is required and must be a string.")
     if len(message) > 2000:
         raise HTTPException(status_code=422, detail="Message must not exceed 2,000 characters.")
+
+    # ========== MEDICINE DEALS CONTEXT ==========
+    # If the frontend sends a pre-calculated "medicine_deals" context,
+    # format those EXACT numbers — no AI calculation needed.
+    context = payload.get("context") if isinstance(payload, dict) else None
+    if context and context.get("type") == "medicine_deals":
+        medicine = context.get("medicine", "medicine")
+        ranked = context.get("rankedPharmacies", [])
+
+        if not ranked:
+            prompt = (
+                f"The user asked about '{medicine}'. No pharmacies currently have it in stock. "
+                "Respond helpfully: tell them no pharmacy has it right now, suggest checking back "
+                "later or asking a pharmacist to order it. Keep it under 4 lines."
+            )
+        else:
+            lines = [
+                f"User asked about '{medicine}'. Here are the ranked pharmacy deals "
+                "(use these EXACT numbers — do not make anything up):"
+            ]
+            medals = ["🥇", "🥈", "🥉", "4️⃣"]
+            for i, p in enumerate(ranked[:4]):
+                tag = " — BEST DEAL" if i == 0 else ""
+                lines.append(
+                    f"{medals[i]} {p.get('pharmacyName', 'Unknown')}{tag}: "
+                    f"Price Rs {p.get('price')}, Fuel Rs {p.get('fuelCost')} "
+                    f"({p.get('distanceKm')} km, ~{p.get('timeMinutes')} min), "
+                    f"Total Rs {p.get('effectiveCost')}. "
+                    f"Address: {p.get('address', 'N/A')}. "
+                    f"Hours: {p.get('openingTime', '9:00 AM')} - {p.get('closingTime', '11:00 PM')}."
+                )
+            lines.append(
+                "Format your reply: use these EXACT numbers, explain WHY #1 is best "
+                "(e.g. closest, so fuel cost is lowest), mention fuel is estimated at "
+                "Rs 10/km, keep the response under 8 lines, and end with: "
+                "\"Click 'Chat' on any pharmacy card to talk to the pharmacist!\""
+            )
+            prompt = "\n".join(lines)
+
+        ai_reply, used_ai = await get_chat_response(prompt)
+        return ChatResponse(
+            reply=ai_reply,
+            type="MEDICINE_DEALS",
+            follow_up_needed=True
+        )
+    # ========== END MEDICINE DEALS ==========
 
     # Guardrails check
     input_check = guardrails.scan_input(message)

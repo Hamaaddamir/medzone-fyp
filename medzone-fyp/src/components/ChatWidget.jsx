@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import api from '../services/api';
 import './ChatWidget.css';
 
 const ChatWidget = () => {
@@ -26,6 +27,110 @@ const ChatWidget = () => {
     setMessages(prev => [...prev, { role: 'user', content: userMessage }]);
     setLoading(true);
 
+    // ── Detect medicine query ──────────────────────────────────────────
+    const MEDICINE_KEYWORDS = ['where', 'get', 'buy', 'find', 'price', 'cost'];
+    const isMedicineQuery = MEDICINE_KEYWORDS.some(k => userMessage.toLowerCase().includes(k));
+
+    let context = null;
+
+    if (isMedicineQuery) {
+      // Extract medicine name: word after get/buy/find/price of, or fallback to full message
+      const match = userMessage.match(/(?:get|buy|find|price of|cost of)\s+([a-zA-Z\s]+?)(?:\?|$)/i);
+      let medicineName = match ? match[1].trim() : userMessage.replace(/[?.,!]/g, '').trim();
+
+      // Strip common filler words from the extracted name
+      const fillerWords = ['from', 'where', 'can', 'i', 'get', 'buy', 'find', 'price', 'cost', 'of', 'me', 'some', 'a', 'the'];
+      medicineName = medicineName
+        .split(/\s+/)
+        .filter(word => !fillerWords.includes(word.toLowerCase()))
+        .join(' ')
+        .trim();
+
+      // Ensure fallback always provides a valid string
+      if (!medicineName) {
+        medicineName = userMessage.replace(/[?.,!]/g, '').trim();
+      }
+
+      console.log('Medicine query extracted:', medicineName);
+
+      // Get user GPS
+      const getPosition = () => new Promise((resolve) => {
+        if (!navigator.geolocation) return resolve(null);
+        navigator.geolocation.getCurrentPosition(
+          (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+          () => resolve(null)
+        );
+      });
+
+      try {
+        const coords = await getPosition();
+        if (coords) {
+          const res = await api.get('/medicines/best-deals', {
+            params: { q: medicineName, lat: coords.lat, lon: coords.lon }
+          });
+          context = {
+            type: 'medicine_deals',
+            medicine: medicineName,
+            rankedPharmacies: res.data.results || []
+          };
+        }
+      } catch {
+        // API error → fallback to normal chat
+        context = null;
+      }
+    }
+    // ── End medicine query detection ───────────────────────────────────
+
+    // ── SPEED FIX: Format medicine deals locally — no AI backend call ──
+    if (context && context.type === 'medicine_deals') {
+      const { medicine, rankedPharmacies } = context;
+      let botMessage;
+
+      // A) Filter out bad data
+      const validDeals = (rankedPharmacies || []).filter(p =>
+        p.distanceKm <= 50 &&
+        p.address && p.address !== 'undefined' &&
+        p.price > 0
+      );
+
+      // B) Show only top 3
+      const topDeals = validDeals.slice(0, 3);
+
+      if (topDeals.length > 0) {
+        const medals = ['🥇', '🥈', '🥉'];
+        const count = topDeals.length;
+        const heading = count === 1
+          ? `💊 ${medicine} — Best Option:`
+          : `💊 ${medicine} — Best Near You:`;
+
+        const lines = [heading];
+        topDeals.forEach((p, i) => {
+          const tag = i === 0 ? ' ⭐' : '';
+          lines.push(`${medals[i]} ${p.pharmacyName}${tag}`);
+          lines.push(`Rs ${p.price} | ${p.distanceKm} km | ~${p.timeMinutes} min`);
+          lines.push(`📍 ${p.address}`);
+        });
+
+        const footer = count === 1
+          ? `💡 Click 'Chat' on the pharmacy card to talk to the pharmacist!`
+          : `💡 Click 'Chat' on any pharmacy card to talk to the pharmacist!`;
+        lines.push(footer);
+
+        botMessage = lines.join('\n');
+      } else {
+        botMessage = `Sorry, no pharmacies with ${medicine} found nearby. Try the medicines page or ask a pharmacist to order it.`;
+      }
+
+      setMessages(prev => [...prev, {
+        role: 'assistant',
+        content: botMessage,
+        type: 'MEDICINE_DEALS'
+      }]);
+      setLoading(false);
+      return; // ← RETURN EARLY — skip AI backend entirely
+    }
+    // ── End speed fix ──────────────────────────────────────────────────
+
     try {
       const response = await fetch('http://127.0.0.1:8000/api/chat', {
         method: 'POST',
@@ -33,7 +138,8 @@ const ChatWidget = () => {
         body: JSON.stringify({
           message: userMessage,
           session_id: 'session-' + Date.now(),
-          user_id: 'user-123'
+          user_id: 'user-123',
+          context: context
         })
       });
 

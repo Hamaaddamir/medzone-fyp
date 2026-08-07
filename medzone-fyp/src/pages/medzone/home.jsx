@@ -1,31 +1,16 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import medicineService from "../../services/medicine.service";
 import pharmacyService from "../../services/pharmacy.service";
-import PharmacyMap from "../../components/PharmacyMap";
 import heroImg from "../../assets/hero_illustration.png";
 import Header from "../../components/medzone/header";
 import UserNav from "../../components/medzone/UserNav";
 import "./home.css";
 
-const haversineKm = (lat1, lon1, lat2, lon2) => {
-  const R = 6371;
-  const toRad = (deg) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-};
-
 function Home() {
   const navigate = useNavigate();
   const [medicines, setMedicines] = useState([]);
   const [pharmacies, setPharmacies] = useState([]);
-  const [allPharmacies, setAllPharmacies] = useState([]);
-  const [userLocation, setUserLocation] = useState(null);
-  const [selectedPharmacy, setSelectedPharmacy] = useState(null);
   const [medsLoading, setMedsLoading] = useState(true);
   const [pharmsLoading, setPharmsLoading] = useState(true);
 
@@ -54,7 +39,6 @@ function Home() {
       try {
         const res = await pharmacyService.getPharmacies();
         const data = res.data || [];
-        setAllPharmacies(data);
         setPharmacies(data.slice(0, 4));
       } catch (e) {
         console.error(e);
@@ -65,92 +49,7 @@ function Home() {
 
     fetchMeds();
     fetchPharms();
-
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => setUserLocation([pos.coords.latitude, pos.coords.longitude]),
-        () => {}
-      );
-    }
   }, []);
-
-  const nearestPharmacies = useMemo(() => {
-    const withDistance = allPharmacies.map((pharmacy) => {
-      if (
-        userLocation &&
-        pharmacy.latitude &&
-        pharmacy.longitude
-      ) {
-        return {
-          ...pharmacy,
-          distance: haversineKm(
-            userLocation[0],
-            userLocation[1],
-            pharmacy.latitude,
-            pharmacy.longitude
-          ),
-        };
-      }
-      return { ...pharmacy, distance: null };
-    });
-
-    return withDistance
-      .sort((a, b) => {
-        if (a.distance == null && b.distance == null) return 0;
-        if (a.distance == null) return 1;
-        if (b.distance == null) return -1;
-        return a.distance - b.distance;
-      })
-      .slice(0, 3);
-  }, [allPharmacies, userLocation]);
-
-  const getDirections = (pharmacy) => {
-    if (!pharmacy?.latitude || !pharmacy?.longitude) {
-      alert("This pharmacy has not set a valid address yet.");
-      return;
-    }
-
-    if (!navigator.geolocation) {
-      alert("Geolocation is not supported by your browser.");
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const userLat = position.coords.latitude;
-        const userLon = position.coords.longitude;
-
-        try {
-          const res = await fetch("http://localhost:5000/api/delivery/route", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              start: [userLon, userLat],
-              end: [pharmacy.longitude, pharmacy.latitude],
-            }),
-          });
-
-          const data = await res.json();
-
-          if (data.error) {
-            alert("Route error: " + data.error);
-            return;
-          }
-
-          alert(
-            `📍 ${pharmacy.pharmacyName}\n\n` +
-              `🚗 Distance: ${(data.distanceMeters / 1000).toFixed(1)} km\n` +
-              `⏱️ ETA: ${data.durationMinutes} minutes`
-          );
-        } catch {
-          alert("Failed to get directions. Is backend running?");
-        }
-      },
-      () => {
-        alert("Please allow location access to get directions.");
-      }
-    );
-  };
 
   const handleChat = (pharmacyId) => {
     navigate(`/medzone/chats?pharmacyId=${pharmacyId}`);
@@ -230,7 +129,7 @@ function Home() {
           </div>
           <div className="hero-trust">
             <span className="trust-dot"></span>
-            <span>Licensed &amp; verified pharmacies only</span>
+            <span>Licensed & verified pharmacies only</span>
           </div>
         </div>
         <div className="hero-image-wrap">
@@ -252,162 +151,6 @@ function Home() {
             <div className="stat-label">{s.label}</div>
           </div>
         ))}
-      </section>
-
-      {/* ─── PHARMACIES MAP ─── */}
-      <section className="home-section">
-        <div className="section-header center">
-          <h2 className="section-title">Pharmacies Near You</h2>
-        </div>
-
-        {!pharmsLoading && allPharmacies.length > 0 && (
-          <div style={{ maxWidth: "1100px", margin: "0 auto", padding: "0 20px" }}>
-            <div
-              style={{
-                height: "380px",
-                borderRadius: "16px",
-                overflow: "hidden",
-                boxShadow: "0 4px 20px rgba(0,0,0,0.08)",
-              }}
-            >
-              <PharmacyMap pharmacies={allPharmacies} userLocation={userLocation} />
-            </div>
-
-            {nearestPharmacies.length > 0 && (
-              <div style={{ marginTop: "24px" }}>
-                <h3 style={{ fontSize: "1.1rem", fontWeight: 600, marginBottom: "12px" }}>
-                  Nearest Pharmacies
-                </h3>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-                    gap: "16px",
-                  }}
-                >
-                  {nearestPharmacies.map((pharmacy) => (
-                    <div
-                      key={pharmacy._id}
-                      onClick={() => setSelectedPharmacy(pharmacy)}
-                      style={{
-                        background: selectedPharmacy?._id === pharmacy._id ? "#ecfdf5" : "#fff",
-                        border: selectedPharmacy?._id === pharmacy._id ? "2px solid #10b981" : "1px solid #e5e7eb",
-                        borderRadius: "12px",
-                        padding: "16px",
-                        cursor: "pointer",
-                        boxShadow: "0 2px 8px rgba(0,0,0,0.06)",
-                      }}
-                    >
-                      <div style={{ fontWeight: 700, marginBottom: "6px" }}>{pharmacy.pharmacyName}</div>
-                      {pharmacy.distance != null && (
-                        <div style={{ color: "#059669", fontWeight: 600, marginBottom: "6px" }}>
-                          {pharmacy.distance.toFixed(1)} km away
-                        </div>
-                      )}
-                      <div style={{ color: "#6b7280", fontSize: "0.85rem", marginBottom: "12px" }}>
-                        {pharmacy.address
-                          ? pharmacy.address.length > 60
-                            ? `${pharmacy.address.slice(0, 60)}…`
-                            : pharmacy.address
-                          : "Address not available"}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate(`/medzone/pharmacies/${pharmacy._id}`);
-                        }}
-                        style={{
-                          padding: "6px 12px",
-                          background: "#10b981",
-                          color: "#fff",
-                          border: "none",
-                          borderRadius: "6px",
-                          cursor: "pointer",
-                          fontSize: "0.85rem",
-                        }}
-                      >
-                        View Details
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div
-              style={{
-                marginTop: "24px",
-                padding: "20px",
-                background: "#f9fafb",
-                borderRadius: "12px",
-                border: "1px solid #e5e7eb",
-              }}
-            >
-              {selectedPharmacy ? (
-                <>
-                  <h3 style={{ fontSize: "1.2rem", fontWeight: 700, marginBottom: "8px" }}>
-                    {selectedPharmacy.pharmacyName}
-                  </h3>
-                  <p style={{ marginBottom: "6px", color: "#374151" }}>
-                    <strong>Address:</strong> {selectedPharmacy.address || "Not available"}
-                  </p>
-                  <p style={{ marginBottom: "16px", color: "#374151" }}>
-                    <strong>License:</strong> {selectedPharmacy.licenseNumber || "—"}
-                  </p>
-                  <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/medzone/pharmacies/${selectedPharmacy._id}`)}
-                      style={{
-                        padding: "8px 14px",
-                        background: "#10b981",
-                        color: "#fff",
-                        border: "none",
-                        borderRadius: "6px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      View All Medicines
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleChat(selectedPharmacy._id)}
-                      style={{
-                        padding: "8px 14px",
-                        background: "#6366f1",
-                        color: "#fff",
-                        border: "none",
-                        borderRadius: "6px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Chat
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => getDirections(selectedPharmacy)}
-                      style={{
-                        padding: "8px 14px",
-                        background: "#3b82f6",
-                        color: "#fff",
-                        border: "none",
-                        borderRadius: "6px",
-                        cursor: "pointer",
-                      }}
-                    >
-                      Directions
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <p style={{ color: "#6b7280", margin: 0, textAlign: "center" }}>
-                  Click a pharmacy on the map to see details.
-                </p>
-              )}
-            </div>
-          </div>
-        )}
       </section>
 
       {/* ─── MEDICINES PREVIEW ─── */}
@@ -592,7 +335,7 @@ function Home() {
       {/* ─── FOOTER ─── */}
       <footer className="home-footer">
         <div className="footer-logo">MeDZone</div>
-        <p>Pakistan's trusted online pharmacy platform.</p>
+        <p>Your trusted online pharmacy platform.</p>
         <div className="footer-links">
           <button onClick={() => navigate("/medzone/about")}>About Us</button>
           <button onClick={() => navigate("/medzone/medicines")}>Medicines</button>
@@ -601,6 +344,35 @@ function Home() {
         </div>
         <p className="footer-copy">© {new Date().getFullYear()} MeDZone. All rights reserved.</p>
       </footer>
+
+      {/* ─── FLOATING EXPLORE MAP BUTTON ─── */}
+      <button
+        className="explore-map-fab"
+        onClick={() => navigate("/medzone/explore-map")}
+        style={{
+          position: "fixed",
+          bottom: "20px",
+          left: "20px",
+          background: "#10b981",
+          color: "#fff",
+          border: "none",
+          borderRadius: "999px",
+          padding: "12px 20px",
+          fontSize: "1rem",
+          fontWeight: 600,
+          cursor: "pointer",
+          boxShadow: "0 4px 16px rgba(16,185,129,0.4)",
+          zIndex: 1000,
+          display: "flex",
+          alignItems: "center",
+          gap: "6px",
+          transition: "transform 0.2s ease",
+        }}
+        onMouseEnter={(e) => (e.currentTarget.style.transform = "scale(1.05)")}
+        onMouseLeave={(e) => (e.currentTarget.style.transform = "scale(1)")}
+      >
+        🗺️ Explore Map
+      </button>
     </div>
   );
 }

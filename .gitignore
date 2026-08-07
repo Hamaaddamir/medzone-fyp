@@ -13,6 +13,7 @@ env/
 
 # Build / cache
 dist/
+build/
 dist-ssr/
 *.local
 __pycache__/

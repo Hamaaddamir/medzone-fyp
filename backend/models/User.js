@@ -73,6 +73,15 @@ const userSchema = new mongoose.Schema(
             type: Number,
             default: null,
         },
+        // Opening / closing hours for pharmacists
+        openingTime: {
+            type: String,
+            default: '9:00 AM',
+        },
+        closingTime: {
+            type: String,
+            default: '11:00 PM',
+        },
         // Subscription fields for pharmacists
         subscriptionPlan: {
             type: String,

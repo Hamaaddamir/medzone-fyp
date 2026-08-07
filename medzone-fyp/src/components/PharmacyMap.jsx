@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, useMap, useMapEvents, Polyline } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 
@@ -28,7 +28,28 @@ function MapCenter({ coords }) {
     return null;
 }
 
-export default function PharmacyMap({ pharmacies, userLocation }) {
+// Clear selection when clicking the map background (not a marker)
+function MapClickHandler({ onSelectPharmacy }) {
+    useMapEvents({
+        click: () => {
+            if (onSelectPharmacy) onSelectPharmacy(null);
+        },
+    });
+    return null;
+}
+
+// Fit map bounds to show the entire route
+function RouteBounds({ coords }) {
+    const map = useMap();
+    useEffect(() => {
+        if (coords && coords.length > 0) {
+            map.fitBounds(coords, { padding: [40, 40] });
+        }
+    }, [coords, map]);
+    return null;
+}
+
+export default function PharmacyMap({ pharmacies, userLocation, onSelectPharmacy, routeCoords }) {
     // Default: Karachi center
     const defaultCenter = [24.8607, 67.0011];
 
@@ -38,6 +59,8 @@ export default function PharmacyMap({ pharmacies, userLocation }) {
             zoom={12}
             style={{ height: '400px', width: '100%', borderRadius: '12px' }}
         >
+            {/* Clear selection when clicking map background */}
+            <MapClickHandler onSelectPharmacy={onSelectPharmacy} />
             <TileLayer
                 attribution='&copy; OpenStreetMap contributors'
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -53,6 +76,14 @@ export default function PharmacyMap({ pharmacies, userLocation }) {
                 </>
             )}
 
+            {/* Show route polyline if provided */}
+            {routeCoords && routeCoords.length > 0 && (
+                <>
+                    <Polyline positions={routeCoords} color="#3b82f6" weight={4} />
+                    <RouteBounds coords={routeCoords} />
+                </>
+            )}
+
             {/* Show pharmacy pins */}
             {pharmacies?.map((pharmacy) => (
                 pharmacy?.latitude && pharmacy?.longitude ? (
@@ -60,9 +91,14 @@ export default function PharmacyMap({ pharmacies, userLocation }) {
                         key={pharmacy._id}
                         position={[pharmacy.latitude, pharmacy.longitude]}
                         icon={pharmacyIcon}
+                        eventHandlers={{
+                            click: () => {
+                                if (onSelectPharmacy) onSelectPharmacy(pharmacy);
+                            },
+                        }}
                     >
                         <Popup>
-                            <strong>{pharmacy.name}</strong><br />
+                            <strong>{pharmacy.pharmacyName || pharmacy.name}</strong><br />
                             {pharmacy.address}
                         </Popup>
                     </Marker>

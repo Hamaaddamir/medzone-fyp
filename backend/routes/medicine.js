@@ -1,5 +1,6 @@
 import express from 'express';
 import Medicine from '../models/Medicine.js';
+import User from '../models/User.js';
 import { protect, authorize, checkApproval } from '../middleware/auth.js';
 import { uploadMedicineImage } from '../middleware/upload.js';
 
@@ -13,6 +14,18 @@ const parseBoolean = (value, fallback = false) => {
 
 const toImageUrl = (file) => (file ? `/uploads/medicines/${file.filename}` : '');
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Haversine distance between two coordinates (returns km)
+const haversineKm = (lat1, lon1, lat2, lon2) => {
+    const R = 6371;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
 
 // ─── PUBLIC ROUTES ────────────────────────────────────────────────────────────
 
@@ -167,6 +180,94 @@ router.get('/compare/:name', async (req, res) => {
 
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to compare prices', error: error.message });
+    }
+});
+
+/**
+ * GET /api/medicines/best-deals
+ * Smart "Best Deals" ranking — computes distance, fuel cost, and effective cost
+ * for a medicine across all approved pharmacies, sorted by cheapest total.
+ */
+router.get('/best-deals', async (req, res) => {
+    try {
+        const { q, lat, lon } = req.query;
+
+        // Validate required params
+        if (!q || lat === undefined || lon === undefined) {
+            return res.status(400).json({ success: false, message: 'q, lat, and lon query params are required' });
+        }
+
+        const userLat = parseFloat(lat);
+        const userLon = parseFloat(lon);
+        if (Number.isNaN(userLat) || Number.isNaN(userLon)) {
+            return res.status(400).json({ success: false, message: 'lat and lon must be valid numbers' });
+        }
+
+        const searchTerm = escapeRegex(q.trim().slice(0, 100));
+
+        console.log('>>> /best-deals called with:', { q, lat, lon });
+
+        // STEP 1: Find all approved pharmacist IDs
+        const pharmacists = await User.find({ role: 'pharmacist', isApproved: true }).select('_id');
+        const validIds = pharmacists.map(p => p._id.toString());
+        console.log('>>> Approved pharmacist IDs found:', validIds.length);
+
+        // STEP 2: Find medicines WITHOUT populate, filtered by approved pharmacist IDs
+        const medicines = await Medicine.find({
+            name: { $regex: searchTerm, $options: 'i' },
+            pharmacistId: { $in: validIds },
+        });
+        console.log('>>> Medicines found (no populate):', medicines.length);
+
+        // STEP 3: For each medicine, manually fetch the pharmacy
+        const deals = [];
+        for (const med of medicines) {
+            const pharmacy = await User.findById(med.pharmacistId).select(
+                'pharmacyName name address latitude longitude openingTime closingTime'
+            );
+            if (!pharmacy) continue;
+
+            const distanceKm = haversineKm(
+                userLat,
+                userLon,
+                pharmacy.latitude,
+                pharmacy.longitude
+            );
+            const fuelCost = Math.round(distanceKm * 10); // Rs 10/km bike rate
+            const effectiveCost = med.price + fuelCost;
+            const timeMinutes = Math.round(distanceKm * 3); // ~20km/h city speed
+
+            deals.push({
+                pharmacyId: pharmacy._id,
+                pharmacyName: pharmacy.pharmacyName,
+                address: pharmacy.address,
+                price: med.price,
+                distanceKm: Math.round(distanceKm * 10) / 10,
+                fuelCost,
+                effectiveCost,
+                timeMinutes,
+                inStock: med.stockQuantity > 0,
+                openingTime: pharmacy.openingTime,
+                closingTime: pharmacy.closingTime,
+                latitude: pharmacy.latitude,
+                longitude: pharmacy.longitude,
+            });
+        }
+
+        // Sort by effective cost ascending (cheapest total first), take top 4
+        deals.sort((a, b) => a.effectiveCost - b.effectiveCost);
+        const topDeals = deals.slice(0, 4);
+
+        console.log('>>> Final scored results:', deals.map(s => ({ name: s.pharmacyName, price: s.price, stockField: s.inStock })));
+
+        res.json({
+            success: true,
+            medicine: q.trim(),
+            fuelRate: 10,
+            results: topDeals,
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
     }
 });
 

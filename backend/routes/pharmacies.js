@@ -13,7 +13,7 @@ router.get('/', async (req, res) => {
             role: 'pharmacist',
             isApproved: true,
         })
-            .select('name email pharmacyName licenseNumber address phone latitude longitude role isApproved createdAt')
+            .select('name email pharmacyName licenseNumber address phone latitude longitude openingTime closingTime role isApproved createdAt')
             .sort({ createdAt: -1 });
 
         console.log('Found pharmacies:', pharmacies.length);
