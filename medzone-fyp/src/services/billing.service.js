@@ -9,9 +9,12 @@ const billingService = {
             // We'll use the profile endpoint for now as it contains subscription info
             const response = await api.get('/auth/me');
             return {
-                subscriptionPlan: response.data.user.subscriptionPlan || 'Free',
-                subscriptionStatus: response.data.user.subscriptionStatus || 'Inactive',
+                subscriptionPlan: response.data.user.subscriptionPlan || 'free',
+                subscriptionStatus: response.data.user.subscriptionStatus || 'none',
+                subscriptionId: response.data.user.subscriptionId || '',
+                subscriptionExpiry: response.data.user.subscriptionExpiry,
                 expiryDate: response.data.user.subscriptionEndDate,
+                isSubscribed: response.data.user.isSubscribed || false,
                 paymentHistory: response.data.user.paymentHistory || []
             };
         } catch (error) {

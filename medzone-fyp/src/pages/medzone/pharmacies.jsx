@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import pharmacyService from "../../services/pharmacy.service";
-import PharmacyMap from "../../components/PharmacyMap";
 import "./user-pharmacies.css";
 
 function Pharmacies() {
@@ -121,7 +120,7 @@ function Pharmacies() {
           </p>
         </div>
 
-        {/* Search */}
+        {/* Search + View on Map */}
         <div className="pharmacies-search-wrap">
           <div className="ph-search-box">
             <span className="ph-search-icon">🔍</span>
@@ -137,24 +136,31 @@ function Pharmacies() {
               <button className="ph-search-clear" onClick={() => setSearch("")}>✕</button>
             )}
           </div>
-          {!loading && (
-            <div className="ph-result-count">
-              {filtered.length} {filtered.length === 1 ? "pharmacy" : "pharmacies"} found
-            </div>
-          )}
-        </div>
-      </div>
-
-      {!loading && !error && filtered.length > 0 && (
-        <div style={{ maxWidth: '1100px', margin: '0 auto 32px', padding: '0 20px' }}>
-          <h2 style={{ textAlign: 'center', marginBottom: '16px', fontSize: '1.5rem', fontWeight: 600 }}>
-            Find Pharmacies Near You
-          </h2>
-          <div style={{ borderRadius: '16px', overflow: 'hidden', boxShadow: '0 4px 20px rgba(0,0,0,0.08)' }}>
-            <PharmacyMap pharmacies={filtered} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            {!loading && (
+              <div className="ph-result-count">
+                {filtered.length} {filtered.length === 1 ? "pharmacy" : "pharmacies"} found
+              </div>
+            )}
+            <button
+              className="ph-view-map-btn"
+              onClick={() => navigate('/medzone/explore-map')}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#059669',
+                fontWeight: 600,
+                fontSize: '0.9rem',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                padding: '8px 0',
+              }}
+            >
+              🗺️ View on Map
+            </button>
           </div>
         </div>
-      )}
+      </div>
 
       {/* ── States ── */}
       {loading && (

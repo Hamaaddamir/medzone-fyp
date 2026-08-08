@@ -46,6 +46,18 @@ const orderSchema = new mongoose.Schema({
         enum: ['Paid', 'COD', 'Pending'],
         default: 'Pending',
     },
+    paymentMethod: {
+        type: String,
+        enum: ['online', 'cod'],
+        default: 'online',
+    },
+    stripeSessionId: {
+        type: String,
+        default: '',
+    },
+    paidAt: {
+        type: Date,
+    },
     orderStatus: {
         type: String,
         enum: ['Pending', 'Confirmed', 'Dispatched', 'Delivered', 'Rejected'],

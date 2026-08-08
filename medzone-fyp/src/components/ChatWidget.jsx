@@ -1,8 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import './ChatWidget.css';
 
 const ChatWidget = () => {
+  const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([
     { 
@@ -96,6 +98,8 @@ const ChatWidget = () => {
       // B) Show only top 3
       const topDeals = validDeals.slice(0, 3);
 
+      let deals = null;
+
       if (topDeals.length > 0) {
         const medals = ['🥇', '🥈', '🥉'];
         const count = topDeals.length;
@@ -117,6 +121,14 @@ const ChatWidget = () => {
         lines.push(footer);
 
         botMessage = lines.join('\n');
+        deals = topDeals.map(d => ({
+          pharmacyId: d.pharmacyId,
+          pharmacyName: d.pharmacyName,
+          price: d.price,
+          distanceKm: d.distanceKm,
+          timeMinutes: d.timeMinutes,
+          address: d.address,
+        }));
       } else {
         botMessage = `Sorry, no pharmacies with ${medicine} found nearby. Try the medicines page or ask a pharmacist to order it.`;
       }
@@ -124,7 +136,8 @@ const ChatWidget = () => {
       setMessages(prev => [...prev, {
         role: 'assistant',
         content: botMessage,
-        type: 'MEDICINE_DEALS'
+        type: 'MEDICINE_DEALS',
+        deals
       }]);
       setLoading(false);
       return; // ← RETURN EARLY — skip AI backend entirely
@@ -283,6 +296,38 @@ const ChatWidget = () => {
                   {msg.content.split('\n').map((line, i) => (
                     <p key={i}>{line}</p>
                   ))}
+                  {msg.deals && msg.deals.length > 0 && (
+                    <>
+                      {msg.deals.map((d) => (
+                        <div key={d.pharmacyId} style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                          {d.pharmacyId && (
+                            <>
+                              <button
+                                onClick={() => navigate(`/medzone/pharmacies/${d.pharmacyId}`)}
+                                style={{ background: '#10b981', color: '#fff', border: 'none', borderRadius: 6, padding: '4px 12px', fontSize: '0.8rem', cursor: 'pointer' }}
+                              >
+                                View Medicines
+                              </button>
+                              <button
+                                onClick={() => navigate(`/medzone/chats?pharmacyId=${d.pharmacyId}`)}
+                                style={{ background: '#10b981', color: '#fff', border: 'none', borderRadius: 6, padding: '4px 12px', fontSize: '0.8rem', cursor: 'pointer' }}
+                              >
+                                Chat Now
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      ))}
+                      <div style={{ marginTop: 8 }}>
+                        <button
+                          onClick={() => navigate('/medzone/explore-map')}
+                          style={{ background: 'none', border: 'none', color: '#059669', fontSize: '0.8rem', cursor: 'pointer', textDecoration: 'underline', padding: 0 }}
+                        >
+                          🗺️ View all pharmacies on map →
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             ))}

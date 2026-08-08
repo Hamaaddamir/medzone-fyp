@@ -19,6 +19,9 @@ import UserChats from "./pages/medzone/UserChats";
 import TrackOrder from "./pages/medzone/trackorder";
 import UserNotifications from "./pages/medzone/UserNotifications";
 import ExploreMap from "./pages/medzone/ExploreMap";
+import PaymentSuccess from "./pages/medzone/PaymentSuccess";
+import PaymentCancelled from "./pages/medzone/PaymentCancelled";
+import SubscriptionPlans from "./components/SubscriptionPlans";
 
 // Admin Pages
 import AdminDashboard from "./pages/admin/AdminDashboard";
@@ -44,6 +47,32 @@ function AdminLayout() {
   return (
     <div className="admin-layout">
       <Outlet />
+    </div>
+  );
+}
+
+// Simple "Coming Soon" placeholder for user pages not yet built
+function ComingSoon({ title }) {
+  return (
+    <div
+      style={{
+        minHeight: "60vh",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        textAlign: "center",
+        padding: "40px 20px",
+        fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+      }}
+    >
+      <div style={{ fontSize: "3rem", marginBottom: "12px" }}>🚧</div>
+      <h1 style={{ fontSize: "1.6rem", fontWeight: 700, color: "#111827", margin: "0 0 8px" }}>
+        {title}
+      </h1>
+      <p style={{ color: "#6b7280", fontSize: "1rem", margin: 0 }}>
+        This page is coming soon. Please check back later.
+      </p>
     </div>
   );
 }
@@ -100,9 +129,9 @@ function AppContent() {
       <Routes>
         <Route path="/" element={<Navigate to="/medzone" replace />} />
         <Route path="/medzone" element={<Home />} />
-        <Route path="/medzone/profile" element={<div>User Profile Page</div>} />
-        <Route path="/medzone/orders" element={<div>User Orders Page</div>} />
-        <Route path="/medzone/subscription" element={<div>Subscription Page</div>} />
+        <Route path="/medzone/profile" element={<ComingSoon title="User Profile" />} />
+        <Route path="/medzone/orders" element={<ComingSoon title="My Orders" />} />
+        <Route path="/medzone/subscription" element={<ComingSoon title="Subscription" />} />
         <Route path="/medzone/medicines" element={<Medicines />} />
         <Route path="/medzone/pharmacies" element={<Pharmacies />} />
         <Route path="/medzone/pharmacies/:id" element={<PharmacyDetail />} />
@@ -112,6 +141,8 @@ function AppContent() {
         <Route path="/medzone/track-order" element={isAuthenticated ? <TrackOrder /> : <Navigate to="/login" replace />} />
         <Route path="/medzone/notifications" element={isAuthenticated ? <UserNotifications /> : <Navigate to="/login" replace />} />
         <Route path="/medzone/explore-map" element={<ExploreMap />} />
+        <Route path="/medzone/payment-success" element={<PaymentSuccess />} />
+        <Route path="/medzone/payment-cancelled" element={<PaymentCancelled />} />
 
         {/* FIXED: Login/Signup pages are always reachable — no auth redirect */}
         <Route path="/login" element={<Login />} />
@@ -136,6 +167,7 @@ function AppContent() {
           <Route path="chat" element={<PharmacistChat />} />
           <Route path="notifications" element={<PharmacistNotifications />} />
           <Route path="profile" element={<PharmacistProfile />} />
+          <Route path="subscription" element={<SubscriptionPlans />} />
           <Route index element={<Navigate to="dashboard" replace />} />
         </Route>
 

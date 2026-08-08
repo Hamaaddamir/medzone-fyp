@@ -43,10 +43,10 @@ function PharmacyDetail() {
         setLoading(true);
         setError("");
 
-        const [pharmaciesRes, searchRes, emergencyRes] = await Promise.all([
+        // Fetch pharmacy list (to find this pharmacy) and its medicines in parallel
+        const [pharmaciesRes, medsRes] = await Promise.all([
           api.get("/pharmacies"),
-          api.get("/medicines/search"),
-          api.get("/medicines/emergency"),
+          api.get(`/pharmacies/${id}/medicines`),
         ]);
 
         const pharmacies = pharmaciesRes.data?.data || [];
@@ -58,16 +58,7 @@ function PharmacyDetail() {
         }
 
         setPharmacy(found);
-
-        const allMeds = [
-          ...(searchRes.data?.data || []),
-          ...(emergencyRes.data?.data || []),
-        ];
-        const pharmacyMeds = allMeds.filter((med) => {
-          const pharmacistId = med.pharmacistId?._id || med.pharmacistId;
-          return String(pharmacistId) === String(id);
-        });
-        setMedicines(pharmacyMeds);
+        setMedicines(medsRes.data?.data || []);
 
         let enriched = { ...found };
         if (!enriched.latitude && !enriched.longitude && enriched.address) {
@@ -179,6 +170,9 @@ function PharmacyDetail() {
           <p>
             <strong>Phone:</strong> {pharmacy.phone || "Not available"}
           </p>
+          <p>
+            <strong>Hours:</strong> {pharmacy.openingTime || "9:00 AM"} – {pharmacy.closingTime || "11:00 PM"}
+          </p>
         </div>
       </div>
 
@@ -226,6 +220,16 @@ function PharmacyDetail() {
         <button
           className="btn-chat-pharmacy"
           onClick={() => navigate(`/medzone/chats?pharmacyId=${pharmacy._id}`)}
+          style={{
+            padding: "8px 12px",
+            background: "#10b981",
+            color: "white",
+            border: "none",
+            borderRadius: "6px",
+            cursor: "pointer",
+            fontSize: "0.85rem",
+            fontWeight: 600,
+          }}
         >
           💬 Chat with Pharmacist
         </button>

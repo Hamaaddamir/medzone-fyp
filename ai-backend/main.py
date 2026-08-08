@@ -122,6 +122,13 @@ if GROQ_AVAILABLE and settings.GROQ_API_KEY:
     except Exception as e:
         print(f"⚠️ Groq init failed: {e}")
 
+# 4. DeepSeek Client (Backup #3) — uses plain HTTPS via httpx
+DEEPSEEK_AVAILABLE = bool(settings.DEEPSEEK_API_KEY)
+if DEEPSEEK_AVAILABLE:
+    print("✅ DeepSeek client ready")
+else:
+    print("⚠️ DEEPSEEK_API_KEY not set — DeepSeek disabled")
+
 # Models configuration
 MODELS_TO_TRY = ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.5-pro"]
 
@@ -351,6 +358,46 @@ def build_prescription_summary(essentials: dict, raw_text: str) -> str:
     return " | ".join(clean_lines[:3]) if clean_lines else "Prescription text extracted."
 
 # ============================================================
+# DEEPSEEK CALL FUNCTION
+# ============================================================
+DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
+
+async def call_deepseek(messages: list, max_tokens: int = 512, temperature: float = 0.3) -> Optional[str]:
+    """
+    Calls the DeepSeek chat completions API directly via httpx.
+    Returns the assistant reply text, or None on failure.
+    """
+    if not DEEPSEEK_AVAILABLE:
+        return None
+    try:
+        payload = {
+            "model": "deepseek-chat",
+            "messages": messages,
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+            "stream": False,
+        }
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(
+                DEEPSEEK_URL,
+                headers={
+                    "Authorization": f"Bearer {settings.DEEPSEEK_API_KEY}",
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+            )
+            if response.status_code == 200:
+                data = response.json()
+                content = data.get("choices", [{}])[0].get("message", {}).get("content")
+                if content:
+                    return content.strip()
+            else:
+                print(f"[DEBUG] DeepSeek HTTP {response.status_code}: {str(response.text)[:100]}")
+    except Exception as e:
+        print(f"[DEBUG] DeepSeek failed: {str(e)[:100]}")
+    return None
+
+# ============================================================
 # MULTI-API CHAT FUNCTION
 # ============================================================
 async def get_chat_response(message: str) -> tuple[str, bool]:
@@ -408,7 +455,21 @@ async def get_chat_response(message: str) -> tuple[str, bool]:
         except Exception as e:
             print(f"[DEBUG] OpenRouter failed: {str(e)[:100]}")
     
-    # Try 3: Groq (Fastest)
+    # Try 3: DeepSeek
+    if not ai_reply and DEEPSEEK_AVAILABLE:
+        deepseek_reply = await call_deepseek(
+            [
+                {"role": "system", "content": get_pharma_system_prompt()},
+                {"role": "user", "content": message}
+            ],
+            max_tokens=512,
+            temperature=0.3
+        )
+        if deepseek_reply:
+            print("[DEBUG] Chat success with DeepSeek")
+            return deepseek_reply, True
+
+    # Try 4: Groq (Fastest)
     if not ai_reply and groq_client and GROQ_AVAILABLE:
         try:
             response = groq_client.chat.completions.create(
@@ -499,7 +560,22 @@ Respond ONLY in this exact JSON format:
         except Exception as e:
             print(f"[DEBUG] OpenRouter failed: {str(e)[:100]}")
     
-    # Try 3: Groq
+    # Try 3: DeepSeek
+    if not ai_analysis and DEEPSEEK_AVAILABLE:
+        deepseek_analysis = await call_deepseek(
+            [
+                {"role": "system", "content": "You are a medical prescription analyzer. Return only JSON."},
+                {"role": "user", "content": prompt}
+            ],
+            max_tokens=800,
+            temperature=0.1
+        )
+        if deepseek_analysis:
+            print("[DEBUG] Prescription success with DeepSeek")
+            ai_analysis = deepseek_analysis
+            used_ai = True
+
+    # Try 4: Groq
     if not ai_analysis and groq_client and GROQ_AVAILABLE:
         try:
             response = groq_client.chat.completions.create(
@@ -562,6 +638,7 @@ def health_check():
         "apis": {
             "gemini": gemini_client is not None,
             "openrouter": openrouter_client is not None,
+            "deepseek": DEEPSEEK_AVAILABLE,
             "groq": groq_client is not None
         },
         "ocr_ready": OCR_AVAILABLE

@@ -339,6 +339,13 @@ router.get('/me', protect, async (req, res) => {
                 openingTime: user.openingTime,
                 closingTime: user.closingTime,
                 isApproved: user.isApproved,
+                subscriptionPlan: user.subscriptionPlan,
+                subscriptionStatus: user.subscriptionStatus,
+                subscriptionId: user.subscriptionId,
+                subscriptionExpiry: user.subscriptionExpiry,
+                subscriptionEndDate: user.subscriptionEndDate,
+                isSubscribed: user.isSubscribed,
+                paymentHistory: user.paymentHistory || [],
             },
         });
     } catch (error) {
@@ -396,9 +403,26 @@ router.put('/updatedetails', protect, async (req, res) => {
         const allowedFields = ['name', 'pharmacyName', 'address', 'licenseNumber', 'cnic', 'phone', 'openingTime', 'closingTime', 'latitude', 'longitude'];
         allowedFields.forEach(field => {
             if (req.body[field] !== undefined) {
-                user[field] = req.body[field];
+                // Guard latitude/longitude so empty strings don't cause a CastError
+                if (field === 'latitude' || field === 'longitude') {
+                    if (req.body[field] !== '' && !Number.isNaN(parseFloat(req.body[field]))) {
+                        user[field] = parseFloat(req.body[field]);
+                    }
+                } else {
+                    user[field] = req.body[field];
+                }
             }
         });
+
+        // Handle latitude/longitude separately — only assign if they're valid numbers
+        // (prevents Mongoose CastError when empty strings are sent from the frontend)
+        if (req.body.latitude !== undefined && req.body.latitude !== '' && !Number.isNaN(parseFloat(req.body.latitude))) {
+            user.latitude = parseFloat(req.body.latitude);
+        }
+        if (req.body.longitude !== undefined && req.body.longitude !== '' && !Number.isNaN(parseFloat(req.body.longitude))) {
+            user.longitude = parseFloat(req.body.longitude);
+        }
+
         await user.save();
 
         if (req.body.address && req.body.address.trim() && req.body.latitude === undefined) {
@@ -440,7 +464,7 @@ router.put('/updatedetails', protect, async (req, res) => {
         });
     } catch (error) {
         console.error('Update profile error:', error);
-        res.status(500).json({ success: false, message: 'Server error during profile update' });
+        res.status(500).json({ success: false, message: error.message || 'Server error during profile update' });
     }
 });
 

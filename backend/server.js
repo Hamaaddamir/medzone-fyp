@@ -14,6 +14,7 @@ import pharmaciesRoutes from './routes/pharmacies.js';
 import chatRoutes from './routes/chat.js';
 import notificationRoutes from './routes/notification.js';
 import deliveryRoutes from './routes/delivery.js'; // 👈 ADDED THIS LINE
+import paymentsRouter, { webhookHandler } from './routes/payments.js';
 import { initSocket } from './socket.js';
 import swaggerSpec from './swagger.js';
 
@@ -40,7 +41,10 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 
-// Body parser middleware
+// Stripe webhook — MUST be raw body, BEFORE express.json()
+app.use('/api/webhooks/stripe', express.raw({ type: 'application/json' }), webhookHandler);
+
+// Body parser middleware (registered AFTER webhook route)
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(path.resolve('uploads')));
@@ -111,6 +115,7 @@ app.use('/api/pharmacies', pharmaciesRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/delivery', deliveryRoutes); // 👈 ADDED THIS LINE
+app.use('/api/payments', paymentsRouter);
 
 // ✅ Health check endpoint
 app.get('/', (req, res) => {

@@ -90,8 +90,23 @@ const userSchema = new mongoose.Schema(
         },
         subscriptionStatus: {
             type: String,
-            enum: ['active', 'inactive', 'expired', 'pending'],
-            default: 'pending',
+            enum: ['none', 'pending', 'active', 'past_due', 'cancelled'],
+            default: 'none',
+        },
+        subscriptionId: {
+            type: String,
+            default: '',
+        },
+        subscriptionExpiry: {
+            type: Date,
+        },
+        stripeCustomerId: {
+            type: String,
+            default: '',
+        },
+        isSubscribed: {
+            type: Boolean,
+            default: false,
         },
         subscriptionStartDate: {
             type: Date,

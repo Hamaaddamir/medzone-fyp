@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import api from "../../services/api";
 import medicineService from "../../services/medicine.service";
 import orderService from "../../services/order.service";
 import "./user-medicines.css";
@@ -115,21 +116,53 @@ function Medicines() {
     setOrderSuccess("");
 
     try {
+      const qty = quantities[selectedMed._id] || 1;
+      const total = Number(selectedMed.price) * qty;
+      const pharmacyId = selectedMed.pharmacistId?._id || selectedMed.pharmacistId;
+      const deliveryAddress = {
+        street: orderForm.street,
+        city: orderForm.city,
+        state: orderForm.state,
+        zipCode: orderForm.zipCode,
+      };
+
+      // Pay Online → create Stripe Checkout Session (order is saved as pending on backend,
+      // confirmed only after payment via webhook)
+      if (orderForm.paymentMethod === "Online") {
+        const res = await api.post("/payments/create-checkout-session", {
+          items: [
+            {
+              medicineId: selectedMed._id,
+              name: selectedMed.name,
+              quantity: qty,
+              unitPrice: selectedMed.price,
+              totalPrice: total,
+            },
+          ],
+          totalAmount: total,
+          pharmacyId,
+          successUrl: `${window.location.origin}/medzone/payment-success?session_id={CHECKOUT_SESSION_ID}`,
+          cancelUrl: `${window.location.origin}/medzone/payment-cancelled`,
+          deliveryAddress,
+          contactNumber: orderForm.contactNumber,
+        });
+
+        // Redirect to Stripe Checkout
+        window.location.href = res.data.url;
+        return;
+      }
+
+      // Cash on Delivery → save order directly
       const payload = {
         medicines: [
           {
             medicineId: selectedMed._id,
-            quantity: quantities[selectedMed._id] || 1,
+            quantity: qty,
           },
         ],
-        deliveryAddress: {
-          street: orderForm.street,
-          city: orderForm.city,
-          state: orderForm.state,
-          zipCode: orderForm.zipCode,
-        },
+        deliveryAddress,
         contactNumber: orderForm.contactNumber,
-        paymentMethod: orderForm.paymentMethod,
+        paymentMethod: "COD",
       };
 
       await orderService.placeOrder(payload);
@@ -142,7 +175,7 @@ function Medicines() {
       meds.forEach((m) => (qMap[m._id] = 1));
       setQuantities(qMap);
     } catch (err) {
-      setOrderError(err.message || "Failed to place order. Please make sure you are logged in.");
+      setOrderError(err.response?.data?.message || err.message || "Failed to place order. Please make sure you are logged in.");
     } finally {
       setOrderLoading(false);
     }
@@ -467,7 +500,9 @@ function Medicines() {
                   className="btn-place-order"
                   disabled={orderLoading || !!orderSuccess}
                 >
-                  {orderLoading ? "Placing Order…" : `Confirm Order — Rs. ${orderTotal}`}
+                  {orderLoading
+                    ? (orderForm.paymentMethod === "Online" ? "Redirecting to Stripe…" : "Placing Order…")
+                    : `Confirm Order — Rs. ${orderTotal}`}
                 </button>
               </form>
             </div>

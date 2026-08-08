@@ -11,7 +11,9 @@ function Header() {
   const dropdownRef = useRef(null);
   const togglerRef = useRef(null);
 
-  // Close dropdown when clicking outside or pressing Escape
+  // Close dropdown when clicking outside or pressing Escape.
+  // Use "click" (not "mousedown") so the dropdown item's onClick
+  // always fires before the outside-close handler can unmount it.
   useEffect(() => {
     function onDocClick(e) {
       if (
@@ -27,10 +29,10 @@ function Header() {
     function onKey(e) {
       if (e.key === "Escape") setShowDropdown(false);
     }
-    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("click", onDocClick);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("click", onDocClick);
       document.removeEventListener("keydown", onKey);
     };
   }, [showDropdown]);

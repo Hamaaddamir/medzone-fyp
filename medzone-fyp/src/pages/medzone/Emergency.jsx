@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import api from "../../services/api";
 import medicineService from "../../services/medicine.service";
 import orderService from "../../services/order.service";
 import "./user-emergency.css";
@@ -76,11 +77,42 @@ function Emergency() {
     setOrderError("");
     setOrderSuccess("");
     try {
+      const qty = quantities[selectedMed._id] || 1;
+      const total = Number(selectedMed.price) * qty;
+      const pharmacyId = selectedMed.pharmacistId?._id || selectedMed.pharmacistId;
+      const deliveryAddress = { street: orderForm.street, city: orderForm.city, state: orderForm.state, zipCode: orderForm.zipCode };
+
+      // Pay Online → create Stripe Checkout Session (order saved as pending, confirmed after payment)
+      if (orderForm.paymentMethod === "Online") {
+        const res = await api.post("/payments/create-checkout-session", {
+          items: [
+            {
+              medicineId: selectedMed._id,
+              name: selectedMed.name,
+              quantity: qty,
+              unitPrice: selectedMed.price,
+              totalPrice: total,
+            },
+          ],
+          totalAmount: total,
+          pharmacyId,
+          successUrl: `${window.location.origin}/medzone/payment-success?session_id={CHECKOUT_SESSION_ID}`,
+          cancelUrl: `${window.location.origin}/medzone/payment-cancelled`,
+          deliveryAddress,
+          contactNumber: orderForm.contactNumber,
+        });
+
+        // Redirect to Stripe Checkout
+        window.location.href = res.data.url;
+        return;
+      }
+
+      // Cash on Delivery → save order directly
       await orderService.placeOrder({
-        medicines: [{ medicineId: selectedMed._id, quantity: quantities[selectedMed._id] || 1 }],
-        deliveryAddress: { street: orderForm.street, city: orderForm.city, state: orderForm.state, zipCode: orderForm.zipCode },
+        medicines: [{ medicineId: selectedMed._id, quantity: qty }],
+        deliveryAddress,
         contactNumber: orderForm.contactNumber,
-        paymentMethod: orderForm.paymentMethod,
+        paymentMethod: "COD",
       });
       setOrderSuccess("🎉 Emergency order placed! Priority delivery activated.");
       const response = await medicineService.getEmergencyMedicines();
@@ -90,7 +122,7 @@ function Emergency() {
       meds.forEach((m) => (qMap[m._id] = 1));
       setQuantities(qMap);
     } catch (err) {
-      setOrderError(err.message || "Failed to place order. Please log in first.");
+      setOrderError(err.response?.data?.message || err.message || "Failed to place order. Please log in first.");
     } finally {
       setOrderLoading(false);
     }
@@ -255,7 +287,9 @@ function Emergency() {
                   </div>
                 </div>
                 <button type="submit" className="btn-place-order" disabled={orderLoading || !!orderSuccess} style={{ background: orderLoading || orderSuccess ? undefined : "linear-gradient(135deg, #dc2626, #ef4444)", boxShadow: "0 6px 20px rgba(220,38,38,0.3)" }}>
-                  {orderLoading ? "Placing Order…" : `🚨 Confirm Emergency Order — Rs. ${orderTotal}`}
+                  {orderLoading
+                    ? (orderForm.paymentMethod === "Online" ? "Redirecting to Stripe…" : "Placing Order…")
+                    : `🚨 Confirm Emergency Order — Rs. ${orderTotal}`}
                 </button>
               </form>
             </div>
