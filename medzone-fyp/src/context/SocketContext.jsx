@@ -15,6 +15,7 @@ export const useSocket = () => {
         setUnreadNotifCount: () => {},
         refreshUnreadCount: () => {},
         newMessageFlag: null,
+        orderUpdateFlag: null,
     };
 };
 
@@ -23,6 +24,7 @@ export const SocketProvider = ({ children }) => {
     const [onlineUsers, setOnlineUsers] = useState([]);
     const [unreadNotifCount, setUnreadNotifCount] = useState(0);
     const [newMessageFlag, setNewMessageFlag] = useState(null);
+    const [orderUpdateFlag, setOrderUpdateFlag] = useState(null);
     const [socket, setSocket] = useState(null);
 
     // Connect socket when authenticated
@@ -43,6 +45,13 @@ export const SocketProvider = ({ children }) => {
                 setNewMessageFlag(message);
             });
 
+            socket.on('order_update', (data) => {
+                setOrderUpdateFlag(Date.now());
+                if (data?.status) {
+                    alert(`Order status updated to ${data.status}`);
+                }
+            });
+
             // Fetch initial unread count
             notificationService.getUnreadCount()
                 .then((res) => setUnreadNotifCount(res.count || 0))
@@ -52,6 +61,7 @@ export const SocketProvider = ({ children }) => {
                 socket.off('onlineUsers');
                 socket.off('newNotification');
                 socket.off('newMessage');
+                socket.off('order_update');
                 disconnectSocket();
                 setSocket(null);
             };
@@ -74,6 +84,7 @@ export const SocketProvider = ({ children }) => {
         setUnreadNotifCount,
         refreshUnreadCount,
         newMessageFlag,
+        orderUpdateFlag,
     };
 
     return (

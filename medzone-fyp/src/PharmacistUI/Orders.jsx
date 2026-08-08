@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import orderService from '../services/order.service';
+import { useSocket } from '../context/SocketContext';
 import "./pharmacist.css";
 
 function Orders() {
@@ -9,6 +10,8 @@ function Orders() {
   const [error, setError] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [paymentFilter, setPaymentFilter] = useState('All');
+  const [toast, setToast] = useState('');
+  const { orderUpdateFlag } = useSocket();
 
   const orderStatuses = ['All', 'Pending', 'Confirmed', 'Dispatched', 'Delivered', 'Rejected'];
   const paymentStatuses = ['All', 'Paid', 'COD', 'Pending'];
@@ -16,6 +19,16 @@ function Orders() {
   useEffect(() => {
     fetchOrders();
   }, []);
+
+  // Refetch orders when a real-time order update arrives
+  useEffect(() => {
+    if (orderUpdateFlag) {
+      fetchOrders();
+      setToast('Orders updated in real-time');
+      const timer = setTimeout(() => setToast(''), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [orderUpdateFlag]);
 
   useEffect(() => {
     filterOrders();
@@ -28,7 +41,12 @@ function Orders() {
       setOrders(response.data || []);
       setError('');
     } catch (err) {
-      setError(err.message || 'Failed to fetch orders');
+      const friendlyMsg = err.message?.includes('Network Error')
+        ? 'Failed to load data. Please check your connection and try again.'
+        : err.message?.includes('500')
+          ? 'Something went wrong on our end. Please try again later.'
+          : err.message || 'Failed to load orders. Please try again later.';
+      setError(friendlyMsg);
     } finally {
       setLoading(false);
     }
@@ -53,7 +71,7 @@ function Orders() {
       await orderService.acceptOrder(orderId);
       fetchOrders();
     } catch (err) {
-      setError(err.message || 'Failed to accept order');
+      setError('Failed to accept order. Please try again.');
     }
   };
 
@@ -66,7 +84,7 @@ function Orders() {
       await orderService.rejectOrder(orderId);
       fetchOrders();
     } catch (err) {
-      setError(err.message || 'Failed to reject order');
+      setError('Failed to reject order. Please try again.');
     }
   };
 
@@ -75,7 +93,7 @@ function Orders() {
       await orderService.updateOrderStatus(orderId, newStatus);
       fetchOrders();
     } catch (err) {
-      setError(err.message || 'Failed to update order status');
+      setError('Failed to update order status. Please try again.');
     }
   };
 
@@ -120,6 +138,13 @@ function Orders() {
 
         {error && <div className="error-message">{error}</div>}
 
+        {toast && (
+          <div className="orders-toast">
+            <span className="toast-icon">🔔</span>
+            <span>{toast}</span>
+          </div>
+        )}
+
         {/* Filters */}
         <div className="filters-container">
           <div className="filter-group">
@@ -152,7 +177,15 @@ function Orders() {
         </div>
 
         {loading ? (
-          <div className="loading">Loading orders...</div>
+          <div className="skeleton-list">
+            {[1, 2, 3].map((i) => (
+              <div className="skeleton-card" key={i}>
+                <div className="skeleton-line medium"></div>
+                <div className="skeleton-line short"></div>
+                <div className="skeleton-line long"></div>
+              </div>
+            ))}
+          </div>
         ) : filteredOrders.length === 0 ? (
           <div className="empty-state">
             <p>No orders found matching the selected filters.</p>

@@ -21,6 +21,7 @@ function Medicines() {
   });
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({ price: '', stockQuantity: '' });
 
   const categories = [
     'Pain Relief',
@@ -59,6 +60,34 @@ function Medicines() {
       ...formData,
       [name]: type === 'checkbox' ? checked : value,
     });
+    // Clear field error as user types
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => ({ ...prev, [name]: '' }));
+    }
+  };
+
+  const validatePrice = (value) => {
+    if (value === '' || value === null || value === undefined) return 'Price is required';
+    const num = parseFloat(value);
+    if (Number.isNaN(num)) return 'Price must be a valid number';
+    if (num <= 0) return 'Price must be greater than 0';
+    return '';
+  };
+
+  const validateStockQuantity = (value) => {
+    if (value === '' || value === null || value === undefined) return 'Stock quantity is required';
+    const num = parseInt(value, 10);
+    if (Number.isNaN(num)) return 'Stock quantity must be a valid number';
+    if (num <= 0) return 'Stock quantity must be greater than 0';
+    return '';
+  };
+
+  const handlePriceBlur = () => {
+    setFieldErrors((prev) => ({ ...prev, price: validatePrice(formData.price) }));
+  };
+
+  const handleStockBlur = () => {
+    setFieldErrors((prev) => ({ ...prev, stockQuantity: validateStockQuantity(formData.stockQuantity) }));
   };
 
   const getMediaUrl = (url) => {
@@ -80,6 +109,12 @@ function Medicines() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    // Validate price and stock quantity
+    const priceErr = validatePrice(formData.price);
+    const stockErr = validateStockQuantity(formData.stockQuantity);
+    setFieldErrors({ price: priceErr, stockQuantity: stockErr });
+    if (priceErr || stockErr) return;
 
     try {
       // ===== BUILD FORMDATA (multipart) =====
@@ -176,6 +211,7 @@ function Medicines() {
     setError('');
     setImageFile(null);
     setImagePreview('');
+    setFieldErrors({ price: '', stockQuantity: '' });
   };
 
   return (
@@ -191,7 +227,17 @@ function Medicines() {
         {error && <div className="error-message">{error}</div>}
 
         {loading ? (
-          <div className="loading">Loading medicines...</div>
+          <div className="skeleton-grid">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div className="skeleton-card" key={i}>
+                <div className="skeleton-image"></div>
+                <div className="skeleton-title"></div>
+                <div className="skeleton-line short"></div>
+                <div className="skeleton-line medium"></div>
+                <div className="skeleton-line long"></div>
+              </div>
+            ))}
+          </div>
         ) : medicines.length === 0 ? (
           <div className="empty-state">
             <p>No medicines added yet.</p>
@@ -337,11 +383,18 @@ function Medicines() {
                       name="price"
                       value={formData.price}
                       onChange={handleInputChange}
+                      onBlur={handlePriceBlur}
                       required
                       min="0"
                       step="0.01"
                       placeholder="0.00"
+                      style={fieldErrors.price ? { borderColor: '#dc2626' } : undefined}
                     />
+                    {fieldErrors.price && (
+                      <span style={{ color: '#dc2626', fontSize: '0.85rem', marginTop: '4px', display: 'block' }}>
+                        {fieldErrors.price}
+                      </span>
+                    )}
                   </div>
 
                   <div className="form-group">
@@ -352,10 +405,17 @@ function Medicines() {
                       name="stockQuantity"
                       value={formData.stockQuantity}
                       onChange={handleInputChange}
+                      onBlur={handleStockBlur}
                       required
                       min="0"
                       placeholder="0"
+                      style={fieldErrors.stockQuantity ? { borderColor: '#dc2626' } : undefined}
                     />
+                    {fieldErrors.stockQuantity && (
+                      <span style={{ color: '#dc2626', fontSize: '0.85rem', marginTop: '4px', display: 'block' }}>
+                        {fieldErrors.stockQuantity}
+                      </span>
+                    )}
                   </div>
                 </div>
 

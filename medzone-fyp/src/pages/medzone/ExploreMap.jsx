@@ -74,7 +74,7 @@ function ExploreMap() {
         setFiltered(data);
       } catch (err) {
         console.error(err);
-        setError("Failed to load pharmacies. Please try again.");
+        setError(err.userMessage || "Failed to load pharmacies. Please try again.");
       } finally {
         setLoading(false);
       }

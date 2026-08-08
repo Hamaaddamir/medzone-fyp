@@ -1,15 +1,18 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { flushSync } from "react-dom";  // <-- FIXED: was "react", now "react-dom"
 import api from "../../services/api";
 import { useAuth } from "../../context/AuthContext.jsx";
 import "./Auth.css";
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({ email: "", password: "" });
   const { login } = useAuth();
   const navigate = useNavigate();
 
@@ -18,9 +21,37 @@ export default function Login() {
     setPassword("");
   }, []);
 
+  const validateEmail = (value) => {
+    if (!value.trim()) return "Email is required";
+    if (!EMAIL_REGEX.test(value.trim())) return "Please enter a valid email address";
+    return "";
+  };
+
+  const validatePassword = (value) => {
+    if (!value) return "Password is required";
+    if (value.length < 6) return "Password must be at least 6 characters";
+    return "";
+  };
+
+  const handleEmailBlur = () => {
+    setFieldErrors((prev) => ({ ...prev, email: validateEmail(email) }));
+  };
+
+  const handlePasswordBlur = () => {
+    setFieldErrors((prev) => ({ ...prev, password: validatePassword(password) }));
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+
+    // Validate all fields
+    const emailErr = validateEmail(email);
+    const passwordErr = validatePassword(password);
+    setFieldErrors({ email: emailErr, password: passwordErr });
+
+    if (emailErr || passwordErr) return;
+
     setLoading(true);
 
     try {
@@ -61,17 +92,27 @@ export default function Login() {
 
         {error && <div className="error-message">{error}</div>}
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <div className="form-group">
             <label htmlFor="email">Email</label>
             <input
               id="email"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: "" }));
+              }}
+              onBlur={handleEmailBlur}
               required
               autoComplete="off"
+              style={fieldErrors.email ? { borderColor: "#dc2626" } : undefined}
             />
+            {fieldErrors.email && (
+              <span style={{ color: "#dc2626", fontSize: "0.85rem", marginTop: "4px" }}>
+                {fieldErrors.email}
+              </span>
+            )}
           </div>
 
           <div className="form-group">
@@ -80,10 +121,20 @@ export default function Login() {
               id="password"
               type="password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: "" }));
+              }}
+              onBlur={handlePasswordBlur}
               required
               autoComplete="new-password"
+              style={fieldErrors.password ? { borderColor: "#dc2626" } : undefined}
             />
+            {fieldErrors.password && (
+              <span style={{ color: "#dc2626", fontSize: "0.85rem", marginTop: "4px" }}>
+                {fieldErrors.password}
+              </span>
+            )}
           </div>
 
           <button type="submit" disabled={loading} className="auth-button">
@@ -100,7 +151,7 @@ export default function Login() {
         </button>
 
         <p className="auth-footer">
-          Don't have an account? <a href="/signup">Sign up</a>
+          Don't have an account? <Link to="/signup">Sign up</Link>
         </p>
       </div>
     </div>

@@ -4,13 +4,20 @@ import notificationService from "../../services/notification.service";
 import "../../styles/notifications.css";
 
 function UserNotifications() {
-    const { refreshUnreadCount } = useSocket();
+    const { refreshUnreadCount, orderUpdateFlag } = useSocket();
     const [notifications, setNotifications] = useState([]);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         loadNotifications();
     }, []);
+
+    // Reload notifications when a real-time order update arrives
+    useEffect(() => {
+        if (orderUpdateFlag) {
+            loadNotifications();
+        }
+    }, [orderUpdateFlag]);
 
     const loadNotifications = async () => {
         try {
@@ -96,8 +103,16 @@ function UserNotifications() {
             </div>
 
             {loading && (
-                <div className="notifications-loading">
-                    Loading notifications...
+                <div className="skeleton-list">
+                    {[1, 2, 3].map((i) => (
+                        <div className="skeleton-list-item" key={i}>
+                            <div className="skeleton-avatar"></div>
+                            <div className="skeleton-text">
+                                <div className="skeleton-line medium"></div>
+                                <div className="skeleton-line short"></div>
+                            </div>
+                        </div>
+                    ))}
                 </div>
             )}
 

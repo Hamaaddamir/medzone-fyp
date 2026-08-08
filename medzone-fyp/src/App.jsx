@@ -1,5 +1,4 @@
-import React from "react";
-import { BrowserRouter as Router, Routes, Route, useLocation, Navigate, Outlet } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, useLocation, Navigate, Outlet, Link } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
 import { SocketProvider } from "./context/SocketContext.jsx";
 
@@ -21,7 +20,7 @@ import UserNotifications from "./pages/medzone/UserNotifications";
 import ExploreMap from "./pages/medzone/ExploreMap";
 import PaymentSuccess from "./pages/medzone/PaymentSuccess";
 import PaymentCancelled from "./pages/medzone/PaymentCancelled";
-import SubscriptionPlans from "./components/SubscriptionPlans";
+import UserLayout from "./pages/medzone/UserLayout";
 
 // Admin Pages
 import AdminDashboard from "./pages/admin/AdminDashboard";
@@ -39,6 +38,7 @@ import PharmacistBilling from "./PharmacistUI/Billing";
 import PharmacistChat from "./PharmacistUI/chat";
 import PharmacistNotifications from "./PharmacistUI/Notifications";
 import PharmacistProfile from "./PharmacistUI/Profile";
+import SubscriptionPlans from "./components/SubscriptionPlans";
 
 // Components
 import ChatWidget from "./components/ChatWidget";
@@ -51,8 +51,8 @@ function AdminLayout() {
   );
 }
 
-// Simple "Coming Soon" placeholder for user pages not yet built
-function ComingSoon({ title }) {
+// 404 Page
+function NotFound() {
   return (
     <div
       style={{
@@ -66,13 +66,29 @@ function ComingSoon({ title }) {
         fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
       }}
     >
-      <div style={{ fontSize: "3rem", marginBottom: "12px" }}>🚧</div>
+      <div style={{ fontSize: "3rem", marginBottom: "12px" }}>🔍</div>
       <h1 style={{ fontSize: "1.6rem", fontWeight: 700, color: "#111827", margin: "0 0 8px" }}>
-        {title}
+        Page Not Found
       </h1>
-      <p style={{ color: "#6b7280", fontSize: "1rem", margin: 0 }}>
-        This page is coming soon. Please check back later.
+      <p style={{ color: "#6b7280", fontSize: "1rem", margin: "0 0 24px" }}>
+        The page you're looking for doesn't exist or has been moved.
       </p>
+      <Link
+        to="/medzone"
+        style={{
+          background: "#10b981",
+          color: "#fff",
+          border: "none",
+          borderRadius: "8px",
+          padding: "12px 24px",
+          fontSize: "1rem",
+          fontWeight: 600,
+          cursor: "pointer",
+          textDecoration: "none",
+        }}
+      >
+        Go to Home
+      </Link>
     </div>
   );
 }
@@ -128,21 +144,22 @@ function AppContent() {
     <>
       <Routes>
         <Route path="/" element={<Navigate to="/medzone" replace />} />
-        <Route path="/medzone" element={<Home />} />
-        <Route path="/medzone/profile" element={<ComingSoon title="User Profile" />} />
-        <Route path="/medzone/orders" element={<ComingSoon title="My Orders" />} />
-        <Route path="/medzone/subscription" element={<ComingSoon title="Subscription" />} />
-        <Route path="/medzone/medicines" element={<Medicines />} />
-        <Route path="/medzone/pharmacies" element={<Pharmacies />} />
-        <Route path="/medzone/pharmacies/:id" element={<PharmacyDetail />} />
-        <Route path="/medzone/about" element={<About />} />
-        <Route path="/medzone/emergency" element={<Emergency />} />
-        <Route path="/medzone/chats" element={isAuthenticated ? <UserChats /> : <Navigate to="/login" replace />} />
-        <Route path="/medzone/track-order" element={isAuthenticated ? <TrackOrder /> : <Navigate to="/login" replace />} />
-        <Route path="/medzone/notifications" element={isAuthenticated ? <UserNotifications /> : <Navigate to="/login" replace />} />
-        <Route path="/medzone/explore-map" element={<ExploreMap />} />
-        <Route path="/medzone/payment-success" element={<PaymentSuccess />} />
-        <Route path="/medzone/payment-cancelled" element={<PaymentCancelled />} />
+
+        {/* User pages — wrapped in UserLayout for Header + UserNav */}
+        <Route element={<UserLayout />}>
+          <Route path="/medzone" element={<Home />} />
+          <Route path="/medzone/medicines" element={<Medicines />} />
+          <Route path="/medzone/pharmacies" element={<Pharmacies />} />
+          <Route path="/medzone/pharmacies/:id" element={<PharmacyDetail />} />
+          <Route path="/medzone/about" element={<About />} />
+          <Route path="/medzone/emergency" element={<Emergency />} />
+          <Route path="/medzone/chats" element={isAuthenticated ? <UserChats /> : <Navigate to="/login" replace />} />
+          <Route path="/medzone/track-order" element={isAuthenticated ? <TrackOrder /> : <Navigate to="/login" replace />} />
+          <Route path="/medzone/notifications" element={isAuthenticated ? <UserNotifications /> : <Navigate to="/login" replace />} />
+          <Route path="/medzone/explore-map" element={<ExploreMap />} />
+          <Route path="/medzone/payment-success" element={<PaymentSuccess />} />
+          <Route path="/medzone/payment-cancelled" element={<PaymentCancelled />} />
+        </Route>
 
         {/* FIXED: Login/Signup pages are always reachable — no auth redirect */}
         <Route path="/login" element={<Login />} />
@@ -171,7 +188,8 @@ function AppContent() {
           <Route index element={<Navigate to="dashboard" replace />} />
         </Route>
 
-        <Route path="*" element={<Navigate to="/medzone" replace />} />
+        {/* 404 — Page not found */}
+        <Route path="*" element={<NotFound />} />
       </Routes>
       {!hideChatWidget && <ChatWidget />}
     </>

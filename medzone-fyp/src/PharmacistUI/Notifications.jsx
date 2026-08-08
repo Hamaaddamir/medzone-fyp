@@ -97,8 +97,16 @@ function Notifications() {
             </div>
 
             {loading && (
-                <div className="notifications-loading">
-                    Loading notifications...
+                <div className="skeleton-list">
+                    {[1, 2, 3].map((i) => (
+                        <div className="skeleton-list-item" key={i}>
+                            <div className="skeleton-avatar"></div>
+                            <div className="skeleton-text">
+                                <div className="skeleton-line medium"></div>
+                                <div className="skeleton-line short"></div>
+                            </div>
+                        </div>
+                    ))}
                 </div>
             )}
 

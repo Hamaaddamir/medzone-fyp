@@ -60,6 +60,14 @@ export const initSocket = (server) => {
         onlineUsers.set(userId, socket.id);
         console.log(`🟢 User connected: ${socket.user.name} (${userId})`);
 
+        // Join user to their personal room for targeted emits
+        socket.join(`user_${userId}`);
+
+        // Pharmacists also join a pharmacy room for real-time order updates
+        if (socket.user.role === 'pharmacist') {
+            socket.join(`pharmacy_${userId}`);
+        }
+
         // Broadcast online status
         io.emit('onlineUsers', Array.from(onlineUsers.keys()));
 

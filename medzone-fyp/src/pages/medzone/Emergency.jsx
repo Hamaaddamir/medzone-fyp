@@ -39,8 +39,8 @@ function Emergency() {
         const qMap = {};
         meds.forEach((m) => (qMap[m._id] = 1));
         setQuantities(qMap);
-      } catch {
-        setError("Failed to load emergency medicines.");
+      } catch (err) {
+        setError(err?.userMessage || "Failed to load emergency medicines.");
       } finally {
         setLoading(false);
       }
@@ -122,7 +122,7 @@ function Emergency() {
       meds.forEach((m) => (qMap[m._id] = 1));
       setQuantities(qMap);
     } catch (err) {
-      setOrderError(err.response?.data?.message || err.message || "Failed to place order. Please log in first.");
+      setOrderError(err.userMessage || err.response?.data?.message || err.message || "Failed to place order. Please log in first.");
     } finally {
       setOrderLoading(false);
     }

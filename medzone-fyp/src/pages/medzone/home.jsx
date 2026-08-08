@@ -3,8 +3,6 @@ import { useNavigate } from "react-router-dom";
 import medicineService from "../../services/medicine.service";
 import pharmacyService from "../../services/pharmacy.service";
 import heroImg from "../../assets/hero_illustration.png";
-import Header from "../../components/medzone/header";
-import UserNav from "../../components/medzone/UserNav";
 import "./home.css";
 
 function Home() {
@@ -97,9 +95,6 @@ function Home() {
 
   return (
     <div className="home-page">
-      <Header />
-      <UserNav />
-
       {/* ─── HERO ─── */}
       <section className="home-hero">
         <div className="hero-content">
@@ -163,8 +158,15 @@ function Home() {
         </div>
 
         {medsLoading && (
-          <div className="home-loading">
-            <div className="home-spinner"></div>Loading medicines…
+          <div className="skeleton-grid">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div className="skeleton-card" key={i}>
+                <div className="skeleton-image"></div>
+                <div className="skeleton-title"></div>
+                <div className="skeleton-line short"></div>
+                <div className="skeleton-line medium"></div>
+              </div>
+            ))}
           </div>
         )}
 
@@ -241,8 +243,15 @@ function Home() {
         </div>
 
         {pharmsLoading && (
-          <div className="home-loading">
-            <div className="home-spinner"></div>Loading pharmacies…
+          <div className="skeleton-grid">
+            {[1, 2, 3, 4].map((i) => (
+              <div className="skeleton-card" key={i}>
+                <div className="skeleton-title"></div>
+                <div className="skeleton-line short"></div>
+                <div className="skeleton-line medium"></div>
+                <div className="skeleton-line long"></div>
+              </div>
+            ))}
           </div>
         )}
 

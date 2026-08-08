@@ -15,6 +15,11 @@ const api = axios.create({
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    // Offline / network error detection
+    if (error.message === "Network Error" || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+      error.userMessage = "You appear to be offline. Please check your connection and try again.";
+    }
+
     if (error.response?.status === 401) {
       // Token expired or invalid
       sessionStorage.removeItem("authUser");

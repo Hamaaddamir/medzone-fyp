@@ -33,8 +33,23 @@ const Billing = () => {
         fetchBillingInfo();
     };
 
-    if (loading) return <div className="pharmacist-container">Loading...</div>;
-    if (error) return <div className="pharmacist-container error-message">{error}</div>;
+    if (loading) {
+        return (
+            <div className="pharmacist-container">
+                <div className="skeleton-grid">
+                    {[1, 2].map((i) => (
+                        <div className="skeleton-card" key={i}>
+                            <div className="skeleton-title"></div>
+                            <div className="skeleton-line short"></div>
+                            <div className="skeleton-line medium"></div>
+                            <div className="skeleton-line long"></div>
+                        </div>
+                    ))}
+                </div>
+                <div className="skeleton-card" style={{ padding: '24px'}} ></div>
+        </div>
+        );
+    }
 
     const isActive = billingInfo?.subscriptionStatus === 'active';
     const planName = billingInfo?.subscriptionPlan === 'premium' ? 'Annual' : 'Basic Monthly';

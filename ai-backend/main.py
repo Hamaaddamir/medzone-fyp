@@ -20,14 +20,6 @@ except ImportError:
     GEMINI_AVAILABLE = False
     print("⚠️ google-genai not installed. Run: pip install google-genai")
 
-# Try importing OpenRouter (uses OpenAI SDK)
-try:
-    from openai import OpenAI
-    OPENROUTER_AVAILABLE = True
-except ImportError:
-    OPENROUTER_AVAILABLE = False
-    print("⚠️ openai not installed. Run: pip install openai")
-
 # Try importing Groq
 try:
     from groq import Groq
@@ -49,10 +41,105 @@ from config import settings
 from guardrails import PharmaGuardrails
 from prompts import get_pharma_system_prompt
 
+# ============================================================
+# MEDICAL KNOWLEDGE CACHE (40 Entries)
+# ============================================================
+MEDICAL_CACHE = {
+    # === 25 SIMPLE Q&As ===
+    "what is panadol": "Panadol (Paracetamol/Acetaminophen) is a pain reliever and fever reducer. Common dosage: 500mg-1g every 4-6 hours. Max 4g per day. Side effects are rare but liver damage can occur with overdose. Always follow the recommended dose.",
+    "what is paracetamol": "Paracetamol (Panadol) is used for mild to moderate pain and fever. It's gentle on the stomach. Adults: 500mg-1g every 4-6 hours. Do not exceed 4g daily. Avoid alcohol while taking it.",
+    "side effects of panadol": "Panadol side effects are usually mild: nausea, stomach upset, insomnia, or headache. Serious: liver damage (yellow skin, dark urine) if overdosed. Seek immediate help if you suspect overdose.",
+    "what is brufen": "Brufen (Ibuprofen) is a non-steroidal anti-inflammatory drug (NSAID) used for pain, inflammation, and fever. Take with food to avoid stomach upset. Avoid if you have ulcers or kidney problems.",
+    "side effects of brufen": "Brufen side effects: stomach pain, heartburn, nausea, dizziness, headache. Long-term use may cause kidney issues or stomach ulcers. Avoid alcohol and take with meals.",
+    "what is augmentin": "Augmentin (Amoxicillin/Clavulanate) is a broad-spectrum antibiotic for bacterial infections like respiratory, ear, sinus, and urinary tract infections. Complete the full course even if you feel better.",
+    "side effects of augmentin": "Augmentin side effects: diarrhea, nausea, vomiting, skin rash, yeast infection. Seek help for severe diarrhea, allergic reactions (swelling, breathing difficulty), or jaundice.",
+    "panadol vs brufen": "Panadol (Paracetamol) = pain/fever relief, gentle on stomach, no anti-inflammatory effect. Brufen (Ibuprofen) = pain/fever/inflammation relief, but harsher on stomach and kidneys. For swelling or injury: Brufen. For simple fever/headache: Panadol.",
+    "how to use flagyl": "Flagyl (Metronidazole) is an antibiotic for bacterial and parasitic infections. Take exactly as prescribed, usually 2-3 times daily with food. AVOID alcohol completely during treatment and for 48 hours after — severe reactions can occur.",
+    "best medicine for fever": "For fever: Panadol (Paracetamol) 500mg-1g every 4-6 hours is the safest first choice. Brufen (Ibuprofen) 400mg every 6-8 hours is also effective. Stay hydrated, rest, and see a doctor if fever lasts more than 3 days or exceeds 103°F (39.4°C).",
+    "best medicine for headache": "For headaches: Panadol (Paracetamol) 500mg-1g is the safest option. For tension headaches with muscle pain, Brufen (Ibuprofen) 400mg may work better. Rest in a dark room, stay hydrated. Seek help for sudden severe headaches or headaches with vision changes.",
+    "best medicine for stomach pain": "For stomach pain: first identify the cause. For gas/indigestion: antacids like Gaviscon. For cramps: Buscopan (Hyoscine). For diarrhea: ORS + Imodium. Avoid spicy food. See a doctor for severe, persistent, or bloody stomach pain.",
+    "what is ciprofloxacin used for": "Ciprofloxacin is a fluoroquinolone antibiotic for urinary tract infections, respiratory infections, skin infections, and some stomach infections. Take with plenty of water. Avoid in pregnancy and children. Side effects: nausea, tendon pain, sensitivity to sunlight.",
+    "common antibiotics": "Common antibiotics: Amoxicillin (Augmentin), Azithromycin, Ciprofloxacin, Metronidazole (Flagyl), Cefixime. Each treats different bacteria. Always complete the full course. Never self-prescribe — wrong antibiotic can worsen resistance.",
+    "medicine for cold and flu": "For cold/flu: Panadol for fever/aches, antihistamines like Cetirizine for runny nose, cough syrup (expectorant for wet cough, suppressant for dry cough), vitamin C, rest, and fluids. Antibiotics do NOT work for viral colds.",
+    "vitamin d deficiency symptoms": "Vitamin D deficiency symptoms: fatigue, bone pain, muscle weakness, mood changes (depression), frequent infections, hair loss. Treatment: Vitamin D3 supplements (1000-2000 IU daily) and sunlight exposure. Get a blood test to confirm levels.",
+    "what is omeprazole": "Omeprazole is a proton pump inhibitor (PPI) that reduces stomach acid. Used for acid reflux, GERD, stomach ulcers, and heartburn. Take 30 minutes before breakfast. Long-term use may affect calcium and B12 absorption — consult your doctor.",
+    "blood pressure medicine names": "Common BP medicines: Amlodipine (calcium channel blocker), Losartan (ARB), Metoprolol (beta-blocker), Enalapril (ACE inhibitor), Hydrochlorothiazide (diuretic). Never stop BP medication suddenly. Monitor BP regularly.",
+    "diabetes medicine names": "Common diabetes medicines: Metformin (first-line for Type 2), Glimepiride, Sitagliptin, Insulin (various types). Type 1 requires insulin. Diet control and exercise are equally important. Monitor blood sugar regularly.",
+    "medicine for allergies": "For allergies: Cetirizine or Loratadine (non-drowsy antihistamines) for sneezing/itching. For skin allergies: hydrocortisone cream. For severe reactions (swelling, breathing difficulty): seek emergency help immediately. Avoid known triggers.",
+    "painkiller for toothache": "For toothache: Panadol (Paracetamol) 500mg-1g every 4-6 hours. Brufen (Ibuprofen) 400mg every 6-8 hours also helps with inflammation. Apply clove oil for temporary relief. See a dentist ASAP — painkillers mask the problem, they don't fix it.",
+    "medicine for diarrhea": "For diarrhea: ORS (Oral Rehydration Salts) is the most important — prevents dehydration. Loperamide (Imodium) for adults only if no fever/blood. Zinc supplements help recovery. Avoid dairy and spicy food. See a doctor if diarrhea lasts >2 days or has blood.",
+    "what is insulin": "Insulin is a hormone that regulates blood sugar. In Type 1 diabetes, the body doesn't produce insulin — injections are essential. In Type 2, insulin may be needed if oral medicines fail. Types: Rapid-acting, Short-acting, Intermediate, Long-acting. Store in refrigerator.",
+    "how to store medicines": "Store medicines: in a cool, dry place away from direct sunlight and moisture. Most need room temperature (15-25°C). Insulin and some antibiotics need refrigeration. Keep away from children. Check expiry dates. Do not use medicines that changed color or smell.",
+    "can i take panadol empty stomach": "Yes, Panadol (Paracetamol) can be taken on an empty stomach — it's gentle on the stomach. However, if you feel nauseous, take it with a small snack. Avoid alcohol. Do not exceed 4g per day (max 8 x 500mg tablets in 24 hours).",
+
+    # === 15 SYMPTOM-BASED ("I have X, what should I do?") ===
+    "i have a headache what should i do": "For headaches: Take Panadol (Paracetamol) 500mg-1g. Rest in a dark, quiet room. Drink plenty of water. Avoid screens and bright lights. If the headache is severe, sudden, or accompanied by vision changes, vomiting, or neck stiffness, see a doctor immediately.",
+    "i have fever what should i do": "For fever: Take Panadol 500mg-1g every 4-6 hours. Stay hydrated with water and ORS. Rest. Wear light clothing. Use a damp cloth on forehead. See a doctor if fever lasts more than 3 days, exceeds 103°F (39.4°C), or comes with rash, confusion, or breathing difficulty.",
+    "i have stomach pain what should i do": "For stomach pain: First identify the cause. For gas/indigestion: take antacids like Gaviscon and avoid spicy/oily food. For cramps: Buscopan helps. For diarrhea: ORS is essential. Apply a warm compress. See a doctor immediately for severe, persistent, or bloody pain.",
+    "i have a cold what should i do": "For a cold: Rest, drink warm fluids (soup, tea, honey-lemon water). Take Panadol for fever/aches. Cetirizine for runny nose. Saline nasal spray helps congestion. Vitamin C and zinc support recovery. Antibiotics do NOT treat viral colds. See a doctor if symptoms worsen after 5 days.",
+    "i have cough what should i do": "For cough: Stay hydrated. Warm salt water gargles help. For dry cough: cough suppressant syrup. For wet/phlegmy cough: expectorant syrup. Honey (1 tsp) soothes throat. Avoid cold drinks and smoke. See a doctor if cough lasts >2 weeks, has blood, or causes breathing difficulty.",
+    "i feel bloated after eating what should i do": "Bloating after eating can mean lactose intolerance, overeating, or gas buildup. Try: smaller meals, eat slowly, avoid carbonated drinks and beans, walk for 10-15 minutes after eating, try antacids or simethicone drops. If persistent, consult a doctor to check for food intolerance or IBS.",
+    "i have heartburn what should i do": "For heartburn: Avoid spicy, acidic, and fried foods. Don't lie down for 2 hours after eating. Elevate your head while sleeping. Take antacids like Gaviscon for quick relief. Omeprazole 20mg before breakfast for frequent heartburn. See a doctor if it occurs more than twice a week.",
+    "i feel dizzy what should i do": "For dizziness: Sit or lie down immediately to avoid falling. Drink water — dehydration is a common cause. Eat something if you haven't — low blood sugar causes dizziness. Move slowly when standing. See a doctor if dizziness is severe, frequent, or accompanied by chest pain, headache, or fainting.",
+    "i have body pain what should i do": "For body pain: Panadol (Paracetamol) 500mg-1g every 4-6 hours is safest. Brufen (Ibuprofen) 400mg every 6-8 hours helps if inflammation is present. Rest, warm baths, and gentle stretching help. Drink plenty of fluids. See a doctor if pain is severe, localized, or lasts more than 3 days.",
+    "i have sore throat what should i do": "For sore throat: Gargle with warm salt water 3-4 times daily. Drink warm honey-lemon tea. Take Panadol for pain. Lozenges soothe irritation. Avoid cold drinks and shouting. If accompanied by high fever, difficulty swallowing, or white patches, see a doctor — it may be strep throat.",
+    "i have runny nose what should i do": "For runny nose: Cetirizine or Loratadine (non-drowsy antihistamines) help. Saline nasal spray clears congestion. Stay hydrated. Use tissues gently to avoid irritation. If accompanied by fever and body aches, it may be flu. See a doctor if nasal discharge is thick, yellow/green, or lasts >10 days.",
+    "i feel nauseous what should i do": "For nausea: Sip small amounts of ginger tea or clear fluids. Eat bland foods (crackers, toast, bananas). Avoid greasy, spicy, or strong-smelling foods. Rest. Ginger capsules or domperidone can help. See a doctor if vomiting is severe, has blood, or lasts >24 hours.",
+    "i have constipation what should i do": "For constipation: Drink 8-10 glasses of water daily. Eat fiber-rich foods (fruits, vegetables, whole grains). Walk or exercise regularly. Try stool softeners or fiber supplements (ispaghula husk). Avoid holding it in. See a doctor if constipation lasts >1 week or has blood.",
+    "i have back pain what should i do": "For back pain: Rest but don't stay in bed — gentle movement helps. Apply a warm compress or heating pad. Panadol or Brufen helps with pain. Gentle stretching and proper posture are important. Avoid heavy lifting. See a doctor if pain radiates to legs, causes numbness, or follows an injury.",
+    "i have toothache what should i do": "For toothache: Rinse with warm salt water. Take Panadol 500mg-1g or Brufen 400mg for pain. Apply clove oil to the affected tooth for temporary relief. Cold compress on cheek reduces swelling. See a dentist ASAP — painkillers only mask symptoms, they don't treat the underlying cause.",
+}
+
+def check_cache(user_msg: str) -> Optional[str]:
+    """Fuzzy keyword matching against medical cache"""
+    msg = user_msg.lower().strip("?!.")
+    # Direct match
+    if msg in MEDICAL_CACHE:
+        return MEDICAL_CACHE[msg]
+    # Keyword scoring: if 2+ keywords from a cached question appear in user message
+    for question, answer in MEDICAL_CACHE.items():
+        q_words = [w for w in question.split() if len(w) > 3]
+        if len(q_words) < 2:
+            continue
+        matches = sum(1 for w in q_words if w in msg)
+        if matches >= 2:
+            return answer
+    return None
+
+# ============================================================
+# MEDICINE WALL (Strong Domain Restriction)
+# ============================================================
+MEDICINE_KEYWORDS = [
+    'medicine', 'drug', 'pharmacy', 'pill', 'tablet', 'syrup', 'injection', 'capsule', 'drops', 'cream', 'ointment',
+    'panadol', 'brufen', 'augmentin', 'flagyl', 'cipro', 'omeprazole', 'metformin', 'amlodipine', 'azithromycin',
+    'paracetamol', 'ibuprofen', 'amoxicillin', 'metronidazole', 'cetirizine', 'loratadine', 'insulin',
+    'fever', 'headache', 'pain', 'stomach', 'diabetes', 'blood pressure', 'bp', 'sugar', 'thyroid',
+    'antibiotic', 'vitamin', 'dosage', 'side effect', 'prescription', 'dose', 'mg', 'ml',
+    'doctor', 'hospital', 'clinic', 'symptom', 'treatment', 'cure', 'remedy', 'health', 'medical', 'patient',
+    'cough', 'cold', 'flu', 'allergy', 'infection', 'inflammation', 'nausea', 'vomiting', 'diarrhea',
+    'toothache', 'back pain', 'muscle pain', 'joint pain', 'eye drop', 'ear drop', 'nasal spray',
+    'd3', 'b12', 'folic acid', 'calcium', 'iron', 'zinc', 'multivitamin',
+    'where can i get', 'where to buy', 'where to find', 'pharmacy near', 'medicine price', 'medicine cost',
+    'bloating', 'heartburn', 'dizzy', 'dizziness', 'sore throat', 'runny nose', 'nauseous', 'constipation',
+    'feeling sick', 'not feeling well', 'what should i do', 'what should i take', 'i have', 'i feel',
+    'chest pain', 'shortness of breath', 'rash', 'itching', 'swelling', 'burning', 'acidity', 'gas',
+    'dehydration', 'fatigue', 'weakness', 'appetite', 'weight loss', 'weight gain', 'sleep', 'anxiety',
+    'depression', 'stress', 'pregnancy', 'baby', 'child', 'children', 'elderly', 'diagnosis',
+    'pharmacist', 'medication', 'tablet', 'syrup', 'suspension', 'injection', 'iv', 'drip', 'surgery',
+    'wound', 'bandage', 'first aid', 'emergency', 'ambulance', 'ward', 'icu', 'operation',
+]
+
+WALL_REDIRECT = "I'm MedZone AI, designed to help with medicine, pharmacy, and health-related questions. How can I assist with your health needs today?"
+
+def is_medical_question(msg: str) -> bool:
+    """Check if question is medicine/pharmacy/health related"""
+    msg_lower = msg.lower()
+    return any(kw in msg_lower for kw in MEDICINE_KEYWORDS)
+
 app = FastAPI(
     title="MedZone AI Backend",
     description="Pharmacy AI Bot with Safety Guardrails - Multi-API Fallback",
-    version="2.0.0"
+    version="3.0.0"
 )
 
 # CORS
@@ -75,7 +162,7 @@ app.add_middleware(
 guardrails = PharmaGuardrails()
 
 # ============================================================
-# MULTI-API CLIENT SETUP (Gemini + OpenRouter + Groq)
+# MULTI-API CLIENT SETUP (Gemini + Groq + DeepSeek)
 # ============================================================
 
 # 1. Gemini Client (Primary)
@@ -101,19 +188,7 @@ if gemini_doc_client is None and gemini_client is not None:
     gemini_doc_client = gemini_client
     print("ℹ️ Using main Gemini client for prescriptions")
 
-# 2. OpenRouter Client (Backup #1)
-openrouter_client = None
-if OPENROUTER_AVAILABLE and settings.OPENROUTER_API_KEY:
-    try:
-        openrouter_client = OpenAI(
-            base_url="https://openrouter.ai/api/v1",
-            api_key=settings.OPENROUTER_API_KEY
-        )
-        print("✅ OpenRouter client ready")
-    except Exception as e:
-        print(f"⚠️ OpenRouter init failed: {e}")
-
-# 3. Groq Client (Backup #2 - Fastest)
+# 2. Groq Client (Fastest)
 groq_client = None
 if GROQ_AVAILABLE and settings.GROQ_API_KEY:
     try:
@@ -122,7 +197,7 @@ if GROQ_AVAILABLE and settings.GROQ_API_KEY:
     except Exception as e:
         print(f"⚠️ Groq init failed: {e}")
 
-# 4. DeepSeek Client (Backup #3) — uses plain HTTPS via httpx
+# 3. DeepSeek Client — uses plain HTTPS via httpx
 DEEPSEEK_AVAILABLE = bool(settings.DEEPSEEK_API_KEY)
 if DEEPSEEK_AVAILABLE:
     print("✅ DeepSeek client ready")
@@ -397,108 +472,210 @@ async def call_deepseek(messages: list, max_tokens: int = 512, temperature: floa
         print(f"[DEBUG] DeepSeek failed: {str(e)[:100]}")
     return None
 
+async def call_deepseek_async(message: str, system_prompt: str, timeout: float = 6.0) -> Optional[str]:
+    """
+    Async DeepSeek call — accepts a single user message + system prompt.
+    Uses httpx.AsyncClient directly with the given timeout.
+    """
+    if not DEEPSEEK_AVAILABLE:
+        return None
+    try:
+        payload = {
+            "model": "deepseek-chat",
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": message}
+            ],
+            "max_tokens": 512,
+            "temperature": 0.3,
+            "stream": False,
+        }
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(
+                DEEPSEEK_URL,
+                headers={
+                    "Authorization": f"Bearer {settings.DEEPSEEK_API_KEY}",
+                    "Content-Type": "application/json",
+                },
+                json=payload,
+            )
+            if response.status_code == 200:
+                data = response.json()
+                content = data.get("choices", [{}])[0].get("message", {}).get("content")
+                if content:
+                    return content.strip()
+            else:
+                print(f"[DEBUG] DeepSeek HTTP {response.status_code}: {str(response.text)[:100]}")
+    except Exception as e:
+        print(f"[DEBUG] DeepSeek failed: {str(e)[:100]}")
+    return None
+
+# ============================================================
+# SAMBANOVA CLIENT SETUP
+# ============================================================
+SAMBANOVA_API_KEY = os.getenv("SAMBANOVA_API_KEY") or getattr(settings, 'SAMBANOVA_API_KEY', None)
+sambanova_available = bool(SAMBANOVA_API_KEY)
+if sambanova_available:
+    print("✅ SambaNova client ready")
+else:
+    print("⚠️ SambaNova API key not found")
+
+SAMBANOVA_URL = "https://api.sambanova.ai/v1/chat/completions"
+
+# ============================================================
+# ASYNC API WRAPPERS (Parallel Race)
+# ============================================================
+async def call_groq_async(message: str, system_prompt: str) -> Optional[str]:
+    """Async wrapper for Groq sync client"""
+    if not groq_client or not GROQ_AVAILABLE:
+        return None
+    try:
+        loop = asyncio.get_event_loop()
+        response = await loop.run_in_executor(
+            None,
+            lambda: groq_client.chat.completions.create(
+                model="llama-3.3-70b-versatile",
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": message}
+                ],
+                max_tokens=500,
+                temperature=0.3
+            )
+        )
+        return response.choices[0].message.content.strip()
+    except Exception as e:
+        print(f"[DEBUG] Groq failed: {str(e)[:100]}")
+        return None
+
+async def call_gemini_async(message: str, system_prompt: str) -> Optional[str]:
+    """Async wrapper for Gemini"""
+    if not gemini_client or not GEMINI_AVAILABLE:
+        return None
+    try:
+        prompt = f"{system_prompt}\n\nUser: {message}\n\nPharmaBot:"
+        loop = asyncio.get_event_loop()
+        for model_name in MODELS_TO_TRY:
+            try:
+                # Offload the blocking sync call to a thread so it does NOT
+                # block the event loop and starve Groq/DeepSeek in the race.
+                response = await loop.run_in_executor(
+                    None,
+                    lambda m=model_name: gemini_client.models.generate_content(
+                        model=m,
+                        contents=prompt,
+                        config=types.GenerateContentConfig(temperature=0.2, max_output_tokens=500, top_p=0.9)
+                    )
+                )
+                ai_reply = response.text.strip() if response and response.text else None
+                if ai_reply:
+                    print(f"[DEBUG] Gemini success with {model_name}")
+                    return ai_reply
+            except Exception as e:
+                error_str = str(e)
+                if is_daily_quota_exhausted(error_str):
+                    print(f"[DEBUG] Gemini {model_name} quota dead")
+                    break
+                if "429" in error_str or "quota" in error_str.lower():
+                    await asyncio.sleep(0.5)
+                    continue
+        return None
+    except Exception as e:
+        print(f"[DEBUG] Gemini error: {e}")
+        return None
+
+async def call_sambanova_async(message: str, system_prompt: str, timeout: float = 7.0) -> Optional[str]:
+    """Call SambaNova API (OpenAI-compatible)"""
+    if not sambanova_available:
+        return None
+    try:
+        payload = {
+            "model": "Meta-Llama-3.3-70B-Instruct",
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": message}
+            ],
+            "max_tokens": 512,
+            "temperature": 0.3,
+            "stream": False
+        }
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(
+                SAMBANOVA_URL,
+                headers={
+                    "Authorization": f"Bearer {SAMBANOVA_API_KEY}",
+                    "Content-Type": "application/json"
+                },
+                json=payload
+            )
+            response.raise_for_status()
+            data = response.json()
+            content = data.get("choices", [{}])[0].get("message", {}).get("content")
+            if content:
+                return content.strip()
+    except Exception as e:
+        print(f"[DEBUG] SambaNova failed: {str(e)[:100]}")
+    return None
+
 # ============================================================
 # MULTI-API CHAT FUNCTION
 # ============================================================
 async def get_chat_response(message: str) -> tuple[str, bool]:
     """
-    Tries Gemini → OpenRouter → Groq → Fallback
-    Returns: (reply_text, used_ai)
+    3-Layer Architecture:
+    1. Cache (instant)
+    2. Medicine Wall (blocks non-medical)
+    3. Parallel APIs (Groq + Gemini + SambaNova) — race, return first success
     """
-    ai_reply = None
-    used_ai = False
+    system_prompt = get_pharma_system_prompt()
     
-    # Try 1: Gemini
-    if gemini_client and GEMINI_AVAILABLE:
-        try:
-            prompt = f"{get_pharma_system_prompt()}\n\nUser: {message}\n\nPharmaBot:"
-            for model_name in MODELS_TO_TRY:
-                try:
-                    response = gemini_client.models.generate_content(
-                        model=model_name,
-                        contents=prompt,
-                        config=types.GenerateContentConfig(temperature=0.2, max_output_tokens=500, top_p=0.9)
-                    )
-                    ai_reply = response.text.strip() if response and response.text else None
-                    if ai_reply:
-                        print(f"[DEBUG] Chat success with Gemini {model_name}")
-                        used_ai = True
-                        return ai_reply, used_ai
-                except Exception as e:
-                    error_str = str(e)
-                    if is_daily_quota_exhausted(error_str):
-                        print(f"[DEBUG] Gemini {model_name} quota dead")
-                        break
-                    if "429" in error_str or "quota" in error_str.lower():
-                        await asyncio.sleep(1)
-                        continue
-        except Exception as e:
-            print(f"[DEBUG] Gemini chat error: {e}")
+    # ===== LAYER 1: CACHE =====
+    cached = check_cache(message)
+    if cached:
+        print("[DEBUG] Cache hit — instant response")
+        return cached, True
     
-    # Try 2: OpenRouter (Llama/DeepSeek)
-    if not ai_reply and openrouter_client and OPENROUTER_AVAILABLE:
-        try:
-            response = openrouter_client.chat.completions.create(
-                model="meta-llama/llama-3.3-70b-instruct:free",
-                messages=[
-                    {"role": "system", "content": get_pharma_system_prompt()},
-                    {"role": "user", "content": message}
-                ],
-                max_tokens=500,
-                temperature=0.3
-            )
-            ai_reply = response.choices[0].message.content.strip()
-            if ai_reply:
-                print("[DEBUG] Chat success with OpenRouter Llama")
-                used_ai = True
-                return ai_reply, used_ai
-        except Exception as e:
-            print(f"[DEBUG] OpenRouter failed: {str(e)[:100]}")
+    # ===== LAYER 2: MEDICINE WALL =====
+    if not is_medical_question(message):
+        print("[DEBUG] Medicine wall blocked non-medical question")
+        return WALL_REDIRECT, True
     
-    # Try 3: DeepSeek
-    if not ai_reply and DEEPSEEK_AVAILABLE:
-        deepseek_reply = await call_deepseek(
-            [
-                {"role": "system", "content": get_pharma_system_prompt()},
-                {"role": "user", "content": message}
-            ],
-            max_tokens=512,
-            temperature=0.3
-        )
-        if deepseek_reply:
-            print("[DEBUG] Chat success with DeepSeek")
-            return deepseek_reply, True
-
-    # Try 4: Groq (Fastest)
-    if not ai_reply and groq_client and GROQ_AVAILABLE:
-        try:
-            response = groq_client.chat.completions.create(
-                model="llama-3.3-70b-versatile",
-                messages=[
-                    {"role": "system", "content": get_pharma_system_prompt()},
-                    {"role": "user", "content": message}
-                ],
-                max_tokens=500,
-                temperature=0.3
-            )
-            ai_reply = response.choices[0].message.content.strip()
-            if ai_reply:
-                print("[DEBUG] Chat success with Groq Llama")
-                used_ai = True
-                return ai_reply, used_ai
-        except Exception as e:
-            print(f"[DEBUG] Groq failed: {str(e)[:100]}")
+    # ===== LAYER 3: PARALLEL RACE =====
+    print("[DEBUG] Racing APIs...")
     
-    # Fallback
-    return "I'm currently processing your request. For headaches, Paracetamol 500mg helps. For fever, rest and hydration. Always consult a pharmacist for persistent symptoms.", False
+    tasks = {
+        "groq": asyncio.create_task(call_groq_async(message, system_prompt)),
+        "gemini": asyncio.create_task(call_gemini_async(message, system_prompt)),
+        "sambanova": asyncio.create_task(call_sambanova_async(message, system_prompt, timeout=7)),
+    }
+    
+    pending = set(tasks.values())
+    
+    while pending:
+        done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+        
+        for task in done:
+            name = next(k for k, v in tasks.items() if v is task)
+            try:
+                result = task.result()
+                if result and len(result) > 10:
+                    print(f"[DEBUG] Chat success with {name}")
+                    for p in pending:
+                        p.cancel()
+                    return result, True
+            except Exception as e:
+                print(f"[DEBUG] {name} error: {str(e)[:80]}")
+    
+    # ALL FAILED
+    return "I'm having trouble connecting. Try asking 'Where can I get Panadol?' or 'Best deals for Augmentin near me'.", False
 
 # ============================================================
 # MULTI-API PRESCRIPTION ANALYSIS FUNCTION
 # ============================================================
 async def get_prescription_analysis(extracted_text: str) -> tuple[Optional[dict], bool]:
     """
-    Tries Gemini → OpenRouter → Groq → None
-    Returns: (parsed_dict_or_None, used_ai)
+    Parallel API calls for prescription analysis
+    Groq + Gemini + SambaNova — race, return first success
     """
     prompt = f"""You are PharmaBot. Analyze this prescription text:
 
@@ -512,95 +689,53 @@ Respond ONLY in this exact JSON format:
     "summary": "Brief professional summary including condition, medications, dosage, and duration."
 }}"""
     
+    system_prompt = "You are a medical prescription analyzer. Return only JSON."
+    
     ai_analysis = None
     used_ai = False
     
-    # Try 1: Gemini
-    if gemini_doc_client and GEMINI_AVAILABLE:
-        try:
-            for model_name in MODELS_TO_TRY:
-                try:
-                    response = gemini_doc_client.models.generate_content(
-                        model=model_name,
-                        contents=prompt,
-                        config=types.GenerateContentConfig(temperature=0.1, max_output_tokens=800)
-                    )
-                    ai_analysis = response.text.strip() if response and response.text else None
-                    if ai_analysis:
-                        print(f"[DEBUG] Prescription success with Gemini {model_name}")
-                        used_ai = True
-                        break
-                except Exception as e:
-                    error_str = str(e)
-                    if is_daily_quota_exhausted(error_str):
-                        print(f"[DEBUG] Gemini {model_name} quota dead")
-                        break
-                    if "429" in error_str or "quota" in error_str.lower():
-                        await asyncio.sleep(1)
-                        continue
-        except Exception as e:
-            print(f"[DEBUG] Gemini prescription error: {e}")
-    
-    # Try 2: OpenRouter
-    if not ai_analysis and openrouter_client and OPENROUTER_AVAILABLE:
-        try:
-            response = openrouter_client.chat.completions.create(
-                model="meta-llama/llama-3.2-11b-vision-instruct:free",
-                messages=[
-                    {"role": "system", "content": "You are a medical prescription analyzer. Return only JSON."},
-                    {"role": "user", "content": prompt}
-                ],
-                max_tokens=800,
-                temperature=0.1
-            )
-            ai_analysis = response.choices[0].message.content.strip()
-            if ai_analysis:
-                print("[DEBUG] Prescription success with OpenRouter")
-                used_ai = True
-        except Exception as e:
-            print(f"[DEBUG] OpenRouter failed: {str(e)[:100]}")
-    
-    # Try 3: DeepSeek
-    if not ai_analysis and DEEPSEEK_AVAILABLE:
-        deepseek_analysis = await call_deepseek(
-            [
-                {"role": "system", "content": "You are a medical prescription analyzer. Return only JSON."},
-                {"role": "user", "content": prompt}
-            ],
-            max_tokens=800,
-            temperature=0.1
-        )
-        if deepseek_analysis:
-            print("[DEBUG] Prescription success with DeepSeek")
-            ai_analysis = deepseek_analysis
+    # ===== PARALLEL RACE (with overall 10s timeout) =====
+    try:
+        async def _race_prescription():
+            tasks = {
+                "groq": asyncio.create_task(call_groq_async(prompt, system_prompt)),
+                "gemini": asyncio.create_task(call_gemini_async(prompt, system_prompt)),
+                "sambanova": asyncio.create_task(call_sambanova_async(prompt, system_prompt, timeout=8)),
+            }
+            
+            pending = set(tasks.values())
+            
+            while pending:
+                done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                
+                for task in done:
+                    name = next(k for k, v in tasks.items() if v is task)
+                    try:
+                        result = task.result()
+                        if result and len(result) > 20:
+                            print(f"[DEBUG] Prescription success with {name}")
+                            for p in pending:
+                                p.cancel()
+                            return result
+                    except Exception as e:
+                        print(f"[DEBUG] {name} prescription error: {str(e)[:80]}")
+            
+            return None
+        
+        ai_result = await asyncio.wait_for(_race_prescription(), timeout=10)
+        if ai_result:
+            ai_analysis = ai_result
             used_ai = True
-
-    # Try 4: Groq
-    if not ai_analysis and groq_client and GROQ_AVAILABLE:
-        try:
-            response = groq_client.chat.completions.create(
-                model="llama-3.2-11b-vision-preview",
-                messages=[
-                    {"role": "system", "content": "You are a medical prescription analyzer. Return only JSON."},
-                    {"role": "user", "content": prompt}
-                ],
-                max_tokens=800,
-                temperature=0.1
-            )
-            ai_analysis = response.choices[0].message.content.strip()
-            if ai_analysis:
-                print("[DEBUG] Prescription success with Groq")
-                used_ai = True
-        except Exception as e:
-            print(f"[DEBUG] Groq failed: {str(e)[:100]}")
+    except asyncio.TimeoutError:
+        print("[DEBUG] Prescription race timed out after 10s")
     
-    # Parse JSON
+    # Parse JSON (keep existing parser logic)
     if ai_analysis:
         parsed = extract_json_from_text(ai_analysis)
         if parsed:
             return parsed, used_ai
         
-        # Plain text fallback
+        # Plain text fallback (keep existing logic)
         clean_text = re.sub(r'```\w*\s*', '', ai_analysis).replace('```', '').strip()
         lines = clean_text.split('\n')
         medicines = []
@@ -634,13 +769,15 @@ Respond ONLY in this exact JSON format:
 def health_check():
     return {
         "status": "MedZone AI Backend running with Multi-API Fallback!",
-        "version": "2.0.0",
+        "version": "3.0.0",
         "apis": {
             "gemini": gemini_client is not None,
-            "openrouter": openrouter_client is not None,
+            "groq": groq_client is not None,
             "deepseek": DEEPSEEK_AVAILABLE,
-            "groq": groq_client is not None
+            "sambanova": sambanova_available,
+            "openrouter": False
         },
+        "cache_entries": len(MEDICAL_CACHE),
         "ocr_ready": OCR_AVAILABLE
     }
 

@@ -2,8 +2,10 @@ import express from 'express';
 import Order from '../models/Order.js';
 import Medicine from '../models/Medicine.js';
 import Notification from '../models/Notification.js';
+import User from '../models/User.js';
 import { protect, authorize, checkApproval } from '../middleware/auth.js';
 import { getIO, getOnlineUsers } from '../socket.js';
+import { sendOrderConfirmation, sendOrderStatusUpdate } from '../utils/email.js';
 
 const router = express.Router();
 
@@ -135,6 +137,11 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
                 await Medicine.findByIdAndUpdate(item.medicineId, { $inc: { stockQuantity: -item.quantity } });
             }
             createdOrders.push(order);
+
+            // Send order confirmation email to customer (non-critical)
+            try {
+                await sendOrderConfirmation(req.user.email, order);
+            } catch (e) { /* email non-critical */ }
 
             try {
                 const notification = await Notification.create({
@@ -321,6 +328,11 @@ router.put('/:id/accept', async (req, res) => {
         order.orderStatus = 'Confirmed';
         await order.save();
 
+        // Room-based socket emits (real-time order update)
+        getIO().to(`user_${order.customerId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
+        getIO().to(`pharmacy_${order.pharmacistId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
+        console.log(`📡 Socket room emit: order_update → user_${order.customerId} & pharmacy_${order.pharmacistId} (${order.orderStatus})`);
+
         try {
             const notification = await Notification.create({
                 userId: order.customerId.toString(),
@@ -392,6 +404,11 @@ router.put('/:id/reject', async (req, res) => {
 
         order.orderStatus = 'Rejected';
         await order.save();
+
+        // Room-based socket emits (real-time order update)
+        getIO().to(`user_${order.customerId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
+        getIO().to(`pharmacy_${order.pharmacistId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
+        console.log(`📡 Socket room emit: order_update → user_${order.customerId} & pharmacy_${order.pharmacistId} (${order.orderStatus})`);
 
         try {
             const notification = await Notification.create({
@@ -494,6 +511,19 @@ router.put('/:id/status', async (req, res) => {
 
         order.orderStatus = status;
         await order.save();
+
+        // Room-based socket emits (real-time order update)
+        getIO().to(`user_${order.customerId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
+        getIO().to(`pharmacy_${order.pharmacistId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
+        console.log(`📡 Socket room emit: order_update → user_${order.customerId} & pharmacy_${order.pharmacistId} (${order.orderStatus})`);
+
+        // Send order status update email to customer (non-critical)
+        try {
+            const customer = await User.findById(order.customerId).select('email');
+            if (customer?.email) {
+                await sendOrderStatusUpdate(customer.email, order.orderId || order._id, status);
+            }
+        } catch (e) { /* email non-critical */ }
 
         try {
             const typeMap = { Dispatched: 'order_dispatched', Delivered: 'order_delivered', Confirmed: 'order_confirmed', Rejected: 'order_rejected' };

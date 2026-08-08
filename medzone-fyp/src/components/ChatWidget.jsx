@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import './ChatWidget.css';
@@ -52,8 +52,6 @@ const ChatWidget = () => {
       if (!medicineName) {
         medicineName = userMessage.replace(/[?.,!]/g, '').trim();
       }
-
-      console.log('Medicine query extracted:', medicineName);
 
       // Get user GPS
       const getPosition = () => new Promise((resolve) => {

@@ -22,16 +22,6 @@ function Register() {
       return;
     }
 
-    // Here you can later call backend API to register pharmacist
-    console.log("Pharmacist Registered:", {
-      pharmacyName,
-      licenseNumber,
-      ownerName,
-      email,
-      contactNumber,
-      address
-    });
-
     // Navigate to Pending page
     navigate("/pharmacist/pending");
   };

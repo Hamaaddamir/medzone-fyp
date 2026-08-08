@@ -56,7 +56,7 @@ function Medicines() {
         setQuantities(qMap);
       } catch (err) {
         console.error(err);
-        setError("Failed to load medicines. Please try again.");
+        setError(err.userMessage || "Failed to load medicines. Please check your connection and try again.");
       } finally {
         setLoading(false);
       }
@@ -175,7 +175,7 @@ function Medicines() {
       meds.forEach((m) => (qMap[m._id] = 1));
       setQuantities(qMap);
     } catch (err) {
-      setOrderError(err.response?.data?.message || err.message || "Failed to place order. Please make sure you are logged in.");
+      setOrderError(err.userMessage || err.response?.data?.message || err.message || "Failed to place order. Please make sure you are logged in.");
     } finally {
       setOrderLoading(false);
     }
@@ -270,7 +270,19 @@ function Medicines() {
         </div>
       </div>
 
-      {loading && <div className="loading-spinner">Loading medicines…</div>}
+      {loading && (
+        <div className="skeleton-grid">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div className="skeleton-card" key={i}>
+              <div className="skeleton-image"></div>
+              <div className="skeleton-title"></div>
+              <div className="skeleton-line short"></div>
+              <div className="skeleton-line medium"></div>
+              <div className="skeleton-line long"></div>
+            </div>
+          ))}
+        </div>
+      )}
       {!loading && error && <div className="error-banner">{error}</div>}
 
       {!loading && !error && filtered.length === 0 && (

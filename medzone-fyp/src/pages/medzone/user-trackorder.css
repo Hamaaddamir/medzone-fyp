@@ -490,3 +490,36 @@
         max-width: 42px;
     }
 }
+
+/* ===========================
+   REAL-TIME TOAST BANNER
+   =========================== */
+.trackorder-toast {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: linear-gradient(135deg, #059669, #10b981);
+    color: #fff;
+    padding: 14px 20px;
+    border-radius: 12px;
+    margin-bottom: 20px;
+    font-weight: 600;
+    font-size: 0.95rem;
+    box-shadow: 0 8px 20px rgba(16, 185, 129, 0.35);
+    animation: slideDown 0.4s ease;
+}
+
+.trackorder-toast .toast-icon {
+    font-size: 1.2rem;
+}
+
+@keyframes slideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}

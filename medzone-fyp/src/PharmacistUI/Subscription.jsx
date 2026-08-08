@@ -6,7 +6,6 @@ function Subscription() {
 
   const handleContinue = (plan) => {
     // You can use 'plan' later for backend payment processing
-    console.log("Selected Plan:", plan);
     navigate("/pharmacist/dashboard");
   };
 

@@ -278,7 +278,17 @@ function Chat() {
                 </div>
                 <div className="conversation-list">
                     {loading && (
-                        <div className="no-conversations">Loading...</div>
+                        <div className="skeleton-list">
+                            {[1, 2, 3].map((i) => (
+                                <div className="skeleton-list-item" key={i}>
+                                    <div className="skeleton-avatar"></div>
+                                    <div className="skeleton-text">
+                                        <div className="skeleton-line medium"></div>
+                                        <div className="skeleton-line short"></div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
                     )}
                     {!loading && filteredConversations.length === 0 && (
                         <div className="no-conversations">

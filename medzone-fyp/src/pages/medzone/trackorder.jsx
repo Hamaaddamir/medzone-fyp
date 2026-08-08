@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import orderService from "../../services/order.service";
+import { useSocket } from "../../context/SocketContext";
 import "./user-trackorder.css";
 
 const STATUS_STEPS = ["Pending", "Confirmed", "Dispatched", "Delivered"];
@@ -45,6 +46,8 @@ function TrackOrder() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const { orderUpdateFlag } = useSocket();
 
   useEffect(() => {
     const fetchOrders = async () => {
@@ -61,6 +64,25 @@ function TrackOrder() {
     fetchOrders();
   }, []);
 
+  // Refetch orders when a real-time order update arrives
+  useEffect(() => {
+    if (orderUpdateFlag) {
+      const fetchOrders = async () => {
+        try {
+          const response = await orderService.getMyOrders();
+          setOrders(response.data || []);
+          setError("");
+        } catch (err) {
+          setError(err.message || "Please log in to view your orders.");
+        }
+      };
+      fetchOrders();
+      setToast("Order status updated in real-time");
+      const timer = setTimeout(() => setToast(""), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [orderUpdateFlag]);
+
   return (
     <div className="trackorder-page">
       <h2 className="trackorder-page-title">Track My Orders</h2>
@@ -68,7 +90,24 @@ function TrackOrder() {
         Monitor your order status in real-time
       </p>
 
-      {loading && <div className="trackorder-loading">Loading your orders…</div>}
+      {toast && (
+        <div className="trackorder-toast">
+          <span className="toast-icon">🔔</span>
+          <span>{toast}</span>
+        </div>
+      )}
+
+      {loading && (
+        <div className="skeleton-list">
+          {[1, 2].map((i) => (
+            <div className="skeleton-card" key={i}>
+              <div className="skeleton-line medium"></div>
+              <div className="skeleton-line short"></div>
+              <div className="skeleton-line long"></div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {!loading && error && (
         <div className="login-prompt">
