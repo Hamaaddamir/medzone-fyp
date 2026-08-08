@@ -84,6 +84,13 @@ function Emergency() {
 
       // Pay Online → create Stripe Checkout Session (order saved as pending, confirmed after payment)
       if (orderForm.paymentMethod === "Online") {
+        // Minimum order amount required for online payment
+        if (total < 150) {
+          setOrderError("Online payment requires a minimum order of Rs 150. Please add more items or choose Cash on Delivery.");
+          setOrderLoading(false);
+          return;
+        }
+
         const res = await api.post("/payments/create-checkout-session", {
           items: [
             {
@@ -285,6 +292,11 @@ function Emergency() {
                       <label htmlFor="emg-online"><span className="pay-icon">💳</span>Pay Online</label>
                     </div>
                   </div>
+                  {orderForm.paymentMethod === "Online" && Number(orderTotal) < 150 && (
+                    <p style={{ color: "#dc2626", fontSize: "13px", marginTop: "8px", marginBottom: 0 }}>
+                      Online payment requires a minimum order of Rs 150. Please add more items or choose Cash on Delivery.
+                    </p>
+                  )}
                 </div>
                 <button type="submit" className="btn-place-order" disabled={orderLoading || !!orderSuccess} style={{ background: orderLoading || orderSuccess ? undefined : "linear-gradient(135deg, #dc2626, #ef4444)", boxShadow: "0 6px 20px rgba(220,38,38,0.3)" }}>
                   {orderLoading

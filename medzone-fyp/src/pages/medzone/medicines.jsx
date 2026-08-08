@@ -129,6 +129,13 @@ function Medicines() {
       // Pay Online → create Stripe Checkout Session (order is saved as pending on backend,
       // confirmed only after payment via webhook)
       if (orderForm.paymentMethod === "Online") {
+        // Minimum order amount required for online payment
+        if (total < 150) {
+          setOrderError("Online payment requires a minimum order of Rs 150. Please add more items or choose Cash on Delivery.");
+          setOrderLoading(false);
+          return;
+        }
+
         const res = await api.post("/payments/create-checkout-session", {
           items: [
             {
@@ -505,6 +512,11 @@ function Medicines() {
                       </label>
                     </div>
                   </div>
+                  {orderForm.paymentMethod === "Online" && Number(orderTotal) < 150 && (
+                    <p style={{ color: "#dc2626", fontSize: "13px", marginTop: "8px", marginBottom: 0 }}>
+                      Online payment requires a minimum order of Rs 150. Please add more items or choose Cash on Delivery.
+                    </p>
+                  )}
                 </div>
 
                 <button
