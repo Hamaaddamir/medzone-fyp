@@ -88,6 +88,10 @@ MEDICAL_CACHE = {
     "i have constipation what should i do": "For constipation: Drink 8-10 glasses of water daily. Eat fiber-rich foods (fruits, vegetables, whole grains). Walk or exercise regularly. Try stool softeners or fiber supplements (ispaghula husk). Avoid holding it in. See a doctor if constipation lasts >1 week or has blood.",
     "i have back pain what should i do": "For back pain: Rest but don't stay in bed — gentle movement helps. Apply a warm compress or heating pad. Panadol or Brufen helps with pain. Gentle stretching and proper posture are important. Avoid heavy lifting. See a doctor if pain radiates to legs, causes numbness, or follows an injury.",
     "i have toothache what should i do": "For toothache: Rinse with warm salt water. Take Panadol 500mg-1g or Brufen 400mg for pain. Apply clove oil to the affected tooth for temporary relief. Cold compress on cheek reduces swelling. See a dentist ASAP — painkillers only mask symptoms, they don't treat the underlying cause.",
+    "i am feeling sick": "I understand you're not feeling well. To help you better, could you describe your specific symptoms? For example: fever, headache, nausea, cough, body pain, or dizziness.",
+    "feeling sick": "I understand you're not feeling well. To help you better, could you describe your specific symptoms? For example: fever, headache, nausea, cough, body pain, or dizziness.",
+    "not feeling well": "I understand you're not feeling well. To help you better, could you describe your specific symptoms? For example: fever, headache, nausea, cough, body pain, or dizziness.",
+    "i am sick": "I understand you're not feeling well. To help you better, could you describe your specific symptoms? For example: fever, headache, nausea, cough, body pain, or dizziness.",
 }
 
 def check_cache(user_msg: str) -> Optional[str]:
@@ -107,6 +111,18 @@ def check_cache(user_msg: str) -> Optional[str]:
     return None
 
 # ============================================================
+# VAGUE SYMPTOM DETECTION
+# ============================================================
+VAGUE_SYMPTOM_WORDS = ["sick", "not well", "unwell", "feeling bad"]
+SPECIFIC_SYMPTOM_WORDS = ["fever", "headache", "cough", "pain", "nausea", "dizziness", "cold", "flu", "stomach", "chest", "throat"]
+VAGUE_SYMPTOM_RESPONSE = "I want to help, but I need a bit more detail. Could you tell me your specific symptoms (e.g., fever, headache, nausea, cough, body pain)?"
+
+def is_vague_symptom(message: str) -> bool:
+    """Check if the user's message is too vague/broad about symptoms"""
+    msg = message.lower()
+    return any(w in msg for w in VAGUE_SYMPTOM_WORDS) and not any(w in msg for w in SPECIFIC_SYMPTOM_WORDS)
+
+# ============================================================
 # MEDICINE WALL (Strong Domain Restriction)
 # ============================================================
 MEDICINE_KEYWORDS = [
@@ -121,7 +137,7 @@ MEDICINE_KEYWORDS = [
     'd3', 'b12', 'folic acid', 'calcium', 'iron', 'zinc', 'multivitamin',
     'where can i get', 'where to buy', 'where to find', 'pharmacy near', 'medicine price', 'medicine cost',
     'bloating', 'heartburn', 'dizzy', 'dizziness', 'sore throat', 'runny nose', 'nauseous', 'constipation',
-    'feeling sick', 'not feeling well', 'what should i do', 'what should i take', 'i have', 'i feel',
+    'feeling sick', 'not feeling well', 'sick', 'unwell', 'not well', 'feeling bad', 'what should i do', 'what should i take', 'i have', 'i feel',
     'chest pain', 'shortness of breath', 'rash', 'itching', 'swelling', 'burning', 'acidity', 'gas',
     'dehydration', 'fatigue', 'weakness', 'appetite', 'weight loss', 'weight gain', 'sleep', 'anxiety',
     'depression', 'stress', 'pregnancy', 'baby', 'child', 'children', 'elderly', 'diagnosis',
@@ -639,6 +655,11 @@ async def get_chat_response(message: str) -> tuple[str, bool]:
     if not is_medical_question(message):
         print("[DEBUG] Medicine wall blocked non-medical question")
         return WALL_REDIRECT, True
+    
+    # ===== VAGUE SYMPTOM CHECK =====
+    if is_vague_symptom(message):
+        print("[DEBUG] Vague symptom detected — asking for specifics")
+        return VAGUE_SYMPTOM_RESPONSE, True
     
     # ===== LAYER 3: PARALLEL RACE =====
     print("[DEBUG] Racing APIs...")

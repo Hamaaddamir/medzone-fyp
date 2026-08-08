@@ -99,33 +99,17 @@ const ChatWidget = () => {
       let deals = null;
 
       if (topDeals.length > 0) {
-        const medals = ['🥇', '🥈', '🥉'];
         const count = topDeals.length;
-        const heading = count === 1
+        botMessage = count === 1
           ? `💊 ${medicine} — Best Option:`
           : `💊 ${medicine} — Best Near You:`;
 
-        const lines = [heading];
-        topDeals.forEach((p, i) => {
-          const tag = i === 0 ? ' ⭐' : '';
-          lines.push(`${medals[i]} ${p.pharmacyName}${tag}`);
-          lines.push(`Rs ${p.price} | ${p.distanceKm} km | ~${p.timeMinutes} min`);
-          lines.push(`📍 ${p.address}`);
-        });
-
-        const footer = count === 1
-          ? `💡 Click 'Chat' on the pharmacy card to talk to the pharmacist!`
-          : `💡 Click 'Chat' on any pharmacy card to talk to the pharmacist!`;
-        lines.push(footer);
-
-        botMessage = lines.join('\n');
         deals = topDeals.map(d => ({
           pharmacyId: d.pharmacyId,
           pharmacyName: d.pharmacyName,
           price: d.price,
           distanceKm: d.distanceKm,
           timeMinutes: d.timeMinutes,
-          address: d.address,
         }));
       } else {
         botMessage = `Sorry, no pharmacies with ${medicine} found nearby. Try the medicines page or ask a pharmacist to order it.`;
@@ -291,39 +275,51 @@ const ChatWidget = () => {
                   </div>
                 )}
                 <div className={`message-content ${msg.bubbleClass || ''} ${msg.type || ''}`}>
-                  {msg.content.split('\n').map((line, i) => (
-                    <p key={i}>{line}</p>
-                  ))}
-                  {msg.deals && msg.deals.length > 0 && (
+                  {msg.deals && msg.deals.length > 0 ? (
                     <>
-                      {msg.deals.map((d) => (
-                        <div key={d.pharmacyId} style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                      {msg.content.split('\n').map((line, i) => (
+                        <p key={i} className="deals-heading">{line}</p>
+                      ))}
+                      {msg.deals.map((d, i) => (
+                        <div key={d.pharmacyId} className="pharmacy-card">
+                          <div className="pharmacy-card-name">
+                            <span>{['🥇', '🥈', '🥉'][i] || '🏪'}</span>
+                            <strong>{d.pharmacyName}</strong>
+                          </div>
+                          <div className="pharmacy-card-distance">📍 {d.distanceKm} km away</div>
+                          <div className="pharmacy-card-price">Rs {d.price} | ~{d.timeMinutes} min</div>
                           {d.pharmacyId && (
-                            <>
+                            <div className="pharmacy-card-actions">
                               <button
+                                className="pharmacy-btn"
                                 onClick={() => navigate(`/medzone/pharmacies/${d.pharmacyId}`)}
-                                style={{ background: '#10b981', color: '#fff', border: 'none', borderRadius: 6, padding: '4px 12px', fontSize: '0.8rem', cursor: 'pointer' }}
                               >
                                 View Medicines
                               </button>
                               <button
+                                className="pharmacy-btn"
                                 onClick={() => navigate(`/medzone/chats?pharmacyId=${d.pharmacyId}`)}
-                                style={{ background: '#10b981', color: '#fff', border: 'none', borderRadius: 6, padding: '4px 12px', fontSize: '0.8rem', cursor: 'pointer' }}
                               >
                                 Chat Now
                               </button>
-                            </>
+                            </div>
                           )}
                         </div>
                       ))}
-                      <div style={{ marginTop: 8 }}>
+                      <div className="deals-footer">
                         <button
+                          className="deals-map-btn"
                           onClick={() => navigate('/medzone/explore-map')}
-                          style={{ background: 'none', border: 'none', color: '#059669', fontSize: '0.8rem', cursor: 'pointer', textDecoration: 'underline', padding: 0 }}
                         >
                           🗺️ View all pharmacies on map →
                         </button>
                       </div>
+                    </>
+                  ) : (
+                    <>
+                      {msg.content.split('\n').map((line, i) => (
+                        <p key={i}>{line}</p>
+                      ))}
                     </>
                   )}
                 </div>
