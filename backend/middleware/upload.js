@@ -11,7 +11,8 @@ const ensureDir = (dirPath) => {
 };
 
 const imageFileFilter = (req, file, cb) => {
-    if (file.mimetype && file.mimetype.startsWith('image/')) {
+    const allowedExts = /\.(jpg|jpeg|png|webp|gif)$/i;
+    if (file.originalname && allowedExts.test(file.originalname)) {
         return cb(null, true);
     }
     return cb(new Error('Only image files are allowed'));

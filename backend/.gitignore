@@ -1,5 +1,9 @@
-node_modules/
+node_modules
 .env
+.env.local
+uploads/*.jpg
+uploads/*.png
+uploads/*.jpeg
+.vscode
+.idea
 *.log
-.DS_Store
-uploads/
