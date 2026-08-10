@@ -116,8 +116,8 @@ router.post('/create-checkout-session', protect, async (req, res) => {
                 quantity: item.quantity,
             })),
             mode: 'payment',
-            success_url: successUrl || `${process.env.FRONTEND_URL || 'http://localhost:5173'}/medzone/payment-success?session_id={CHECKOUT_SESSION_ID}`,
-            cancel_url: cancelUrl || `${process.env.FRONTEND_URL || 'http://localhost:5173'}/medzone/payment-cancelled`,
+            success_url: successUrl || `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-success?session_id={CHECKOUT_SESSION_ID}`,
+            cancel_url: cancelUrl || `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-cancelled`,
             metadata: {
                 userId: req.user.id,
                 pharmacyId: pharmacyId ? String(pharmacyId) : '',
@@ -221,8 +221,8 @@ router.post('/create-subscription', protect, async (req, res) => {
                     quantity: 1,
                 },
             ],
-            success_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/medzone/payment-success?session_id={CHECKOUT_SESSION_ID}`,
-            cancel_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/medzone/payment-cancelled`,
+            success_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-success?session_id={CHECKOUT_SESSION_ID}`,
+            cancel_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-cancelled`,
             metadata: {
                 userId: user._id.toString(),
                 orderType: 'subscription',
@@ -317,11 +317,32 @@ export const webhookHandler = async (req, res) => {
                     user.subscriptionPlan = session.metadata?.planId || 'basic';
                     user.subscriptionId = session.subscription || user.subscriptionId;
                     user.subscriptionStartDate = new Date();
-                    // Set expiry to 1 month from now (adjust as needed)
-                    const expiry = new Date();
-                    expiry.setMonth(expiry.getMonth() + 1);
+                    // Set expiry based on plan type
+                    const now = new Date();
+                    let expiry;
+                    if (session.metadata?.planId === 'premium') {
+                        // Annual plan - 365 days (1 year)
+                        expiry = new Date(now.setFullYear(now.getFullYear() + 1));
+                    } else {
+                        // Monthly plan - 30 days
+                        expiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+                    }
                     user.subscriptionExpiry = expiry;
                     user.subscriptionEndDate = expiry;
+
+                    // Record the payment in paymentHistory
+                    const amountPaid = session.amount_total ? session.amount_total / 100 : 0;
+                    if (amountPaid > 0) {
+                        user.paymentHistory.push({
+                            amount: amountPaid,
+                            plan: session.metadata?.planId || 'basic',
+                            status: 'completed',
+                            paymentDate: new Date(),
+                            transactionId: session.id,
+                        });
+                        console.log(`💳 Payment recorded for user ${userId}: Rs ${amountPaid} (${user.subscriptionPlan})`);
+                    }
+
                     await user.save();
                     console.log(`✅ Subscription activated for user ${userId} (plan: ${user.subscriptionPlan})`);
                 }
@@ -351,11 +372,32 @@ export const webhookHandler = async (req, res) => {
                 user.isSubscribed = true;
                 user.subscriptionStatus = 'active';
                 user.subscriptionId = subscriptionId || user.subscriptionId;
-                // Extend expiry by 1 month
-                const expiry = user.subscriptionExpiry || new Date();
-                expiry.setMonth(expiry.getMonth() + 1);
+                // Extend expiry based on plan type
+                const now = new Date();
+                let expiry;
+                if (user.subscriptionPlan === 'premium') {
+                    // Annual plan - extend by 1 year
+                    expiry = new Date(now.setFullYear(now.getFullYear() + 1));
+                } else {
+                    // Monthly plan - extend by 30 days
+                    expiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+                }
                 user.subscriptionExpiry = expiry;
                 user.subscriptionEndDate = expiry;
+
+                // Record the renewal payment in paymentHistory
+                const amountPaid = invoice.amount_paid ? invoice.amount_paid / 100 : 0;
+                if (amountPaid > 0) {
+                    user.paymentHistory.push({
+                        amount: amountPaid,
+                        plan: user.subscriptionPlan || 'basic',
+                        status: 'completed',
+                        paymentDate: new Date(),
+                        transactionId: invoice.id,
+                    });
+                    console.log(`💳 Renewal payment recorded for user ${user._id}: Rs ${amountPaid}`);
+                }
+
                 await user.save();
                 console.log(`✅ Subscription renewed for user ${user._id}`);
             }

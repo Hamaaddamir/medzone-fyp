@@ -58,23 +58,25 @@ function Payments() {
         <div className="admin-page">
             <div className="page-header">
                 <h1>Payment Management</h1>
-                <p>Track pharmacy subscriptions and payments</p>
             </div>
 
             {error && <div className="error-message">{error}</div>}
 
             <div className="stats-row">
-                <div className="stat-card">
+                <div className="stat-card revenue centered">
+                    <div className="stat-icon-circle icon-amber"><i className="bi bi-cash-stack"></i></div>
                     <h3>Total Revenue</h3>
-                    <p className="stat-number">${totalRevenue.toFixed(2)}</p>
+                    <p className="stat-number">Rs {totalRevenue.toFixed(2)}</p>
                 </div>
-                <div className="stat-card">
+                <div className="stat-card success centered">
+                    <div className="stat-icon-circle icon-green"><i className="bi bi-check-circle"></i></div>
                     <h3>Active Subscriptions</h3>
                     <p className="stat-number">
                         {payments.filter(p => p.subscriptionStatus === 'active').length}
                     </p>
                 </div>
-                <div className="stat-card">
+                <div className="stat-card primary centered">
+                    <div className="stat-icon-circle icon-blue"><i className="bi bi-shop"></i></div>
                     <h3>Total Pharmacies</h3>
                     <p className="stat-number">{payments.length}</p>
                 </div>
@@ -116,13 +118,13 @@ function Payments() {
                             <table className="payment-table">
                                 <thead>
                                     <tr>
-                                        <th>Pharmacy</th>
-                                        <th>Email</th>
-                                        <th>Plan</th>
-                                        <th>Status</th>
-                                        <th>Start Date</th>
-                                        <th>End Date</th>
-                                        <th>Total Paid</th>
+                                        <th><i className="bi bi-shop"></i> Pharmacy</th>
+                                        <th><i className="bi bi-envelope"></i> Email</th>
+                                        <th><i className="bi bi-tag"></i> Plan</th>
+                                        <th><i className="bi bi-check-circle"></i> Status</th>
+                                        <th><i className="bi bi-calendar"></i> Start Date</th>
+                                        <th><i className="bi bi-calendar"></i> End Date</th>
+                                        <th><i className="bi bi-cash"></i> Total Paid</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -151,7 +153,7 @@ function Payments() {
                                                     : '-'}
                                             </td>
                                             <td>
-                                                ${payment.paymentHistory?.reduce((sum, p) => sum + (p.amount || 0), 0).toFixed(2) || '0.00'}
+                                                Rs {payment.paymentHistory?.reduce((sum, p) => sum + (p.amount || 0), 0).toFixed(2) || '0.00'}
                                             </td>
                                         </tr>
                                     ))}

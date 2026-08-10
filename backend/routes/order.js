@@ -208,6 +208,113 @@ router.get('/user/my', protect, authorize('user'), async (req, res) => {
     }
 });
 
+/**
+ * @swagger
+ * /api/orders/pharmacy/revenue:
+ *   get:
+ *     summary: Get pharmacy revenue stats (Pharmacist only)
+ *     description: Returns total revenue, order counts, COD/online breakdown, and monthly revenue for the last 6 months. Only DELIVERED orders count as revenue.
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Revenue statistics
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     totalRevenue:
+ *                       type: number
+ *                       example: 4500
+ *                     totalOrders:
+ *                       type: number
+ *                       example: 10
+ *                     pendingOrders:
+ *                       type: number
+ *                       example: 2
+ *                     codRevenue:
+ *                       type: number
+ *                       example: 2500
+ *                     onlineRevenue:
+ *                       type: number
+ *                       example: 2000
+ *                     monthlyRevenue:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           month:
+ *                             type: string
+ *                             example: "Jan 2026"
+ *                           amount:
+ *                             type: number
+ *                             example: 1500
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       500:
+ *         $ref: '#/components/responses/ServerError'
+ */
+router.get('/pharmacy/revenue', protect, authorize('pharmacist'), async (req, res) => {
+    try {
+        const pharmacistId = req.user.id;
+
+        // Find all orders for this pharmacist
+        const orders = await Order.find({ pharmacistId });
+
+        // Count totals
+        const totalOrders = orders.length;
+        const pendingOrders = orders.filter(o => o.orderStatus === 'Pending').length;
+
+        // Revenue = only DELIVERED orders
+        const deliveredOrders = orders.filter(o => o.orderStatus === 'Delivered');
+        const totalRevenue = deliveredOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+        const codRevenue = deliveredOrders
+            .filter(o => o.paymentMethod === 'cod')
+            .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+        const onlineRevenue = deliveredOrders
+            .filter(o => o.paymentMethod === 'online')
+            .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+
+        // Monthly breakdown (last 6 months)
+        const monthlyRevenue = [];
+        const now = new Date();
+        for (let i = 5; i >= 0; i--) {
+            const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            const monthName = d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+            const monthOrders = deliveredOrders.filter(o => {
+                const orderDate = new Date(o.createdAt);
+                return orderDate.getMonth() === d.getMonth() && orderDate.getFullYear() === d.getFullYear();
+            });
+            const monthTotal = monthOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+            monthlyRevenue.push({ month: monthName, amount: monthTotal });
+        }
+
+        res.status(200).json({
+            success: true,
+            data: {
+                totalRevenue,
+                totalOrders,
+                pendingOrders,
+                codRevenue,
+                onlineRevenue,
+                monthlyRevenue
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
 // ─── PHARMACIST ROUTES ────────────────────────────────────────────────────────
 router.use(protect);
 router.use(authorize('pharmacist'));

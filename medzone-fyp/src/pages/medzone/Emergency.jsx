@@ -103,8 +103,8 @@ function Emergency() {
           ],
           totalAmount: total,
           pharmacyId,
-          successUrl: `${window.location.origin}/medzone/payment-success?session_id={CHECKOUT_SESSION_ID}`,
-          cancelUrl: `${window.location.origin}/medzone/payment-cancelled`,
+          successUrl: `${window.location.origin}/payment-success?session_id={CHECKOUT_SESSION_ID}`,
+          cancelUrl: `${window.location.origin}/payment-cancelled`,
           deliveryAddress,
           contactNumber: orderForm.contactNumber,
         });

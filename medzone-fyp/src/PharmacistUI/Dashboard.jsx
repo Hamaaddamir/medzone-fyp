@@ -1,7 +1,38 @@
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import api from "../services/api";
+import { useAuth } from "../context/AuthContext";
 import "./pharmacist.css";
 
 function Dashboard() {
+  const { user } = useAuth();
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchLeaderboard = async () => {
+      try {
+        setLeaderboardLoading(true);
+        const res = await api.get("/reviews/top-pharmacies");
+        const data = res.data?.data || [];
+        setLeaderboard(data.slice(0, 5));
+      } catch (err) {
+        console.error("Failed to fetch leaderboard:", err);
+        setLeaderboard([]);
+      } finally {
+        setLeaderboardLoading(false);
+      }
+    };
+    fetchLeaderboard();
+  }, []);
+
+  const rankMedals = ["🥇", "🥈", "🥉"];
+
+  // Check if logged-in pharmacist is in the returned top-5
+  const myPharmacyId = user?._id?.toString();
+  const myRowIndex = leaderboard.findIndex((item) => item.pharmacyId?.toString() === myPharmacyId);
+  const inTopFive = myRowIndex >= 0;
+
   return (
     <>
       <div className="pharmacist-container">
@@ -37,6 +68,73 @@ function Dashboard() {
             <h3>Chat</h3>
             <p>Communicate with customers</p>
           </Link>
+
+          <Link to="/pharmacist/reviews" className="dashboard-card">
+            <div className="card-icon">⭐</div>
+            <h3>Reviews</h3>
+            <p>View customer reviews and ratings</p>
+          </Link>
+        </div>
+
+        {/* ─── MONTHLY LEADERBOARD ─── */}
+        <div className="leaderboard-section">
+          <div className="leaderboard-section-header">
+            <div>
+              <h3>🏆 Monthly Leaderboard</h3>
+              <p>Top pharmacies based on customer reviews this month</p>
+            </div>
+          </div>
+
+          <div className="leaderboard-table-wrap">
+            {leaderboardLoading ? (
+              <div className="reviews-loading">Loading leaderboard…</div>
+            ) : leaderboard.length === 0 ? (
+              <div className="leaderboard-empty">
+                <span>🏆</span>
+                <p>No rankings yet. Start providing excellent service!</p>
+              </div>
+            ) : (
+              <table className="leaderboard-table">
+                <thead>
+                  <tr>
+                    <th>Rank</th>
+                    <th>Pharmacy</th>
+                    <th>Rating</th>
+                    <th>Reviews</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {leaderboard.map((item, idx) => {
+                    const isMe = item.pharmacyId?.toString() === myPharmacyId;
+                    return (
+                      <tr key={item.pharmacyId || idx} className={isMe ? "leaderboard-row-highlight" : ""}>
+                        <td className="leaderboard-rank-cell">
+                          <span className="leaderboard-rank-badge">{rankMedals[idx] || idx + 1}</span>
+                        </td>
+                        <td>
+                          <span className="leaderboard-pharmacy-name">{item.pharmacyName}</span>
+                          {isMe && <span className="leaderboard-you-badge">You</span>}
+                        </td>
+                        <td>
+                          <span className="leaderboard-rating-display">
+                            <span className="leaderboard-gold-star">⭐</span>
+                            <span className="leaderboard-rating-num">{Number(item.averageRating).toFixed(1)}</span>
+                          </span>
+                        </td>
+                        <td className="leaderboard-review-count">{item.reviewCount}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          {!leaderboardLoading && leaderboard.length > 0 && !inTopFive && (
+            <div className="current-rank-note">
+              Your current rank: <strong>outside the top 5</strong> — keep it up! ⭐
+            </div>
+          )}
         </div>
 
         <div className="dashboard-welcome">

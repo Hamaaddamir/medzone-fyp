@@ -1,6 +1,7 @@
 import express from 'express';
 import User from '../models/User.js';
 import Medicine from '../models/Medicine.js';
+import Review from '../models/Review.js';
 
 const router = express.Router();
 
@@ -19,10 +20,41 @@ router.get('/', async (req, res) => {
         console.log('Found pharmacies:', pharmacies.length);
         console.log('Pharmacy names:', pharmacies.map(p => ({ name: p.pharmacyName, role: p.role, isApproved: p.isApproved })));
 
+        // Calculate average rating and review count for each pharmacy
+        const pharmacyIds = pharmacies.map(p => p._id);
+        const ratingStats = await Review.aggregate([
+            {
+                $match: { pharmacyId: { $in: pharmacyIds } },
+            },
+            {
+                $group: {
+                    _id: '$pharmacyId',
+                    averageRating: { $avg: '$rating' },
+                    reviewCount: { $sum: 1 },
+                },
+            },
+        ]);
+
+        const statsMap = {};
+        ratingStats.forEach(stat => {
+            statsMap[stat._id.toString()] = {
+                averageRating: Math.round(stat.averageRating * 10) / 10,
+                reviewCount: stat.reviewCount,
+            };
+        });
+
+        const data = pharmacies.map(p => {
+            const pharmacy = p.toObject();
+            const stats = statsMap[p._id.toString()] || { averageRating: 0, reviewCount: 0 };
+            pharmacy.averageRating = stats.averageRating;
+            pharmacy.reviewCount = stats.reviewCount;
+            return pharmacy;
+        });
+
         res.json({
             success: true,
-            count: pharmacies.length,
-            data: pharmacies,
+            count: data.length,
+            data,
         });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to fetch pharmacies', error: error.message });

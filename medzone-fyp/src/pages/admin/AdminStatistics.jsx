@@ -125,7 +125,7 @@ function AdminStatistics() {
                     <div className="stat-icon">💰</div>
                     <div className="stat-info">
                         <h3>Total Revenue</h3>
-                        <p className="stat-number">${stats?.totalRevenue?.toFixed(2) || '0.00'}</p>
+                        <p className="stat-number">Rs {stats?.totalRevenue?.toFixed(2) || '0.00'}</p>
                         <span className="stat-label">All-time earnings</span>
                     </div>
                 </div>
@@ -172,7 +172,11 @@ function AdminStatistics() {
                                 </div>
                             ))
                         ) : (
-                            <p className="no-data">No recent activity</p>
+                            <div className="empty-state">
+                                <div className="empty-icon">📋</div>
+                                <h3>No Recent Activity</h3>
+                                <p>Actions will appear here as they happen.</p>
+                            </div>
                         )}
                     </div>
                 </div>

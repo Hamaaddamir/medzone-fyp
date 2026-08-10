@@ -21,12 +21,14 @@ import ExploreMap from "./pages/medzone/ExploreMap";
 import PaymentSuccess from "./pages/medzone/PaymentSuccess";
 import PaymentCancelled from "./pages/medzone/PaymentCancelled";
 import UserLayout from "./pages/medzone/UserLayout";
+import CustomerProfile from "./pages/medzone/CustomerProfile";
 
 // Admin Pages
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminStatistics from "./pages/admin/AdminStatistics";
 import AdminPharmacies from "./pages/admin/AdminPharmacies";
 import AdminUsers from "./pages/admin/AdminUsers";
+import AdminReviews from "./pages/admin/AdminReviews";
 import AdminPayments from "./pages/admin/Payments";
 
 // Pharmacist Pages
@@ -38,6 +40,7 @@ import PharmacistBilling from "./PharmacistUI/Billing";
 import PharmacistChat from "./PharmacistUI/chat";
 import PharmacistNotifications from "./PharmacistUI/Notifications";
 import PharmacistProfile from "./PharmacistUI/Profile";
+import PharmacistReviews from "./PharmacistUI/PharmacistReviews";
 import SubscriptionPlans from "./components/SubscriptionPlans";
 
 // Components
@@ -127,7 +130,7 @@ function AppContent() {
   const location = useLocation();
   const { isAuthenticated, loading } = useAuth();
 
-  const hideChatPages = ["/login", "/signup", "/login-admin", "/admin-login"];
+  const hideChatPages = ["/login", "/signup", "/login-admin", "/admin-login", "/payment-success", "/payment-cancelled"];
   const hideChatWidget = hideChatPages.includes(location.pathname) ||
     location.pathname.startsWith("/pharmacist") ||
     location.pathname.startsWith("/admin");
@@ -156,10 +159,13 @@ function AppContent() {
           <Route path="/medzone/chats" element={isAuthenticated ? <UserChats /> : <Navigate to="/login" replace />} />
           <Route path="/medzone/track-order" element={isAuthenticated ? <TrackOrder /> : <Navigate to="/login" replace />} />
           <Route path="/medzone/notifications" element={isAuthenticated ? <UserNotifications /> : <Navigate to="/login" replace />} />
+          <Route path="/medzone/profile" element={isAuthenticated ? <CustomerProfile /> : <Navigate to="/login" replace />} />
           <Route path="/medzone/explore-map" element={<ExploreMap />} />
-          <Route path="/medzone/payment-success" element={<PaymentSuccess />} />
-          <Route path="/medzone/payment-cancelled" element={<PaymentCancelled />} />
         </Route>
+
+        {/* Payment pages - standalone, no layout */}
+        <Route path="/payment-success" element={<PaymentSuccess />} />
+        <Route path="/payment-cancelled" element={<PaymentCancelled />} />
 
         {/* FIXED: Login/Signup pages are always reachable — no auth redirect */}
         <Route path="/login" element={<Login />} />
@@ -172,6 +178,7 @@ function AppContent() {
           <Route path="statistics" element={<AdminStatistics />} />
           <Route path="pharmacies" element={<AdminPharmacies />} />
           <Route path="users" element={<AdminUsers />} />
+          <Route path="reviews" element={<AdminReviews />} />
           <Route path="payments" element={<AdminPayments />} />
           <Route index element={<Navigate to="dashboard" replace />} />
         </Route>
@@ -184,6 +191,7 @@ function AppContent() {
           <Route path="chat" element={<PharmacistChat />} />
           <Route path="notifications" element={<PharmacistNotifications />} />
           <Route path="profile" element={<PharmacistProfile />} />
+          <Route path="reviews" element={<PharmacistReviews />} />
           <Route path="subscription" element={<SubscriptionPlans />} />
           <Route index element={<Navigate to="dashboard" replace />} />
         </Route>

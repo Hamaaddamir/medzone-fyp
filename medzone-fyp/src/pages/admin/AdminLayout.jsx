@@ -72,6 +72,10 @@ function AdminLayout() {
                         <span className="nav-icon">👥</span>
                         Users
                     </Link>
+                    <Link to="/admin/reviews" className={`nav-link ${location.pathname === '/admin/reviews' ? 'active' : ''}`}>
+                        <span className="nav-icon">⭐</span>
+                        Reviews
+                    </Link>
                     <Link to="/admin/payments" className={`nav-link ${location.pathname === '/admin/payments' ? 'active' : ''}`}>
                         <span className="nav-icon">💰</span>
                         Payments
@@ -104,6 +108,14 @@ function AdminLayout() {
                              <i className="bi bi-box-arrow-right"></i>
                          </button>
                     </div>
+                </div>
+
+                {/* Global admin header bar with logout (visible on desktop) */}
+                <div className="admin-header-bar d-none d-md-flex">
+                    <span className="admin-header-label">Admin Panel</span>
+                    <button onClick={handleLogout} className="admin-header-logout">
+                        <i className="bi bi-box-arrow-right"></i> Logout
+                    </button>
                 </div>
 
                 <div className="admin-content-wrapper">

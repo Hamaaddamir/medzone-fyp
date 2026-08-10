@@ -1,14 +1,31 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import api from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
+import './payment.css';
 
 const PaymentSuccess = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const sessionId = searchParams.get('session_id');
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
+
+  const isPharmacist = user?.role === 'pharmacist';
+  const isAdmin = user?.role === 'admin';
+
+  const getHomePath = () => {
+    if (isPharmacist) return '/pharmacist/dashboard';
+    if (isAdmin) return '/admin/dashboard';
+    return '/medzone/home';
+  };
+
+  const getPrimaryLabel = () => {
+    if (isPharmacist || isAdmin) return 'Go to Dashboard';
+    return 'Go to Home';
+  };
 
   useEffect(() => {
     const checkStatus = async () => {
@@ -36,7 +53,7 @@ const PaymentSuccess = () => {
 
   if (loading) {
     return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', backgroundColor: '#f9fafb' }}>
+      <div className="billing-page">
         <div style={{ textAlign: 'center' }}>
           <div style={{ marginBottom: '16px' }}>
             <div style={{ width: '48px', height: '48px', border: '4px solid #e5e7eb', borderTopColor: '#10b981', borderRadius: '50%', animation: 'spin 0.8s linear infinite', margin: '0 auto' }} />
@@ -49,90 +66,109 @@ const PaymentSuccess = () => {
 
   const isPaid = status?.status === 'paid' || status?.status === 'complete' || status?.status === 'no_payment_required';
 
+  // Show Track Order button ONLY for customer medicine orders (not pharmacist)
+  const showTrackOrder = status?.mode === 'payment' && !isPharmacist;
+
+  // Format expiry date for pharmacist subscription summary
+  const formatExpiry = (dateStr) => {
+    if (!dateStr) return '—';
+    const date = new Date(dateStr);
+    if (isNaN(date.getTime())) return '—';
+    return date.toLocaleDateString('en-PK', { year: 'numeric', month: 'long', day: 'numeric' });
+  };
+
+  // Format plan name for display
+  const formatPlanName = (plan) => {
+    if (!plan) return '—';
+    if (plan === 'premium') return 'Annual';
+    if (plan === 'basic') return 'Basic Monthly';
+    return plan.charAt(0).toUpperCase() + plan.slice(1);
+  };
+
   return (
-    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', backgroundColor: '#f9fafb', padding: '20px' }}>
-      <div style={{ maxWidth: '480px', width: '100%', background: '#fff', borderRadius: '16px', boxShadow: '0 4px 24px rgba(0,0,0,0.08)', padding: '40px', textAlign: 'center' }}>
+    <div className="billing-page">
+      <div className="success-card">
         {error ? (
           <>
             <div style={{ fontSize: '56px', marginBottom: '16px' }}>❌</div>
             <h2 style={{ margin: '0 0 8px', color: '#991b1b' }}>Payment Verification Failed</h2>
             <p style={{ color: '#6b7280', marginBottom: '24px' }}>{error}</p>
-            <button
-              onClick={() => navigate('/medzone')}
-              style={{ background: '#10b981', color: '#fff', border: 'none', borderRadius: '8px', padding: '12px 24px', fontSize: '1rem', cursor: 'pointer', marginRight: '8px' }}
-            >
-              Go Home
+            <button className="payment-btn-primary" onClick={() => navigate(getHomePath())}>
+              {getPrimaryLabel()}
             </button>
           </>
         ) : isPaid ? (
           <>
             <div style={{ fontSize: '56px', marginBottom: '16px' }}>✅</div>
-            <h2 style={{ margin: '0 0 8px', color: '#059669' }}>Payment Successful!</h2>
+            <h2 style={{ margin: '0 0 8px', color: '#059669' }}>
+              {isPharmacist ? 'Subscription Activated!' : 'Payment Successful!'}
+            </h2>
             <p style={{ color: '#6b7280', marginBottom: '24px' }}>
-              {status?.mode === 'subscription'
-                ? 'Your subscription has been activated.'
-                : 'Thank you for your purchase! Your order is being processed.'}
+              {isPharmacist
+                ? 'Your pharmacy subscription is now active.'
+                : status?.mode === 'subscription'
+                  ? 'Your subscription has been activated.'
+                  : 'Thank you for your purchase! Your order is being processed.'}
             </p>
             <div style={{ background: '#f3f4f6', borderRadius: '8px', padding: '16px', marginBottom: '24px', textAlign: 'left' }}>
-              <p style={{ margin: '0 0 8px', fontSize: '0.9rem', color: '#374151' }}>
-                <strong>Order Summary</strong>
-              </p>
-              <p style={{ margin: '0 0 8px', fontSize: '0.9rem', color: '#374151' }}>
-                <strong>Amount:</strong> Rs {(status?.amount_total / 100).toLocaleString('en-PK')}
-              </p>
-              <p style={{ margin: '0 0 8px', fontSize: '0.9rem', color: '#374151' }}>
-                <strong>Email:</strong> {status?.customer_email || '—'}
-              </p>
-              {status?.mode === 'payment' && (
-                <p style={{ margin: '0', fontSize: '0.9rem', color: '#374151' }}>
-                  <strong>Order:</strong> Your medicine order has been paid and is being processed by the pharmacy.
-                </p>
+              {isPharmacist ? (
+                <>
+                  <p style={{ margin: '0 0 8px', fontSize: '0.9rem', color: '#374151' }}>
+                    <strong>Subscription Summary</strong>
+                  </p>
+                  <p style={{ margin: '0 0 8px', fontSize: '0.9rem', color: '#374151' }}>
+                    <strong>Plan:</strong> {formatPlanName(user?.subscriptionPlan)}
+                  </p>
+                  <p style={{ margin: '0 0 8px', fontSize: '0.9rem', color: '#374151' }}>
+                    <strong>Amount:</strong> Rs {(status?.amount_total / 100).toLocaleString('en-PK')}
+                  </p>
+                  <p style={{ margin: '0 0 8px', fontSize: '0.9rem', color: '#374151' }}>
+                    <strong>Status:</strong> <span style={{ color: '#059669' }}>Active</span>
+                  </p>
+                  <p style={{ margin: '0', fontSize: '0.9rem', color: '#374151' }}>
+                    <strong>Expires:</strong> {formatExpiry(user?.subscriptionExpiry)}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p style={{ margin: '0 0 8px', fontSize: '0.9rem', color: '#374151' }}>
+                    <strong>Order Summary</strong>
+                  </p>
+                  <p style={{ margin: '0 0 8px', fontSize: '0.9rem', color: '#374151' }}>
+                    <strong>Amount:</strong> Rs {(status?.amount_total / 100).toLocaleString('en-PK')}
+                  </p>
+                  <p style={{ margin: '0 0 8px', fontSize: '0.9rem', color: '#374151' }}>
+                    <strong>Email:</strong> {status?.customer_email || '—'}
+                  </p>
+                  {showTrackOrder && (
+                    <p style={{ margin: '0', fontSize: '0.9rem', color: '#374151' }}>
+                      <strong>Order:</strong> Your medicine order has been paid and is being processed by the pharmacy.
+                    </p>
+                  )}
+                </>
               )}
             </div>
-            <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
-              <button
-                onClick={() => navigate('/medzone')}
-                style={{ background: '#10b981', color: '#fff', border: 'none', borderRadius: '8px', padding: '12px 24px', fontSize: '1rem', cursor: 'pointer', flex: '1', minWidth: '140px' }}
-              >
-                Go Home
+            <button className="payment-btn-primary" onClick={() => navigate(getHomePath())}>
+              {getPrimaryLabel()}
+            </button>
+            {showTrackOrder && (
+              <button className="payment-btn-secondary" onClick={() => navigate('/medzone/track-order')}>
+                Track Order
               </button>
-              {status?.mode === 'subscription' && (
-                <button
-                  onClick={() => navigate('/pharmacist/dashboard')}
-                  style={{ background: '#3b82f6', color: '#fff', border: 'none', borderRadius: '8px', padding: '12px 24px', fontSize: '1rem', cursor: 'pointer', flex: '1', minWidth: '140px' }}
-                >
-                  Back to Dashboard
-                </button>
-              )}
-              {status?.mode === 'payment' && (
-                <button
-                  onClick={() => navigate('/medzone/track-order')}
-                  style={{ background: '#3b82f6', color: '#fff', border: 'none', borderRadius: '8px', padding: '12px 24px', fontSize: '1rem', cursor: 'pointer', flex: '1', minWidth: '140px' }}
-                >
-                  Track Order
-                </button>
-              )}
-            </div>
+            )}
           </>
         ) : (
           <>
             <div style={{ fontSize: '56px', marginBottom: '16px' }}>⏳</div>
             <h2 style={{ margin: '0 0 8px', color: '#92400e' }}>Payment Pending or Failed</h2>
             <p style={{ color: '#6b7280', marginBottom: '24px' }}>Your payment was not completed. You can try again or go back to browsing.</p>
-            <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
-              <button
-                onClick={() => navigate('/medzone/medicines')}
-                style={{ background: '#10b981', color: '#fff', border: 'none', borderRadius: '8px', padding: '12px 24px', fontSize: '1rem', cursor: 'pointer', flex: '1', minWidth: '140px' }}
-              >
-                Retry
-              </button>
-              <button
-                onClick={() => navigate('/medzone')}
-                style={{ background: '#6b7280', color: '#fff', border: 'none', borderRadius: '8px', padding: '12px 24px', fontSize: '1rem', cursor: 'pointer', flex: '1', minWidth: '140px' }}
-              >
-                Back to Home
-              </button>
-            </div>
+            <button
+              className="payment-btn-primary"
+              onClick={() => navigate(getHomePath())}
+              style={{ marginBottom: '10px' }}
+            >
+              {getPrimaryLabel()}
+            </button>
           </>
         )}
       </div>

@@ -13,10 +13,75 @@ function UserNav() {
 
     return (
         <div className="user-nav-wrapper">
+            <style>{`
+                .search-bar-wrapper {
+                    position: relative;
+                    display: flex;
+                    align-items: center;
+                    background: #fff;
+                    border: 1px solid #e5e7eb;
+                    border-radius: 999px;
+                    padding: 0;
+                    gap: 0;
+                    width: 280px;
+                    overflow: hidden;
+                    transition: all 0.25s ease;
+                }
+                .search-bar-wrapper:focus-within {
+                    border-color: #10b981;
+                    box-shadow: 0 0 0 3px rgba(16,185,129,0.1);
+                    background: #fff;
+                }
+                .search-input {
+                    width: 100%;
+                    height: 40px;
+                    padding: 0 40px 0 14px;
+                    font-size: 14px;
+                    background: transparent;
+                    border: none;
+                    outline: none;
+                    color: #111827;
+                    font-family: inherit;
+                }
+                .search-input::placeholder {
+                    color: #9ca3af;
+                    font-size: 14px;
+                    font-weight: 400;
+                }
+                .search-btn {
+                    position: absolute;
+                    right: 12px;
+                    top: 50%;
+                    transform: translateY(-50%);
+                    background: transparent;
+                    border: none;
+                    padding: 0;
+                    font-size: 1rem;
+                    color: #6b7280;
+                    cursor: pointer;
+                    border-radius: 0;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    flex-shrink: 0;
+                }
+                .search-btn:hover {
+                    background: transparent;
+                    transform: translateY(-50%) scale(1.05);
+                    color: #6b7280;
+                }
+                @media (max-width: 991px) {
+                    .search-bar-wrapper {
+                        width: 100%;
+                    }
+                }
+            `}</style>
             <div className="container-fluid px-3 px-md-4">
                 <div className="d-flex align-items-center py-2">
-                    {/* Left Spacer for centering */}
-                    <div className="d-none d-md-block flex-grow-1" style={{ flexBasis: 0 }}></div>
+                    {/* Left: Search bar — visible on all pages */}
+                    <div className="d-none d-lg-flex align-items-center flex-grow-1" style={{ flexBasis: 0, minWidth: 280 }}>
+                        <MedicineSearch />
+                    </div>
 
                     {/* Nav Links (Centered) */}
                     <nav className={`user-nav-links ${menuOpen ? 'open' : ''} justify-content-center`} aria-label="Primary">
@@ -94,11 +159,8 @@ function UserNav() {
                         )}
                     </nav>
 
-                    {/* Right side: search + hamburger */}
+                    {/* Right side: hamburger */}
                     <div className="d-flex align-items-center justify-content-end gap-2 flex-grow-1" style={{ flexBasis: 0 }}>
-                        <div className="nav-search d-none d-lg-flex">
-                            <MedicineSearch />
-                        </div>
                         <button
                             className="navbar-toggler-btn d-flex d-md-none ms-auto"
                             onClick={() => setMenuOpen(!menuOpen)}
@@ -110,7 +172,7 @@ function UserNav() {
                     </div>
                 </div>
 
-                {/* Mobile Search Bar */}
+                {/* Mobile Search Bar — visible on all pages */}
                 <div className="d-block d-lg-none pb-2">
                     <MedicineSearch />
                 </div>

@@ -102,10 +102,10 @@ function AdminPharmacies() {
                                             <span className="badge pending">Pending</span>
                                         </div>
                                         <div className="card-body">
-                                            <p><strong>Email:</strong> {pharmacist.email}</p>
-                                            <p><strong>Pharmacy:</strong> {pharmacist.pharmacyName}</p>
-                                            <p><strong>License:</strong> {pharmacist.licenseNumber}</p>
-                                            <p><strong>Applied:</strong> {new Date(pharmacist.createdAt).toLocaleDateString()}</p>
+                                            <p className="info-row"><i className="bi bi-envelope"></i><span><strong>Email:</strong> {pharmacist.email}</span></p>
+                                            <p className="info-row"><i className="bi bi-building"></i><span><strong>Pharmacy:</strong> {pharmacist.pharmacyName}</span></p>
+                                            <p className="info-row"><i className="bi bi-card-text"></i><span><strong>License:</strong> {pharmacist.licenseNumber}</span></p>
+                                            <p className="info-row"><i className="bi bi-calendar"></i><span><strong>Applied:</strong> {new Date(pharmacist.createdAt).toLocaleDateString()}</span></p>
                                         </div>
                                         <div className="card-actions">
                                             <button
@@ -136,7 +136,7 @@ function AdminPharmacies() {
                         ) : (
                             <div className="pharmacist-grid">
                                 {allPharmacists.map((pharmacist) => (
-                                    <div key={pharmacist._id} className="pharmacist-card">
+                                    <div key={pharmacist._id} className={`pharmacist-card ${pharmacist.isApproved ? 'approved' : ''}`}>
                                         <div className="card-header">
                                             <h3>{pharmacist.name}</h3>
                                             <span className={`badge ${pharmacist.isApproved ? 'approved' : 'pending'}`}>
@@ -144,12 +144,12 @@ function AdminPharmacies() {
                                             </span>
                                         </div>
                                         <div className="card-body">
-                                            <p><strong>Email:</strong> {pharmacist.email}</p>
-                                            <p><strong>Pharmacy:</strong> {pharmacist.pharmacyName}</p>
-                                            <p><strong>License:</strong> {pharmacist.licenseNumber}</p>
-                                            <p><strong>Joined:</strong> {new Date(pharmacist.createdAt).toLocaleDateString()}</p>
+                                            <p className="info-row"><i className="bi bi-envelope"></i><span><strong>Email:</strong> {pharmacist.email}</span></p>
+                                            <p className="info-row"><i className="bi bi-building"></i><span><strong>Pharmacy:</strong> {pharmacist.pharmacyName}</span></p>
+                                            <p className="info-row"><i className="bi bi-card-text"></i><span><strong>License:</strong> {pharmacist.licenseNumber}</span></p>
+                                            <p className="info-row"><i className="bi bi-calendar"></i><span><strong>Joined:</strong> {new Date(pharmacist.createdAt).toLocaleDateString()}</span></p>
                                             {pharmacist.subscriptionPlan && (
-                                                <p><strong>Plan:</strong> {pharmacist.subscriptionPlan}</p>
+                                                <p className="info-row"><i className="bi bi-tag"></i><span><strong>Plan:</strong> {pharmacist.subscriptionPlan}</span></p>
                                             )}
                                         </div>
                                     </div>

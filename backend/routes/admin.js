@@ -203,42 +203,27 @@ router.get('/stats', protect, authorize('admin'), async (req, res) => {
 });
 
 // @route   GET /api/admin/payments
-// @desc    Get all payment records
+// @desc    Get all payment records (all pharmacists with subscription + payment data)
 // @access  Private/Admin
 router.get('/payments', protect, authorize('admin'), async (req, res) => {
     try {
+        // Return ALL pharmacists (not just those with paymentHistory) so the
+        // frontend can consistently compute subscription counts and revenue.
         const pharmacists = await User.find({
             role: 'pharmacist',
-            'paymentHistory.0': { $exists: true }
         }).select('name email pharmacyName subscriptionPlan subscriptionStatus subscriptionStartDate subscriptionEndDate paymentHistory');
 
-        // Flatten payment history for easier display
-        const payments = [];
-        pharmacists.forEach(pharmacist => {
-            pharmacist.paymentHistory.forEach(payment => {
-                payments.push({
-                    pharmacistId: pharmacist._id,
-                    pharmacistName: pharmacist.name,
-                    pharmacistEmail: pharmacist.email,
-                    pharmacyName: pharmacist.pharmacyName,
-                    subscriptionPlan: pharmacist.subscriptionPlan,
-                    subscriptionStatus: pharmacist.subscriptionStatus,
-                    amount: payment.amount,
-                    plan: payment.plan,
-                    status: payment.status,
-                    paymentDate: payment.paymentDate,
-                    transactionId: payment.transactionId,
-                });
-            });
+        // Sort by most recent subscription start date first
+        pharmacists.sort((a, b) => {
+            const aDate = a.subscriptionStartDate ? new Date(a.subscriptionStartDate) : new Date(0);
+            const bDate = b.subscriptionStartDate ? new Date(b.subscriptionStartDate) : new Date(0);
+            return bDate - aDate;
         });
-
-        // Sort by payment date (most recent first)
-        payments.sort((a, b) => new Date(b.paymentDate) - new Date(a.paymentDate));
 
         res.status(200).json({
             success: true,
-            count: payments.length,
-            data: payments,
+            count: pharmacists.length,
+            data: pharmacists,
         });
     } catch (error) {
         console.error('Error fetching payments:', error);

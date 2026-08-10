@@ -14,6 +14,7 @@ import pharmaciesRoutes from './routes/pharmacies.js';
 import chatRoutes from './routes/chat.js';
 import notificationRoutes from './routes/notification.js';
 import deliveryRoutes from './routes/delivery.js'; // 👈 ADDED THIS LINE
+import reviewsRoutes from './routes/reviews.js';
 import paymentsRouter, { webhookHandler } from './routes/payments.js';
 import { initSocket } from './socket.js';
 import swaggerSpec from './swagger.js';
@@ -115,6 +116,7 @@ app.use('/api/pharmacies', pharmaciesRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/delivery', deliveryRoutes); // 👈 ADDED THIS LINE
+app.use('/api/reviews', reviewsRoutes);
 app.use('/api/payments', paymentsRouter);
 
 // ✅ Health check endpoint

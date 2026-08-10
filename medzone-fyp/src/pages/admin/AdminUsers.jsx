@@ -46,34 +46,45 @@ function AdminUsers() {
         <div className="admin-page">
             <div className="page-header">
                 <h1>User Management</h1>
-                <p>View and manage registered users</p>
             </div>
 
             {error && <div className="error-message">{error}</div>}
 
             <div className="search-bar">
-                <input
-                    type="text"
-                    placeholder="Search users by name or email..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="search-input"
-                />
+                <div className="search-wrapper">
+                    <i className="bi bi-search"></i>
+                    <input
+                        type="text"
+                        placeholder="Search users by name or email..."
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        className="search-input"
+                    />
+                </div>
             </div>
 
             <div className="admin-content">
                 <div className="stats-row">
-                    <div className="stat-card">
-                        <h3>Total Users</h3>
-                        <p className="stat-number">{users.length}</p>
+                    <div className="stat-card primary with-icon">
+                        <div className="stat-icon-circle icon-blue"><i className="bi bi-people"></i></div>
+                        <div className="stat-info">
+                            <h3>Total Users</h3>
+                            <p className="stat-number">{users.length}</p>
+                        </div>
                     </div>
-                    <div className="stat-card">
-                        <h3>Active Users</h3>
-                        <p className="stat-number">{users.filter(u => u.role === 'user').length}</p>
+                    <div className="stat-card success with-icon">
+                        <div className="stat-icon-circle icon-green"><i className="bi bi-person-check"></i></div>
+                        <div className="stat-info">
+                            <h3>Active Users</h3>
+                            <p className="stat-number">{users.filter(u => u.role === 'user').length}</p>
+                        </div>
                     </div>
-                    <div className="stat-card">
-                        <h3>Pharmacists</h3>
-                        <p className="stat-number">{users.filter(u => u.role === 'pharmacist').length}</p>
+                    <div className="stat-card info with-icon">
+                        <div className="stat-icon-circle icon-purple"><i className="bi bi-bag-plus"></i></div>
+                        <div className="stat-info">
+                            <h3>Pharmacists</h3>
+                            <p className="stat-number">{users.filter(u => u.role === 'pharmacist').length}</p>
+                        </div>
                     </div>
                 </div>
 
@@ -86,11 +97,11 @@ function AdminUsers() {
                             <table className="user-table">
                                 <thead>
                                     <tr>
-                                        <th>Name</th>
-                                        <th>Email</th>
-                                        <th>Role</th>
-                                        <th>Joined</th>
-                                        <th>Status</th>
+                                        <th><i className="bi bi-person"></i> Name</th>
+                                        <th><i className="bi bi-envelope"></i> Email</th>
+                                        <th><i className="bi bi-shield"></i> Role</th>
+                                        <th><i className="bi bi-calendar"></i> Joined</th>
+                                        <th><i className="bi bi-check-circle"></i> Status</th>
                                     </tr>
                                 </thead>
                                 <tbody>

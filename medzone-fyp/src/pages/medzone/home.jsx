@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import api from "../../services/api";
 import medicineService from "../../services/medicine.service";
 import pharmacyService from "../../services/pharmacy.service";
 import heroImg from "../../assets/hero_illustration.png";
@@ -9,6 +10,8 @@ function Home() {
   const navigate = useNavigate();
   const [medicines, setMedicines] = useState([]);
   const [pharmacies, setPharmacies] = useState([]);
+  const [topPharmacies, setTopPharmacies] = useState([]);
+  const [topLoading, setTopLoading] = useState(true);
   const [medsLoading, setMedsLoading] = useState(true);
   const [pharmsLoading, setPharmsLoading] = useState(true);
 
@@ -45,9 +48,26 @@ function Home() {
       }
     };
 
+    // Fetch top rated pharmacies this month
+    const fetchTopPharmacies = async () => {
+      try {
+        const res = await api.get("/reviews/top-pharmacies");
+        const data = res.data?.data || [];
+        setTopPharmacies(data.slice(0, 5));
+      } catch (e) {
+        console.error(e);
+        setTopPharmacies([]);
+      } finally {
+        setTopLoading(false);
+      }
+    };
+
     fetchMeds();
     fetchPharms();
+    fetchTopPharmacies();
   }, []);
+
+  const rankMedals = ["🥇", "🥈", "🥉"];
 
   const handleChat = (pharmacyId) => {
     navigate(`/medzone/chats?pharmacyId=${pharmacyId}`);
@@ -135,6 +155,57 @@ function Home() {
           <div className="hero-floating hero-floating-2">🤖 AI Assisted</div>
           <div className="hero-floating hero-floating-3">✅ Verified</div>
         </div>
+      </section>
+
+      {/* ─── TOP RATED PHARMACIES ─── */}
+      <section className="home-section home-leaderboard-section">
+        <div className="section-header">
+          <div>
+            <h2 className="section-title">🏆 Top Rated Pharmacies This Month</h2>
+            <p className="section-sub">Trusted by our community based on real reviews</p>
+          </div>
+        </div>
+
+        {topLoading && (
+          <div className="skeleton-grid">
+            {[1, 2, 3, 4, 5].map((i) => (
+              <div className="skeleton-card" key={i}>
+                <div className="skeleton-title"></div>
+                <div className="skeleton-line short"></div>
+                <div className="skeleton-line medium"></div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {!topLoading && topPharmacies.length === 0 && (
+          <div className="home-empty">
+            <span>🏆</span>
+            <p>Be the first to review pharmacies and help others!</p>
+          </div>
+        )}
+
+        {!topLoading && topPharmacies.length > 0 && (
+          <div className="home-leaderboard-cards">
+            {topPharmacies.map((ph, idx) => (
+              <div
+                className="home-leaderboard-card"
+                key={ph.pharmacyId || idx}
+                onClick={() => navigate(`/medzone/pharmacies/${ph.pharmacyId}`)}
+              >
+                <div className="leaderboard-rank">
+                  {rankMedals[idx] || idx + 1}
+                </div>
+                <div className="leaderboard-name">{ph.pharmacyName}</div>
+                <div className="leaderboard-rating">
+                  <span className="leaderboard-stars">⭐</span>
+                  <span className="leaderboard-avg">{Number(ph.averageRating).toFixed(1)}</span>
+                  <span className="leaderboard-count">({ph.reviewCount} review{ph.reviewCount === 1 ? "" : "s"})</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* ─── STATS ─── */}

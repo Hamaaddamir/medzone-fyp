@@ -33,11 +33,15 @@ export default function UserDropdown({ user, onClose, dropdownRef }) {
         <p className="dropdown-email">{user?.email}</p>
       </div>
 
-      <div className="dropdown-divider"></div>
+      <button className="dropdown-item" onClick={() => handleNav('/medzone/profile')}>
+        <i className="bi bi-person me-2"></i>Profile
+      </button>
 
       <button className="dropdown-item" onClick={() => handleNav('/medzone/track-order')}>
         <i className="bi bi-receipt me-2"></i>Orders
       </button>
+
+      <div className="dropdown-divider"></div>
 
       <button className="dropdown-item" onClick={handleLogout}>
         <i className="bi bi-box-arrow-right me-2"></i>Logout

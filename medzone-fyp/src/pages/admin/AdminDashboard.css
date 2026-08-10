@@ -18,6 +18,7 @@
     flex-direction: column;
     position: fixed;
     height: 100vh;
+    min-height: 100vh;
     left: 0;
     top: 0;
     z-index: 1040;
@@ -27,6 +28,7 @@
 .sidebar-header {
     padding: 20px;
     border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
 }
 
 .sidebar-header h2 {
@@ -59,6 +61,7 @@
 
 .sidebar-nav {
     flex: 1;
+    min-height: 0;
     padding: 16px;
     display: flex;
     flex-direction: column;
@@ -94,27 +97,32 @@
 
 .sidebar-footer {
     padding: 16px;
-    border-top: 1px solid var(--border-color);
+    border-top: 2px solid #e5e7eb;
+    flex-shrink: 0;
+    margin-top: auto;
+    background: var(--white);
 }
 
 .btn-logout {
     width: 100%;
-    padding: 10px;
-    background-color: var(--error);
+    padding: 12px;
+    background-color: #ef4444;
     border: none;
     border-radius: 8px;
     color: white;
     font-weight: 600;
+    font-size: 0.9rem;
     cursor: pointer;
-    transition: all var(--transition-base);
+    transition: all 0.2s ease;
     display: flex;
     align-items: center;
     justify-content: center;
+    gap: 8px;
 }
 
 .btn-logout:hover {
     background-color: #dc2626;
-    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3);
 }
 
 /* Sidebar overlay for mobile */
@@ -137,6 +145,45 @@
     flex: 1;
     padding: 32px 24px;
     min-height: 100vh;
+}
+
+/* Global admin header bar with logout */
+.admin-header-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.admin-header-label {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #6b7280;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+}
+
+.admin-header-logout {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    background-color: #ef4444;
+    border: none;
+    border-radius: 8px;
+    color: white;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    line-height: 1;
+}
+
+.admin-header-logout:hover {
+    background-color: #dc2626;
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3);
 }
 
 /* Mobile top bar */
@@ -172,72 +219,6 @@
     font-size: 1.2rem;
     font-weight: 700;
     color: var(--primary-color);
-    margin: 0;
-}
-
-/* ===========================
-   WELCOME SECTION
-   =========================== */
-.welcome-section {
-    max-width: 1200px;
-    margin: 0 auto;
-}
-
-.welcome-section h1 {
-    font-size: 2rem;
-    color: var(--text-primary);
-    margin-bottom: 8px;
-}
-
-.welcome-section > p {
-    font-size: 1.05rem;
-    color: var(--text-secondary);
-    margin-bottom: 32px;
-}
-
-/* ===========================
-   QUICK LINKS
-   =========================== */
-.quick-links {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 16px;
-    margin-top: 24px;
-}
-
-.quick-link-card {
-    background: var(--white);
-    border: 1px solid var(--border-color);
-    border-radius: 14px;
-    padding: 24px 20px;
-    text-decoration: none;
-    transition: all var(--transition-base);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-}
-
-.quick-link-card:hover {
-    transform: translateY(-4px);
-    box-shadow: var(--shadow-lg);
-    border-color: var(--primary-color);
-}
-
-.quick-icon {
-    font-size: 2.5rem;
-    margin-bottom: 12px;
-}
-
-.quick-link-card h3 {
-    font-size: 1.1rem;
-    color: var(--text-primary);
-    margin-bottom: 6px;
-}
-
-.quick-link-card p {
-    font-size: 0.85rem;
-    color: var(--text-secondary);
     margin: 0;
 }
 
@@ -458,13 +439,6 @@
         padding: 24px 16px;
     }
 
-    .welcome-section h1 {
-        font-size: 1.7rem;
-    }
-
-    .quick-links {
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    }
 }
 
 /* ===========================
@@ -486,31 +460,6 @@
         padding: 16px 12px;
     }
 
-    .welcome-section h1 {
-        font-size: 1.4rem;
-    }
-
-    .welcome-section > p {
-        font-size: 0.9rem;
-    }
-
-    .quick-links {
-        grid-template-columns: 1fr 1fr;
-        gap: 12px;
-    }
-
-    .quick-link-card {
-        padding: 16px 12px;
-    }
-
-    .quick-icon {
-        font-size: 2rem;
-    }
-
-    .quick-link-card h3 {
-        font-size: 0.95rem;
-    }
-
     .pharmacist-grid {
         grid-template-columns: 1fr;
     }
@@ -530,10 +479,6 @@
    RESPONSIVE — SMALL PHONE
    =========================== */
 @media (max-width: 400px) {
-    .quick-links {
-        grid-template-columns: 1fr;
-    }
-
     .admin-main {
         padding: 12px 8px;
     }

@@ -207,6 +207,25 @@ function Pharmacies() {
                 <div className="pharmacy-avatar">🏥</div>
 
                 <div className="pharmacy-card-name">{pharmacy.pharmacyName}</div>
+                <div className="pharmacy-card-rating">
+                  <span className="stars">
+                    {[1, 2, 3, 4, 5].map((num) => (
+                      <span
+                        key={num}
+                        className={`star-icon ${num <= Math.round(pharmacy.averageRating || 0) ? "filled" : "empty"}`}
+                      >
+                        ★
+                      </span>
+                    ))}
+                  </span>
+                  {pharmacy.reviewCount > 0 ? (
+                    <span className="rating-text">
+                      {pharmacy.averageRating ? Number(pharmacy.averageRating).toFixed(1) : "0.0"} ({pharmacy.reviewCount} review{pharmacy.reviewCount === 1 ? "" : "s"})
+                    </span>
+                  ) : (
+                    <span className="rating-text">No reviews yet</span>
+                  )}
+                </div>
                 <div className="pharmacy-card-owner">👤 {pharmacy.name}</div>
 
                 <div className="pharmacy-card-info">
