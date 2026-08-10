@@ -18,6 +18,14 @@ const imageFileFilter = (req, file, cb) => {
     return cb(new Error('Only image files are allowed'));
 };
 
+const documentFileFilter = (req, file, cb) => {
+    const allowedExts = /\.(jpg|jpeg|png|pdf)$/i;
+    if (file.originalname && allowedExts.test(file.originalname)) {
+        return cb(null, true);
+    }
+    return cb(new Error('Only image (jpg/jpeg/png) or PDF files are allowed'));
+};
+
 const buildStorage = (subDir) =>
     multer.diskStorage({
         destination: (req, file, cb) => {
@@ -50,5 +58,18 @@ export const uploadChatImage = multer({
 export const uploadMedicineImage = multer({
     storage: buildStorage('medicines'),
     ...commonOptions,
+});
+
+// ─── Document uploads (pharmacist verification) ────────────────────────────
+// dest: uploads/documents/
+// filename: userId_timestamp_originalname
+// fileFilter: only jpg/jpeg/png/pdf
+// limits: 5MB
+export const uploadDocuments = multer({
+    storage: buildStorage('documents'),
+    fileFilter: documentFileFilter,
+    limits: {
+        fileSize: 5 * 1024 * 1024, // 5MB
+    },
 });
 

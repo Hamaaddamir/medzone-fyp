@@ -61,6 +61,19 @@ const userSchema = new mongoose.Schema(
                 return this.role === 'pharmacist';
             },
         },
+        // Verification documents uploaded by pharmacists during signup
+        documents: {
+            license: { type: String, default: null },
+            cnicFront: { type: String, default: null },
+            cnicBack: { type: String, default: null },
+            pharmacyPhoto: { type: String, default: null },
+            degree: { type: String, default: null },
+        },
+        // Reason provided by admin when rejecting a pharmacist application
+        rejectionReason: {
+            type: String,
+            default: '',
+        },
         phone: {
             type: String,
             default: '',

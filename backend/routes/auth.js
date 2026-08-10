@@ -3,8 +3,18 @@ import User from '../models/User.js';
 import { sendTokenResponse } from '../utils/jwt.js';
 import { protect } from '../middleware/auth.js';
 import { authRateLimit } from '../middleware/rateLimit.js';
+import { uploadDocuments } from '../middleware/upload.js';
 
 const router = express.Router();
+
+// Multer fields for pharmacist verification documents
+const documentUploadFields = [
+    { name: 'license', maxCount: 1 },
+    { name: 'cnicFront', maxCount: 1 },
+    { name: 'cnicBack', maxCount: 1 },
+    { name: 'pharmacyPhoto', maxCount: 1 },
+    { name: 'degree', maxCount: 1 },
+];
 
 /**
  * @swagger
@@ -71,7 +81,16 @@ const router = express.Router();
  *         $ref: '#/components/responses/ServerError'
  */
 // @route   POST /api/auth/signup  @access Public
-router.post('/signup', async (req, res) => {
+router.post('/signup', (req, res, next) => {
+    // Pharmacists upload verification documents as multipart/form-data.
+    // NOTE: express.json() does NOT parse multipart bodies, so req.body is
+    // empty at this point. Check the Content-Type header instead.
+    const isMultipart = req.headers['content-type']?.includes('multipart/form-data');
+    if (isMultipart) {
+        return uploadDocuments.fields(documentUploadFields)(req, res, next);
+    }
+    next();
+}, async (req, res) => {
     try {
         const { name, email, password, role, pharmacyName, licenseNumber, cnic, address } = req.body;
         console.log('📝 Signup attempt:', { email, role: role || 'user' });
@@ -108,6 +127,17 @@ router.post('/signup', async (req, res) => {
             userData.licenseNumber = licenseNumber;
             userData.cnic = cnic;
             userData.address = address;
+
+            // Save uploaded document paths
+            const documents = {};
+            if (req.files) {
+                if (req.files.license) documents.license = `/uploads/documents/${req.files.license[0].filename}`;
+                if (req.files.cnicFront) documents.cnicFront = `/uploads/documents/${req.files.cnicFront[0].filename}`;
+                if (req.files.cnicBack) documents.cnicBack = `/uploads/documents/${req.files.cnicBack[0].filename}`;
+                if (req.files.pharmacyPhoto) documents.pharmacyPhoto = `/uploads/documents/${req.files.pharmacyPhoto[0].filename}`;
+                if (req.files.degree) documents.degree = `/uploads/documents/${req.files.degree[0].filename}`;
+            }
+            userData.documents = documents;
         }
 
         const user = await User.create(userData);
@@ -339,6 +369,8 @@ router.get('/me', protect, async (req, res) => {
                 openingTime: user.openingTime,
                 closingTime: user.closingTime,
                 isApproved: user.isApproved,
+                documents: user.documents || {},
+                rejectionReason: user.rejectionReason || '',
                 subscriptionPlan: user.subscriptionPlan,
                 subscriptionStatus: user.subscriptionStatus,
                 subscriptionId: user.subscriptionId,
@@ -381,9 +413,18 @@ router.patch('/users/:id', protect, async (req, res) => {
             return res.status(403).json({ success: false, message: 'Access denied. Admin only.' });
         }
 
+        const updateData = { isApproved: req.body.isApproved };
+        // Save rejection reason when admin rejects with a reason
+        if (req.body.isApproved === false && req.body.rejectionReason !== undefined) {
+            updateData.rejectionReason = req.body.rejectionReason;
+        }
+        if (req.body.isApproved === true) {
+            updateData.rejectionReason = '';
+        }
+
         const user = await User.findByIdAndUpdate(
             req.params.id,
-            { isApproved: req.body.isApproved },
+            updateData,
             { new: true, runValidators: true }
         );
         if (!user) return res.status(404).json({ success: false, message: 'User not found' });

@@ -4,6 +4,15 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import './AdminPages.css';
 
+// Document fields shown in pending pharmacist cards
+const DOCUMENT_FIELDS = [
+    { key: 'license', label: 'License' },
+    { key: 'cnicFront', label: 'CNIC Front' },
+    { key: 'cnicBack', label: 'CNIC Back' },
+    { key: 'pharmacyPhoto', label: 'Exterior Photo' },
+    { key: 'degree', label: 'Degree' },
+];
+
 function AdminPharmacies() {
     const { user } = useAuth();
     const navigate = useNavigate();
@@ -106,6 +115,28 @@ function AdminPharmacies() {
                                             <p className="info-row"><i className="bi bi-building"></i><span><strong>Pharmacy:</strong> {pharmacist.pharmacyName}</span></p>
                                             <p className="info-row"><i className="bi bi-card-text"></i><span><strong>License:</strong> {pharmacist.licenseNumber}</span></p>
                                             <p className="info-row"><i className="bi bi-calendar"></i><span><strong>Applied:</strong> {new Date(pharmacist.createdAt).toLocaleDateString()}</span></p>
+                                        </div>
+                                        <div className="pending-documents">
+                                            <p className="pending-documents-title"><i className="bi bi-paperclip"></i> Uploaded Documents</p>
+                                            {DOCUMENT_FIELDS.map(({ key, label }) => {
+                                                const docPath = pharmacist.documents?.[key];
+                                                if (!docPath) return null;
+                                                const isPdf = docPath.toLowerCase().endsWith('.pdf');
+                                                const fileName = docPath.split('/').pop();
+                                                const fullUrl = `http://localhost:5000${docPath}`;
+                                                return (
+                                                    <div key={key} className="pending-doc-row">
+                                                        <span className="pending-doc-label">{label}</span>
+                                                        {isPdf ? (
+                                                            <span className="pending-doc-pdf"><i className="bi bi-file-earmark-pdf"></i></span>
+                                                        ) : (
+                                                            <img className="pending-doc-thumb" src={fullUrl} alt={label} />
+                                                        )}
+                                                        <span className="pending-doc-name" title={fileName}>{fileName}</span>
+                                                        <a className="pending-doc-view" href={fullUrl} target="_blank" rel="noopener noreferrer">View</a>
+                                                    </div>
+                                                );
+                                            })}
                                         </div>
                                         <div className="card-actions">
                                             <button

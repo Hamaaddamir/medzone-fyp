@@ -110,10 +110,27 @@ function AdminLayout() {
                     </div>
                 </div>
 
-                {/* Global admin header bar with logout (visible on desktop) */}
-                <div className="admin-header-bar d-none d-md-flex">
+                {/* Fixed top bar with logout — visible on every admin page */}
+                <div className="admin-header-bar">
                     <span className="admin-header-label">Admin Panel</span>
-                    <button onClick={handleLogout} className="admin-header-logout">
+                    <button
+                        onClick={handleLogout}
+                        style={{
+                            backgroundColor: '#ef4444',
+                            color: 'white',
+                            border: 'none',
+                            borderRadius: '8px',
+                            padding: '8px 20px',
+                            fontSize: '14px',
+                            fontWeight: '600',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            marginLeft: 'auto',
+                            flexShrink: 0
+                        }}
+                    >
                         <i className="bi bi-box-arrow-right"></i> Logout
                     </button>
                 </div>

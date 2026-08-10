@@ -4,6 +4,7 @@ node_modules
 uploads/*.jpg
 uploads/*.png
 uploads/*.jpeg
+uploads/documents/
 .vscode
 .idea
 *.log

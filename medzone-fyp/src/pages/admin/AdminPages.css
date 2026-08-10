@@ -304,6 +304,222 @@
 }
 
 /* ===========================
+   DOCUMENTS SECTION (ADMIN)
+   =========================== */
+.documents-section {
+    margin-top: 14px;
+    padding: 12px;
+    background: #f8fafc;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+}
+
+.documents-section-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #111827;
+    margin: 0 0 10px 0;
+}
+
+.no-documents {
+    font-size: 12px;
+    color: #9ca3af;
+    margin: 0;
+    text-align: center;
+    padding: 8px 0;
+}
+
+.documents-preview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+    gap: 8px;
+}
+
+.document-preview-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 8px;
+    text-align: center;
+}
+
+.document-preview-thumb {
+    width: 48px;
+    height: 48px;
+    border-radius: 6px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f3f4f6;
+    border: 1px solid #e5e7eb;
+}
+
+.document-preview-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.document-preview-pdf {
+    font-size: 22px;
+}
+
+.document-preview-label {
+    font-size: 10px;
+    color: #6b7280;
+    font-weight: 600;
+    line-height: 1.2;
+    word-break: break-word;
+}
+
+.btn-view-doc {
+    width: 100%;
+    padding: 4px 8px;
+    background: #10b981;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-view-doc:hover {
+    background: #059669;
+}
+
+/* ===========================
+   PENDING CARD DOCUMENTS
+   =========================== */
+.pending-documents {
+    margin-top: 12px;
+    padding: 12px;
+    background: #f9fafb;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.pending-documents-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #6b7280;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.pending-documents-title i {
+    color: #6b7280;
+    font-size: 13px;
+}
+
+.pending-doc-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.pending-doc-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #374151;
+    min-width: 80px;
+    flex-shrink: 0;
+}
+
+.pending-doc-thumb {
+    width: 40px;
+    height: 40px;
+    object-fit: cover;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    flex-shrink: 0;
+    background: #ffffff;
+}
+
+.pending-doc-pdf {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #ef4444;
+    font-size: 20px;
+    flex-shrink: 0;
+}
+
+.pending-doc-name {
+    font-size: 12px;
+    color: #6b7280;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pending-doc-view {
+    color: #10b981;
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: none;
+    flex-shrink: 0;
+}
+
+.pending-doc-view:hover {
+    text-decoration: underline;
+}
+
+/* Reject with reason */
+.reject-reason-box {
+    margin-top: 12px;
+}
+
+.reject-reason-input {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    font-size: 12px;
+    font-family: inherit;
+    resize: vertical;
+    box-sizing: border-box;
+    color: #374151;
+    background: #ffffff;
+}
+
+.reject-reason-input:focus {
+    outline: none;
+    border-color: #ef4444;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
+}
+
+.reject-reason-input::placeholder {
+    color: #9ca3af;
+}
+
+.rejection-reason-display {
+    color: #991b1b !important;
+}
+
+.rejection-reason-display i {
+    color: #ef4444 !important;
+}
+
+/* ===========================
    BADGES
    =========================== */
 .badge {

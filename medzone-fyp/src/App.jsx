@@ -24,6 +24,7 @@ import UserLayout from "./pages/medzone/UserLayout";
 import CustomerProfile from "./pages/medzone/CustomerProfile";
 
 // Admin Pages
+import AdminLayout from "./pages/admin/AdminLayout";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminStatistics from "./pages/admin/AdminStatistics";
 import AdminPharmacies from "./pages/admin/AdminPharmacies";
@@ -45,14 +46,6 @@ import SubscriptionPlans from "./components/SubscriptionPlans";
 
 // Components
 import ChatWidget from "./components/ChatWidget";
-
-function AdminLayout() {
-  return (
-    <div className="admin-layout">
-      <Outlet />
-    </div>
-  );
-}
 
 // 404 Page
 function NotFound() {
@@ -111,20 +104,24 @@ function PharmacistGuard() {
   return <PharmacistLayout />;
 }
 
-function AdminGuard() {
+const AdminGuard = () => {
   const { user, loading } = useAuth();
-  if (loading) {
-    return (
-      <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100vh" }}>
-        <p>Loading...</p>
-      </div>
-    );
+
+  if (loading) return <div>Loading...</div>;
+
+  // BLOCK: If not logged in, redirect to ADMIN login only
+  if (!user) {
+    return <Navigate to="/login-admin" replace />;
   }
-  if (user?.role !== "admin") {
+
+  // BLOCK: If logged in but NOT admin role, redirect to home
+  if (user.role !== 'admin') {
     return <Navigate to="/medzone" replace />;
   }
-  return <AdminLayout />;
-}
+
+  // ALLOW: Real admin user
+  return <Outlet />;
+};
 
 function AppContent() {
   const location = useLocation();
@@ -173,14 +170,16 @@ function AppContent() {
         <Route path="/login-admin" element={<AdminLogin />} />
         <Route path="/admin-login" element={<AdminLogin />} />
 
-        <Route path="/admin" element={<AdminGuard />}>
-          <Route path="dashboard" element={<AdminDashboard />} />
-          <Route path="statistics" element={<AdminStatistics />} />
-          <Route path="pharmacies" element={<AdminPharmacies />} />
-          <Route path="users" element={<AdminUsers />} />
-          <Route path="reviews" element={<AdminReviews />} />
-          <Route path="payments" element={<AdminPayments />} />
-          <Route index element={<Navigate to="dashboard" replace />} />
+        <Route element={<AdminGuard />}>
+          <Route path="/admin" element={<AdminLayout />}>
+            <Route path="dashboard" element={<AdminDashboard />} />
+            <Route path="statistics" element={<AdminStatistics />} />
+            <Route path="pharmacies" element={<AdminPharmacies />} />
+            <Route path="users" element={<AdminUsers />} />
+            <Route path="reviews" element={<AdminReviews />} />
+            <Route path="payments" element={<AdminPayments />} />
+            <Route index element={<Navigate to="dashboard" replace />} />
+          </Route>
         </Route>
 
         <Route path="/pharmacist" element={<PharmacistGuard />}>

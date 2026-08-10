@@ -44,6 +44,8 @@ export const sendTokenResponse = (user, statusCode, res) => {
         latitude: user.latitude,
         longitude: user.longitude,
         isApproved: user.isApproved,
+        documents: user.documents || {},
+        rejectionReason: user.rejectionReason || '',
     };
 
     res.status(statusCode).cookie('token', token, options).json({

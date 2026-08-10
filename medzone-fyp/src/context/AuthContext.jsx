@@ -22,6 +22,27 @@ export function AuthProvider({ children }) {
     const fullUser = newUser?.user || newUser;
     if (!fullUser) return null;
 
+    // SECURITY: If user is admin but they're on /login (user login page), BLOCK them
+    const currentPath = window.location.pathname;
+    if (fullUser.role === 'admin' && currentPath === '/login') {
+      // Clear the login attempt
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      localStorage.removeItem('authToken');
+      localStorage.removeItem('authUser');
+      sessionStorage.clear();
+
+      // Clear backend httpOnly cookie too so /auth/me doesn't re-authenticate
+      api.post('/auth/logout').catch(() => {});
+
+      setUser(null);
+
+      // Throw an error so Login.jsx displays the message and does NOT navigate
+      const err = new Error('Admins must use the admin login page');
+      err.response = { data: { message: 'Admins must use the admin login page' } };
+      throw err;
+    }
+
     setUser(fullUser);
     return fullUser;
   };
@@ -46,16 +67,25 @@ export function AuthProvider({ children }) {
     }
 
     // Clear ALL auth data from storage
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    localStorage.removeItem('authToken');
+    localStorage.removeItem('authUser');
     sessionStorage.clear();
-    localStorage.removeItem("authToken");
-    localStorage.removeItem("authUser");
-    localStorage.removeItem("user");
-    localStorage.removeItem("token");
 
+    // Set user to null
     setUser(null);
 
-    // Go to login page (not /medzone) so user sees Login / Sign Up / Browse as Guest
-    window.location.replace("/login");
+    // Determine redirect based on CURRENT URL
+    const currentPath = window.location.pathname;
+
+    if (currentPath.startsWith('/admin')) {
+      // Admin logged out from admin panel → go to admin login
+      window.location.href = '/login-admin';
+    } else {
+      // User/pharmacist logged out → go to user login
+      window.location.href = '/login';
+    }
   };
 
   return (
