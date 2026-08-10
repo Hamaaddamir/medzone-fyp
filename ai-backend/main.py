@@ -92,30 +92,27 @@ MEDICAL_CACHE = {
     "feeling sick": "I understand you're not feeling well. To help you better, could you describe your specific symptoms? For example: fever, headache, nausea, cough, body pain, or dizziness.",
     "not feeling well": "I understand you're not feeling well. To help you better, could you describe your specific symptoms? For example: fever, headache, nausea, cough, body pain, or dizziness.",
     "i am sick": "I understand you're not feeling well. To help you better, could you describe your specific symptoms? For example: fever, headache, nausea, cough, body pain, or dizziness.",
+    "i am feeling diarrhea what should i do": "For diarrhea: Drink plenty of fluids (ORS solution), eat bland foods (banana, rice, toast), avoid dairy and spicy food. If blood in stool, high fever, or severe dehydration, see a doctor immediately.",
+    "i am feeling dizzy what should i do": "For dizziness: Sit or lie down immediately to prevent falling. Drink water or juice. Avoid sudden movements. If dizziness is severe, persistent, or accompanied by chest pain, severe headache, or fainting, see a doctor immediately.",
+    "i am feeling headache, fever and cough": "For headache, fever, and cough: Take Panadol (Paracetamol) 500mg-1g every 4-6 hours for fever/headache. For cough, use Dextromethorphan syrup (e.g., Corex, Benadryl) or lozenges. Stay hydrated, rest, and use a humidifier. If fever lasts more than 3 days, cough has blood, or breathing is difficult, see a doctor immediately.",
+    "i am feeling headache and fever": "For headache and fever: Take Panadol (Paracetamol) 500mg-1g every 4-6 hours. Drink plenty of fluids. Rest in a cool, quiet room. If fever is above 103°F (39.4°C), lasts more than 3 days, or accompanied by stiff neck, confusion, or rash, see a doctor immediately.",
+    "i have a cough and fever": "For cough and fever: Take Panadol (Paracetamol) for fever. For cough, use Dextromethorphan syrup or warm honey-lemon water. Stay hydrated and rest. If cough produces blood, breathing is hard, or fever lasts more than 3 days, see a doctor.",
+    "i have stomach pain and diarrhea": "For stomach pain and diarrhea: Take ORS (oral rehydration salts) to prevent dehydration. Eat bland foods (BRAT diet: banana, rice, applesauce, toast). Avoid dairy, spicy, and fatty foods. If blood in stool, severe abdominal pain, or dehydration signs (dry mouth, dizziness), see a doctor immediately.",
 }
 
 def check_cache(user_msg: str) -> Optional[str]:
-    """Fuzzy keyword matching against medical cache"""
-    msg = user_msg.lower().strip("?!.")
-    # Direct match
+    """Exact match against medical cache"""
+    msg = user_msg.lower().strip().rstrip("?.!")
     if msg in MEDICAL_CACHE:
         return MEDICAL_CACHE[msg]
-    # Keyword scoring: if 2+ keywords from a cached question appear in user message
-    for question, answer in MEDICAL_CACHE.items():
-        q_words = [w for w in question.split() if len(w) > 3]
-        if len(q_words) < 2:
-            continue
-        matches = sum(1 for w in q_words if w in msg)
-        if matches >= 2:
-            return answer
     return None
 
 # ============================================================
 # VAGUE SYMPTOM DETECTION
 # ============================================================
-VAGUE_SYMPTOM_WORDS = ["sick", "not well", "unwell", "feeling bad"]
+VAGUE_SYMPTOM_WORDS = ["sick", "feeling sick", "not well", "unwell", "feeling bad", "not feeling good"]
 SPECIFIC_SYMPTOM_WORDS = ["fever", "headache", "cough", "pain", "nausea", "dizziness", "cold", "flu", "stomach", "chest", "throat"]
-VAGUE_SYMPTOM_RESPONSE = "I want to help, but I need a bit more detail. Could you tell me your specific symptoms (e.g., fever, headache, nausea, cough, body pain)?"
+VAGUE_SYMPTOM_RESPONSE = "I want to help, but I need a bit more detail. Could you tell me your specific symptoms? For example: headache, fever, cough, stomach pain, dizziness, diarrhea, etc."
 
 def is_vague_symptom(message: str) -> bool:
     """Check if the user's message is too vague/broad about symptoms"""
@@ -143,6 +140,10 @@ MEDICINE_KEYWORDS = [
     'depression', 'stress', 'pregnancy', 'baby', 'child', 'children', 'elderly', 'diagnosis',
     'pharmacist', 'medication', 'tablet', 'syrup', 'suspension', 'injection', 'iv', 'drip', 'surgery',
     'wound', 'bandage', 'first aid', 'emergency', 'ambulance', 'ward', 'icu', 'operation',
+    # Conversational follow-up words (user answering follow-up questions about symptoms)
+    'experiencing', 'since', 'morning', 'evening', 'night', 'days', 'hours', 'weeks', 'months',
+    'started', 'began', 'worsening', 'better', 'worse', 'improving', 'continuing', 'persisting',
+    'slight', 'mild', 'severe', 'constant', 'occasional',
 ]
 
 WALL_REDIRECT = "I'm MedZone AI, designed to help with medicine, pharmacy, and health-related questions. How can I assist with your health needs today?"
@@ -639,29 +640,30 @@ async def call_sambanova_async(message: str, system_prompt: str, timeout: float 
 async def get_chat_response(message: str) -> tuple[str, bool]:
     """
     3-Layer Architecture:
-    1. Cache (instant)
-    2. Medicine Wall (blocks non-medical)
-    3. Parallel APIs (Groq + Gemini + SambaNova) — race, return first success
+    1. Vague symptom check (ask for details)
+    2. Cache (exact match, instant)
+    3. Medicine Wall (blocks non-medical)
+    4. Parallel APIs (Groq + Gemini + SambaNova) — race, return first success
     """
     system_prompt = get_pharma_system_prompt()
     
-    # ===== LAYER 1: CACHE =====
+    # ===== LAYER 1: VAGUE SYMPTOM CHECK =====
+    if is_vague_symptom(message):
+        print("[DEBUG] Vague symptom detected — asking for specifics")
+        return VAGUE_SYMPTOM_RESPONSE, True
+    
+    # ===== LAYER 2: CACHE =====
     cached = check_cache(message)
     if cached:
         print("[DEBUG] Cache hit — instant response")
         return cached, True
     
-    # ===== LAYER 2: MEDICINE WALL =====
+    # ===== LAYER 3: MEDICINE WALL =====
     if not is_medical_question(message):
         print("[DEBUG] Medicine wall blocked non-medical question")
         return WALL_REDIRECT, True
     
-    # ===== VAGUE SYMPTOM CHECK =====
-    if is_vague_symptom(message):
-        print("[DEBUG] Vague symptom detected — asking for specifics")
-        return VAGUE_SYMPTOM_RESPONSE, True
-    
-    # ===== LAYER 3: PARALLEL RACE =====
+    # ===== LAYER 4: PARALLEL RACE =====
     print("[DEBUG] Racing APIs...")
     
     tasks = {

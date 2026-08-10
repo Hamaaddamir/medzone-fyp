@@ -1087,6 +1087,22 @@
     gap: 8px;
 }
 
+/* Revenue card - show the FULL amount on ONE line (e.g. "Rs 315000.00") */
+.dashboard-stat-card.stat-purple .stat-number {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    white-space: nowrap;
+    font-size: 1.3rem;
+    overflow: visible;
+    text-overflow: clip;
+}
+
+.dashboard-stat-card.stat-purple {
+    min-width: 180px;
+    overflow: hidden;
+}
+
 .dashboard-stat-card .stat-label {
     font-size: 0.72rem;
     color: #9ca3af;
