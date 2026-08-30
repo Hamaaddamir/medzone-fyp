@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import orderService from '../services/order.service';
+import employeeService from '../services/employee.service';
 import { useSocket } from '../context/SocketContext';
+import { mediaUrl } from '../services/api';
+import { getOrderItems } from '../utils/orderItems';
 
 function Orders() {
   const [orders, setOrders] = useState([]);
@@ -12,7 +15,18 @@ function Orders() {
   const [toast, setToast] = useState('');
   const { orderUpdateFlag } = useSocket();
 
-  const orderStatuses = ['All', 'Pending', 'Confirmed', 'Dispatched', 'Delivered', 'Rejected'];
+  // ── Cashier assignment state ──
+  const [cashiers, setCashiers] = useState([]);
+  const [selectedCashierId, setSelectedCashierId] = useState({});   // orderId -> selected cashierId
+  const [assigningId, setAssigningId] = useState(null);             // orderId currently assigning
+  const [actionLoadingId, setActionLoadingId] = useState(null);     // orderId with an accept/reject/status change in flight
+  const [assignedCashierName, setAssignedCashierName] = useState({}); // orderId -> cashier name (fallback)
+
+  // ── Prescription viewing state ──
+  const [viewingPrescription, setViewingPrescription] = useState(null); // order currently shown in the viewer modal
+  const [viewedPrescriptionIds, setViewedPrescriptionIds] = useState(() => new Set()); // orderIds the pharmacist has opened the viewer for
+
+  const orderStatuses = ['All', 'Pending', 'Confirmed', 'Assigned', 'Preparing', 'Ready', 'Dispatched', 'Delivered', 'Rejected'];
   const paymentStatuses = ['All', 'Paid', 'COD', 'Pending'];
 
   useEffect(() => {
@@ -29,6 +43,20 @@ function Orders() {
     }
   }, [orderUpdateFlag]);
 
+  // Fetch cashiers under this manager (for the Assign dropdown)
+  useEffect(() => {
+    const fetchCashiers = async () => {
+      try {
+        const response = await employeeService.getEmployees();
+        setCashiers((response.data || []).filter(c => c.isActive !== false));
+      } catch (err) {
+        // Non-fatal — dropdown will simply be empty if unavailable
+        console.error('Failed to fetch cashiers:', err);
+      }
+    };
+    fetchCashiers();
+  }, []);
+
   useEffect(() => {
     filterOrders();
   }, [orders, statusFilter, paymentFilter]);
@@ -40,12 +68,7 @@ function Orders() {
       setOrders(response.data || []);
       setError('');
     } catch (err) {
-      const friendlyMsg = err.message?.includes('Network Error')
-        ? 'Failed to load data. Please check your connection and try again.'
-        : err.message?.includes('500')
-          ? 'Something went wrong on our end. Please try again later.'
-          : err.message || 'Failed to load orders. Please try again later.';
-      setError(friendlyMsg);
+      setError(err.message || 'Failed to load orders. Please try again later.');
     } finally {
       setLoading(false);
     }
@@ -66,34 +89,101 @@ function Orders() {
   };
 
   const handleAcceptOrder = async (orderId) => {
+    if (actionLoadingId === orderId) return;
+    setActionLoadingId(orderId);
     try {
       await orderService.acceptOrder(orderId);
-      fetchOrders();
+      await fetchOrders();
     } catch (err) {
       setError('Failed to accept order. Please try again.');
+    } finally {
+      setActionLoadingId(null);
     }
   };
 
   const handleRejectOrder = async (orderId) => {
+    if (actionLoadingId === orderId) return;
     if (!window.confirm('Are you sure you want to reject this order?')) {
       return;
     }
 
+    setActionLoadingId(orderId);
     try {
       await orderService.rejectOrder(orderId);
-      fetchOrders();
+      await fetchOrders();
     } catch (err) {
       setError('Failed to reject order. Please try again.');
+    } finally {
+      setActionLoadingId(null);
     }
   };
 
   const handleStatusChange = async (orderId, newStatus) => {
+    if (actionLoadingId === orderId) return;
+    setActionLoadingId(orderId);
     try {
       await orderService.updateOrderStatus(orderId, newStatus);
-      fetchOrders();
+      await fetchOrders();
     } catch (err) {
       setError('Failed to update order status. Please try again.');
+    } finally {
+      setActionLoadingId(null);
     }
+  };
+
+  // ── Cashier assignment helpers ──────────────────────────────────────────
+  const handleAssignOrder = async (order) => {
+    const selectedId = selectedCashierId[order._id];
+    if (!selectedId) return;
+
+    const cashier = cashiers.find(c => String(c._id) === String(selectedId));
+    setAssigningId(order._id);
+    try {
+      await orderService.assignOrder(order._id, selectedId);
+      // Optimistic update so the card re-renders immediately with correct styling...
+      setOrders(prev => prev.map(o =>
+        o._id === order._id
+          ? { ...o, orderStatus: 'Assigned', assignedTo: selectedId }
+          : o
+      ));
+      if (cashier) {
+        setAssignedCashierName(prev => ({ ...prev, [order._id]: cashier.name }));
+      }
+      alert(`Order assigned to ${cashier ? cashier.name : 'Cashier'}`);
+      // ...then reconcile with the server, same as accept/reject/status-change,
+      // so any server-side side effects (timestamps, notifications) aren't lost.
+      await fetchOrders();
+    } catch (err) {
+      const msg = err?.response?.data?.message || err?.message || 'Unknown error';
+      alert(`Assignment failed: ${msg}`);
+    } finally {
+      setAssigningId(null);
+    }
+  };
+
+  // Active orders (Assigned + Preparing) currently on a cashier
+  const getActiveOrderCount = (cashierId) => {
+    return orders.filter(o =>
+      o.assignedTo && String(o.assignedTo) === String(cashierId) &&
+      ['Assigned', 'Preparing'].includes(o.orderStatus)
+    ).length;
+  };
+
+  // Cashier with fewest active orders (tie → first). Returns null if none.
+  const getRecommendedCashierId = () => {
+    if (cashiers.length === 0) return null;
+    return cashiers.reduce((best, c) => {
+      const bestCount = getActiveOrderCount(best._id);
+      const candCount = getActiveOrderCount(c._id);
+      return candCount < bestCount ? c : best;
+    })._id;
+  };
+
+  // Resolve the cashier name for an assigned order (cache first, fallback local)
+  const getAssignedCashierName = (order) => {
+    const cached = cashiers.find(c => order.assignedTo && String(c._id) === String(order.assignedTo));
+    if (cached) return cached.name;
+    return assignedCashierName[order._id] || 'Cashier';
   };
 
   // ── Status badge classes (Bootstrap) ───────────────────────────────────
@@ -101,6 +191,9 @@ function Orders() {
     const classes = {
       Pending: 'bg-warning text-dark',
       Confirmed: 'bg-primary',
+      Assigned: 'bg-primary',
+      Preparing: 'bg-warning text-dark',
+      Ready: 'bg-success',
       Dispatched: 'bg-info text-dark',
       Delivered: 'bg-success',
       Rejected: 'bg-danger',
@@ -117,11 +210,21 @@ function Orders() {
     return classes[payment] || 'bg-secondary';
   };
 
+  const orderHasPrescription = (order) => !!order.hasPrescription || getOrderItems(order).some((i) => i.requiresPrescription);
+
+  const openPrescriptionViewer = (order) => {
+    setViewingPrescription(order);
+    setViewedPrescriptionIds((prev) => new Set(prev).add(order._id));
+  };
+
   // ── Status dot color for badges ────────────────────────────────────────
   const getStatusDot = (status) => {
     const dots = {
       Pending: '#f59e0b',
       Confirmed: '#3b82f6',
+      Assigned: '#3b82f6',
+      Preparing: '#f59e0b',
+      Ready: '#10b981',
       Dispatched: '#6366f1',
       Delivered: '#10b981',
       Rejected: '#ef4444',
@@ -143,6 +246,9 @@ function Orders() {
     const classes = {
       Pending: 'pending',
       Confirmed: 'confirmed',
+      Assigned: 'assigned',
+      Preparing: 'preparing',
+      Ready: 'ready',
       Dispatched: 'dispatched',
       Delivered: 'delivered',
       Rejected: 'rejected',
@@ -168,33 +274,131 @@ function Orders() {
 
   // ── Smart contextual action buttons (no duplicate dropdown) ───────────
   const renderOrderActions = (order) => {
+    const isBusy = actionLoadingId === order._id;
+
     if (order.orderStatus === 'Pending') {
+      const needsPrescriptionCheck = orderHasPrescription(order) && !viewedPrescriptionIds.has(order._id);
       return (
         <div className="d-flex flex-column flex-sm-row gap-2">
           <button
-            onClick={() => handleAcceptOrder(order._id)}
+            onClick={() => needsPrescriptionCheck ? openPrescriptionViewer(order) : handleAcceptOrder(order._id)}
+            disabled={isBusy}
             className="btn-gradient btn-accept w-100 w-sm-auto"
+            title={needsPrescriptionCheck ? 'View the prescription first' : undefined}
           >
-            <i className="bi bi-check-circle me-1"></i> Accept
+            <i className="bi bi-check-circle me-1"></i> {isBusy ? 'Accepting...' : needsPrescriptionCheck ? 'View Rx to Accept' : 'Accept'}
           </button>
           <button
             onClick={() => handleRejectOrder(order._id)}
+            disabled={isBusy}
             className="btn-gradient btn-reject w-100 w-sm-auto"
           >
-            <i className="bi bi-x-circle me-1"></i> Reject
+            <i className="bi bi-x-circle me-1"></i> {isBusy ? 'Rejecting...' : 'Reject'}
           </button>
         </div>
       );
     }
 
     if (order.orderStatus === 'Confirmed') {
+      const recommendedId = getRecommendedCashierId();
+      const currentSelected = selectedCashierId[order._id] || '';
+      const isAssigning = assigningId === order._id;
       return (
-        <button
-          onClick={() => handleStatusChange(order._id, 'Dispatched')}
-          className="btn-gradient btn-dispatch"
-        >
-          <i className="bi bi-truck me-1"></i> Mark as Dispatched
-        </button>
+        <div className="assign-controls d-flex flex-column flex-md-row gap-2 w-100">
+          <div className="assign-control-left d-flex flex-column flex-sm-row gap-2 flex-grow-1">
+            <div className="assign-select-wrapper flex-grow-1">
+              <select
+                className="assign-select"
+                value={currentSelected}
+                disabled={isAssigning}
+                onChange={(e) =>
+                  setSelectedCashierId(prev => ({ ...prev, [order._id]: e.target.value }))
+                }
+              >
+                <option value="">Select Cashier...</option>
+                {cashiers.map(cashier => {
+                  const count = getActiveOrderCount(cashier._id);
+                  const isRecommended = recommendedId && String(recommendedId) === String(cashier._id);
+                  return (
+                    <option
+                      key={cashier._id}
+                      value={cashier._id}
+                      className={isRecommended ? 'assign-option-recommended' : ''}
+                    >
+                      {cashier.name} ({count} active){isRecommended ? ' ⭐ ← recommended' : ''}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+            <button
+              onClick={() => handleAssignOrder(order)}
+              disabled={!currentSelected || isAssigning}
+              className="btn-assign"
+            >
+              {isAssigning ? (
+                <>
+                  <span className="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                  Assigning...
+                </>
+              ) : (
+                <>
+                  <i className="bi bi-person-plus me-1"></i> Assign
+                </>
+              )}
+            </button>
+          </div>
+          <button
+            onClick={() => handleStatusChange(order._id, 'Dispatched')}
+            disabled={isBusy}
+            className="btn-gradient btn-dispatch"
+          >
+            <i className="bi bi-truck me-1"></i> {isBusy ? 'Updating...' : 'Mark as Dispatched'}
+          </button>
+        </div>
+      );
+    }
+
+    if (order.orderStatus === 'Assigned' || order.orderStatus === 'Preparing') {
+      const preparing = order.orderStatus === 'Preparing';
+      return (
+        <div className="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-md-center w-100">
+          <div className="assigned-info flex-grow-1">
+            <div className="assigned-to-text">
+              👤 Assigned to: <strong>{getAssignedCashierName(order)}</strong>
+            </div>
+            <div className="waiting-note">
+              {preparing ? 'Cashier is preparing this order...' : 'Waiting for cashier to prepare...'}
+            </div>
+          </div>
+          <button
+            onClick={() => handleStatusChange(order._id, 'Dispatched')}
+            disabled={isBusy}
+            className="btn-gradient btn-dispatch"
+          >
+            <i className="bi bi-truck me-1"></i> {isBusy ? 'Updating...' : 'Mark as Dispatched'}
+          </button>
+        </div>
+      );
+    }
+
+    if (order.orderStatus === 'Ready') {
+      return (
+        <div className="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-md-center">
+          <div className="assigned-info flex-grow-1">
+            <div className="assigned-to-text">
+              <i className="bi bi-person-check-fill me-1"></i> Assigned to: <strong>{getAssignedCashierName(order)}</strong>
+            </div>
+            <div className="waiting-note ready-note">✅ Order is ready — dispatch now</div>
+          </div>
+          <button
+            onClick={() => handleStatusChange(order._id, 'Dispatched')}
+            disabled={isBusy}
+            className="btn-gradient btn-dispatch"
+          >
+            <i className="bi bi-truck me-1"></i> {isBusy ? 'Updating...' : 'Mark as Dispatched'}
+          </button>
+        </div>
       );
     }
 
@@ -202,9 +406,10 @@ function Orders() {
       return (
         <button
           onClick={() => handleStatusChange(order._id, 'Delivered')}
+          disabled={isBusy}
           className="btn-gradient btn-accept"
         >
-          <i className="bi bi-check2-circle me-1"></i> Mark as Delivered
+          <i className="bi bi-check2-circle me-1"></i> {isBusy ? 'Updating...' : 'Mark as Delivered'}
         </button>
       );
     }
@@ -247,6 +452,11 @@ function Orders() {
             <span className="badge-dot" style={{ background: getPaymentDot(order.paymentStatus) }}></span>
             {order.paymentStatus}
           </span>
+          {orderHasPrescription(order) && (
+            <span className="badge rounded-pill" style={{ background: '#fee2e2', color: '#991b1b' }}>
+              <i className="bi bi-file-earmark-medical me-1"></i>Rx
+            </span>
+          )}
         </div>
       </div>
 
@@ -281,19 +491,41 @@ function Orders() {
           <div className="section-header">
             <span>🛒</span> Order Items
           </div>
-          {order.medicines.map((med, index) => (
-            <div key={index} className="medicine-row">
+          {getOrderItems(order).map((item, index) => (
+            <div key={item.medicineId || index} className="medicine-row">
               <div className="d-flex align-items-center gap-2">
                 <span className="medicine-icon">💊</span>
                 <div>
-                  <div className="medicine-name">{med.name}</div>
-                  <div className="medicine-price">Rs. {med.price} each</div>
+                  <div className="medicine-name">
+                    {item.name}
+                    {item.requiresPrescription && (
+                      <span title="Prescription required" style={{ color: '#dc2626', marginLeft: '6px', fontWeight: 700 }}>Rx</span>
+                    )}
+                  </div>
+                  <div className="medicine-price">Rs. {item.unitPrice} each</div>
                 </div>
               </div>
-              <span className="medicine-qty">×{med.quantity}</span>
+              <span className="medicine-qty">×{item.quantity}</span>
             </div>
           ))}
         </div>
+
+        {/* Prescription */}
+        {order.prescriptionUrl && (
+          <div className="card-section">
+            <div className="section-header">
+              <span>📄</span> Prescription
+            </div>
+            <button
+              type="button"
+              className="btn-gradient"
+              style={{ background: 'linear-gradient(135deg,#dc2626,#ef4444)' }}
+              onClick={() => openPrescriptionViewer(order)}
+            >
+              <i className="bi bi-file-earmark-medical me-1"></i> View Prescription
+            </button>
+          </div>
+        )}
 
         {/* Delivery Address */}
         <div className="card-section">
@@ -460,6 +692,32 @@ function Orders() {
           </div>
         )}
       </div>
+
+      {/* Prescription Viewer Modal */}
+      {viewingPrescription && (
+        <div
+          onClick={() => setViewingPrescription(null)}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(17,24,39,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1050, padding: '20px' }}
+        >
+          <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: '16px', maxWidth: '90vw', maxHeight: '90vh', overflow: 'auto', padding: '20px' }}>
+            <div className="d-flex justify-content-between align-items-center mb-3">
+              <h5 className="m-0">Prescription — Order #{viewingPrescription.orderId}</h5>
+              <button className="btn-close" onClick={() => setViewingPrescription(null)}></button>
+            </div>
+            {viewingPrescription.prescriptionUrl ? (
+              viewingPrescription.prescriptionUrl.toLowerCase().endsWith('.pdf') ? (
+                <a href={mediaUrl(viewingPrescription.prescriptionUrl)} target="_blank" rel="noopener noreferrer">
+                  Open PDF prescription
+                </a>
+              ) : (
+                <img src={mediaUrl(viewingPrescription.prescriptionUrl)} alt="Prescription" style={{ maxWidth: '100%', maxHeight: '75vh', borderRadius: '8px' }} />
+              )
+            ) : (
+              <p>No prescription was uploaded for this order.</p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ── Scoped CSS overrides ── */}
       <style>{`
@@ -639,6 +897,9 @@ function Orders() {
 
         .order-card.pending { border-left: 4px solid #f59e0b; }
         .order-card.confirmed { border-left: 4px solid #3b82f6; }
+        .order-card.assigned { border-left: 4px solid #3b82f6; }
+        .order-card.preparing { border-left: 4px solid #f59e0b; }
+        .order-card.ready { border-left: 4px solid #10b981; }
         .order-card.dispatched { border-left: 4px solid #6366f1; }
         .order-card.delivered { border-left: 4px solid #10b981; }
         .order-card.rejected { border-left: 4px solid #ef4444; }
@@ -887,6 +1148,123 @@ function Orders() {
           color: #dc2626;
         }
 
+        /* ── Assign to Cashier ── */
+        .assign-controls {
+          align-items: center;
+        }
+
+        .assign-control-left {
+          align-items: center;
+        }
+
+        .assign-select-wrapper {
+          position: relative;
+          min-width: 220px;
+        }
+
+        .assign-select {
+          width: 100%;
+          height: 40px;
+          padding: 0 34px 0 12px;
+          font-size: 13px;
+          font-weight: 500;
+          color: #1e293b;
+          background: #ffffff;
+          border: 1px solid #e2e8f0;
+          border-radius: 8px;
+          cursor: pointer;
+          transition: all 0.15s ease;
+        }
+
+        .assign-select:hover {
+          border-color: #cbd5e1;
+        }
+
+        .assign-select:focus {
+          outline: none;
+          border-color: #10b981;
+          box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
+        }
+
+        .assign-select:disabled {
+          background: #f1f5f9;
+          cursor: not-allowed;
+        }
+
+        .assign-select-wrapper::after {
+          content: "▼";
+          position: absolute;
+          right: 12px;
+          top: 50%;
+          transform: translateY(-50%);
+          font-size: 10px;
+          color: #64748b;
+          pointer-events: none;
+        }
+
+        .assign-option-recommended {
+          color: #059669;
+          font-weight: 600;
+        }
+
+        .btn-assign {
+          border: none;
+          background: #3b82f6;
+          padding: 8px 18px;
+          border-radius: 8px;
+          font-weight: 600;
+          font-size: 13px;
+          color: white;
+          cursor: pointer;
+          box-shadow: 0 2px 6px rgba(59, 130, 246, 0.35);
+          transition: all 0.15s ease;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 4px;
+          white-space: nowrap;
+          height: 40px;
+        }
+
+        .btn-assign:hover:not(:disabled) {
+          transform: translateY(-1px);
+          filter: brightness(1.1);
+        }
+
+        .btn-assign:disabled {
+          background: #9ca3af;
+          box-shadow: none;
+          cursor: not-allowed;
+        }
+
+        .assigned-info {
+          background: #eef2ff;
+          border: 1px solid #c7d2fe;
+          border-radius: 8px;
+          padding: 8px 14px;
+        }
+
+        .assigned-to-text {
+          font-size: 13px;
+          color: #1e1b4b;
+          font-weight: 500;
+        }
+
+        .assigned-to-text strong {
+          color: #1e40af;
+        }
+
+        .waiting-note {
+          font-size: 12px;
+          color: #6b7280;
+          margin-top: 2px;
+        }
+
+        .ready-note {
+          color: #059669;
+          font-weight: 600;
+        }
+
         /* ── Empty State ── */
         .orders-empty-card {
           background: #ffffff;
@@ -975,6 +1353,28 @@ function Orders() {
           }
 
           .card-footer-bar .btn-gradient {
+            width: 100%;
+          }
+
+          .assign-controls {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 8px;
+          }
+
+          .assign-control-left {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 8px;
+          }
+
+          .assign-select-wrapper {
+            min-width: 0;
+            width: 100%;
+          }
+
+          .assign-select,
+          .btn-assign {
             width: 100%;
           }
         }

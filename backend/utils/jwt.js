@@ -46,6 +46,20 @@ export const sendTokenResponse = (user, statusCode, res) => {
         isApproved: user.isApproved,
         documents: user.documents || {},
         rejectionReason: user.rejectionReason || '',
+        // Kept in sync with the GET /auth/me whitelist so the dashboard layouts
+        // can gate on these immediately after login, without a refresh round-trip.
+        // `warnings` belongs here for the same reason: AuthContext.login() seeds
+        // its user straight from this payload, so omitting it left the warning
+        // banner blank until something happened to re-fetch /auth/me.
+        warnings: user.warnings || [],
+        isSuspended: user.isSuspended || false,
+        suspendedAt: user.suspendedAt,
+        suspensionReason: user.suspensionReason || '',
+        isBanned: user.isBanned || false,
+        bannedAt: user.bannedAt,
+        banReason: user.banReason || '',
+        resubmitRequired: user.resubmitRequired || false,
+        resubmitNotes: user.resubmitNotes || '',
     };
 
     res.status(statusCode).cookie('token', token, options).json({

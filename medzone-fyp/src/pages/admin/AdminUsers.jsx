@@ -38,6 +38,19 @@ function AdminUsers() {
         user.email?.toLowerCase().includes(searchTerm.toLowerCase())
     );
 
+    // Derives a real account-status badge instead of hardcoding "Active" for
+    // every row — pharmacists/CEOs awaiting approval and deactivated accounts
+    // both need to be distinguishable to an admin.
+    const getStatusBadge = (u) => {
+        if ((u.role === 'pharmacist' || u.role === 'ceo') && !u.isApproved) {
+            return { label: 'Pending Approval', className: 'pending' };
+        }
+        if (u.isActive === false) {
+            return { label: 'Suspended', className: 'inactive' };
+        }
+        return { label: 'Active', className: 'approved' };
+    };
+
     if (loading) {
         return <div className="admin-loading">Loading...</div>;
     }
@@ -75,7 +88,7 @@ function AdminUsers() {
                     <div className="stat-card success with-icon">
                         <div className="stat-icon-circle icon-green"><i className="bi bi-person-check"></i></div>
                         <div className="stat-info">
-                            <h3>Active Users</h3>
+                            <h3>Customers</h3>
                             <p className="stat-number">{users.filter(u => u.role === 'user').length}</p>
                         </div>
                     </div>
@@ -105,7 +118,9 @@ function AdminUsers() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {filteredUsers.map((user) => (
+                                    {filteredUsers.map((user) => {
+                                        const status = getStatusBadge(user);
+                                        return (
                                         <tr key={user._id}>
                                             <td>{user.name}</td>
                                             <td>{user.email}</td>
@@ -116,10 +131,11 @@ function AdminUsers() {
                                             </td>
                                             <td>{new Date(user.createdAt).toLocaleDateString()}</td>
                                             <td>
-                                                <span className="badge approved">Active</span>
+                                                <span className={`badge ${status.className}`}>{status.label}</span>
                                             </td>
                                         </tr>
-                                    ))}
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>

@@ -81,7 +81,7 @@ const documentUploadFields = [
  *         $ref: '#/components/responses/ServerError'
  */
 // @route   POST /api/auth/signup  @access Public
-router.post('/signup', (req, res, next) => {
+router.post('/signup', authRateLimit({ windowMs: 15 * 60 * 1000, max: 20 }), (req, res, next) => {
     // Pharmacists upload verification documents as multipart/form-data.
     // NOTE: express.json() does NOT parse multipart bodies, so req.body is
     // empty at this point. Check the Content-Type header instead.
@@ -92,8 +92,8 @@ router.post('/signup', (req, res, next) => {
     next();
 }, async (req, res) => {
     try {
-        const { name, email, password, role, pharmacyName, licenseNumber, cnic, address } = req.body;
-        console.log('📝 Signup attempt:', { email, role: role || 'user' });
+        const { name, email, password, role, businessScale, pharmacyName, licenseNumber, cnic, address } = req.body;
+        console.log('📝 Signup attempt:', { email, role: role || 'user', businessScale });
 
         if (!name || !email || !password) {
             console.log('❌ Signup failed: Missing required fields');
@@ -107,13 +107,22 @@ router.post('/signup', (req, res, next) => {
         }
 
         // Registration must never be able to create an administrator account.
-        if (role && !['user', 'pharmacist'].includes(role)) {
+        if (role && !['user', 'pharmacist', 'ceo'].includes(role)) {
             return res.status(400).json({ success: false, message: 'Invalid registration role' });
         }
 
         const userData = { name, email, password, role: role || 'user' };
 
-        if (role === 'pharmacist') {
+        // Phase D: role selection based on businessScale
+        if (businessScale === 'small') {
+            userData.role = 'pharmacist';
+            userData.businessScale = 'small';
+        } else if (businessScale === 'large') {
+            userData.role = 'ceo';
+            userData.businessScale = 'large';
+        }
+
+        if (userData.role === 'pharmacist') {
             if (!pharmacyName || !licenseNumber) {
                 return res.status(400).json({ success: false, message: 'Pharmacists must provide pharmacy name and license number' });
             }
@@ -230,6 +239,31 @@ router.post('/login', authRateLimit(), async (req, res) => {
         if (!isMatch) {
             console.log('❌ Login failed: Invalid password -', email);
             return res.status(401).json({ success: false, message: 'Invalid credentials' });
+        }
+
+        // Enforcement gate. Deliberately placed AFTER the password check so an
+        // unauthenticated caller can't probe an email address to learn whether
+        // that account is banned or suspended — a wrong password still returns
+        // the generic 401 above. A ban supersedes a suspension.
+        if (user.isBanned) {
+            console.log('❌ Login blocked: account banned -', email);
+            return res.status(403).json({
+                success: false,
+                message: 'Your account has been permanently banned.',
+                error: 'Your account has been permanently banned.',
+                reason: user.banReason || '',
+                code: 'ACCOUNT_BANNED',
+            });
+        }
+        if (user.isSuspended) {
+            console.log('❌ Login blocked: account suspended -', email);
+            return res.status(403).json({
+                success: false,
+                message: 'Your account has been suspended.',
+                error: 'Your account has been suspended.',
+                reason: user.suspensionReason || '',
+                code: 'ACCOUNT_SUSPENDED',
+            });
         }
 
         console.log('✅ Login successful:', { email: user.email, role: user.role, isApproved: user.isApproved });
@@ -371,6 +405,20 @@ router.get('/me', protect, async (req, res) => {
                 isApproved: user.isApproved,
                 documents: user.documents || {},
                 rejectionReason: user.rejectionReason || '',
+                isActive: user.isActive,
+                businessScale: user.businessScale,
+                // Admin enforcement + resubmission state — the pharmacist/CEO
+                // layouts gate the whole dashboard on these.
+                warnings: user.warnings || [],
+                isSuspended: user.isSuspended || false,
+                suspendedAt: user.suspendedAt,
+                suspensionReason: user.suspensionReason || '',
+                isBanned: user.isBanned || false,
+                bannedAt: user.bannedAt,
+                banReason: user.banReason || '',
+                resubmitRequired: user.resubmitRequired || false,
+                resubmitNotes: user.resubmitNotes || '',
+                resubmitRequestedAt: user.resubmitRequestedAt,
                 subscriptionPlan: user.subscriptionPlan,
                 subscriptionStatus: user.subscriptionStatus,
                 subscriptionId: user.subscriptionId,
@@ -420,6 +468,9 @@ router.patch('/users/:id', protect, async (req, res) => {
         }
         if (req.body.isApproved === true) {
             updateData.rejectionReason = '';
+            // Approving settles any outstanding resubmission request.
+            updateData.resubmitRequired = false;
+            updateData.resubmitNotes = '';
         }
 
         const user = await User.findByIdAndUpdate(

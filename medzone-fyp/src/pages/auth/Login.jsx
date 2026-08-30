@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+﻿import React, { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { flushSync } from "react-dom";  // <-- FIXED: was "react", now "react-dom"
 import api from "../../services/api";
@@ -12,6 +12,9 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // Suspended/banned accounts get a dedicated box instead of the plain error
+  // strip, so the admin's reason is actually readable. { code, message, reason }
+  const [blockInfo, setBlockInfo] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({ email: "", password: "" });
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -43,7 +46,9 @@ export default function Login() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     setError("");
+    setBlockInfo(null);
 
     // Validate all fields
     const emailErr = validateEmail(email);
@@ -74,11 +79,26 @@ export default function Login() {
         navigate("/pharmacist/dashboard", { replace: true });
       } else if (role === "admin") {
         navigate("/admin/dashboard", { replace: true });
+      } else if (role === "cashier") {
+        navigate("/cashier/pos", { replace: true });
+      } else if (role === "ceo") {
+        navigate("/ceo/dashboard", { replace: true });
       } else {
         navigate("/medzone", { replace: true });
       }
     } catch (err) {
-      setError(err.response?.data?.message || "Login failed");
+      const data = err.response?.data;
+      if (data?.code === "ACCOUNT_SUSPENDED" || data?.code === "ACCOUNT_BANNED") {
+        setBlockInfo({
+          code: data.code,
+          message: data.message || data.error || "Your account is not accessible.",
+          reason: data.reason || "",
+        });
+        setPassword("");
+        setFieldErrors((prev) => ({ ...prev, password: "" }));
+      } else {
+        setError(data?.message || "Login failed");
+      }
     } finally {
       setLoading(false);
     }
@@ -87,10 +107,36 @@ export default function Login() {
   return (
     <div className="auth-container">
       <div className="auth-card">
+        <div className="signup-header">
+          <span className="signup-logo">💊</span>
+          <h1>MeDZone</h1>
+        </div>
         <h2>Welcome Back</h2>
         <p className="auth-subtitle">Login to your MeDZone account</p>
 
         {error && <div className="error-message">{error}</div>}
+
+        {blockInfo && (
+          <div className="account-blocked-box">
+            <div className="account-blocked-title">
+              <span>{blockInfo.code === "ACCOUNT_BANNED" ? "🚫" : "⛔"}</span>
+              <span>
+                {blockInfo.code === "ACCOUNT_BANNED"
+                  ? "Account Permanently Banned"
+                  : "Account Suspended"}
+              </span>
+            </div>
+            <p className="account-blocked-text">{blockInfo.message}</p>
+            {blockInfo.reason && (
+              <p className="account-blocked-reason">
+                <strong>Reason:</strong> {blockInfo.reason}
+              </p>
+            )}
+            {blockInfo.code === "ACCOUNT_SUSPENDED" && (
+              <p className="account-blocked-text">Please contact support.</p>
+            )}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} noValidate>
           <div className="form-group">
@@ -147,7 +193,7 @@ export default function Login() {
           onClick={() => navigate("/medzone")}
           className="btn-guest"
         >
-          🌐 Browse as Guest
+          Browse as Guest
         </button>
 
         <p className="auth-footer">

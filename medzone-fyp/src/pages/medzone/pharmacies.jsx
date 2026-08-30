@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import pharmacyService from "../../services/pharmacy.service";
+import api from "../../services/api";
 import "./user-pharmacies.css";
 
 function Pharmacies() {
@@ -76,16 +77,11 @@ function Pharmacies() {
         }
 
         try {
-          const res = await fetch('http://localhost:5000/api/delivery/route', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              start: [userLon, userLat],
-              end: [lon, lat]
-            })
+          const res = await api.post('/delivery/route', {
+            start: [userLon, userLat],
+            end: [lon, lat]
           });
-
-          const data = await res.json();
+          const data = res.data;
 
           if (data.error) {
             alert("Route error: " + data.error);
@@ -97,8 +93,8 @@ function Pharmacies() {
             `🚗 Distance: ${(data.distanceMeters / 1000).toFixed(1)} km\n` +
             `⏱️ ETA: ${data.durationMinutes} minutes`
           );
-        } catch {
-          alert("Failed to get directions. Is backend running?");
+        } catch (err) {
+          alert(err.response?.data?.error || err.response?.data?.message || "Failed to get directions. Is backend running?");
         }
       },
       () => {

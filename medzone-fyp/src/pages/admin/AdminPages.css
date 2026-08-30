@@ -540,6 +540,10 @@
 .badge.none { background-color: #f3f4f6; color: #374151; }
 .badge.rejected { background-color: #fee2e2; color: #991b1b; }
 .badge.deleted { background-color: #fee2e2; color: #991b1b; }
+.badge.warned { background-color: #fef3c7; color: #92400e; }
+.badge.suspended { background-color: #ffedd5; color: #9a3412; }
+.badge.banned { background-color: #fee2e2; color: #991b1b; }
+.badge.resubmit { background-color: #e0e7ff; color: #3730a3; }
 
 /* No Data */
 .no-data {
@@ -1572,4 +1576,315 @@
     background-color: #dc2626;
     color: white;
     border-color: #dc2626;
+}
+
+/* ===========================================================================
+   PHARMACY RECORDS — card accents, avatar, and two-column detail modal
+   Extends the existing .pharmacist-card / .badge / .btn-approve system rather
+   than introducing a parallel one.
+   =========================================================================== */
+
+/* Top-border accent by account state. Most severe wins, so these are applied
+   in the JSX by a single resolver rather than by stacking classes. */
+.pharmacist-card.state-active { border-top-color: #10b981; }
+.pharmacist-card.state-inactive { border-top-color: #9ca3af; }
+.pharmacist-card.state-warned { border-top-color: #f59e0b; }
+.pharmacist-card.state-suspended { border-top-color: #f97316; }
+.pharmacist-card.state-banned { border-top-color: #ef4444; }
+
+/* Avatar circle with initials — mirrors the Team page's .avatar. */
+.record-card-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    flex: 1;
+}
+
+.record-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 15px;
+    color: #fff;
+    flex-shrink: 0;
+    background: linear-gradient(135deg, #10b981, #059669);
+}
+
+.record-avatar.avatar-inactive { background: #9ca3af; }
+.record-avatar.avatar-suspended { background: linear-gradient(135deg, #fb923c, #ea580c); }
+.record-avatar.avatar-banned { background: linear-gradient(135deg, #f87171, #dc2626); }
+
+.record-avatar-lg {
+    width: 56px;
+    height: 56px;
+    font-size: 19px;
+}
+
+.record-card-name {
+    font-size: 16px;
+    font-weight: 700;
+    color: #111827;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.record-card-sub {
+    font-size: 12px;
+    color: #6b7280;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.record-badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+/* ─── Detail modal ──────────────────────────────────────────────────────────
+   Shell tokens match the Shift History modal on the Team page. */
+.record-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(17, 24, 39, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 20px;
+}
+
+.record-modal {
+    background: #fff;
+    border-radius: 16px;
+    width: 100%;
+    max-width: 900px;
+    max-height: 86vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+}
+
+.record-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 20px;
+    border-bottom: 1px solid #e5e7eb;
+    position: sticky;
+    top: 0;
+    background: #fff;
+    z-index: 1;
+}
+
+.record-modal-close {
+    border: none;
+    background: #f3f4f6;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: #374151;
+    cursor: pointer;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.record-modal-close:hover { background: #e5e7eb; }
+
+.record-modal-body { padding: 16px 20px 20px; }
+
+.record-modal-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    align-items: start;
+}
+
+.record-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.record-section {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+
+.record-section-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #059669;
+    margin: 0 0 10px 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.record-section .info-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 13px;
+    color: #374151;
+    margin: 0 0 6px 0;
+    word-break: break-word;
+}
+
+.record-section .info-row:last-child { margin-bottom: 0; }
+.record-section .info-row i { color: #10b981; flex-shrink: 0; }
+
+/* Document thumbnails */
+.record-doc-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 10px;
+}
+
+.record-doc {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    text-decoration: none;
+    color: #374151;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-align: center;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 8px 6px;
+    transition: all 0.15s ease;
+}
+
+.record-doc:hover {
+    border-color: #10b981;
+    box-shadow: 0 2px 8px rgba(16, 185, 129, 0.15);
+    color: #059669;
+}
+
+.record-doc img {
+    width: 100%;
+    height: 56px;
+    object-fit: cover;
+    border-radius: 6px;
+    display: block;
+}
+
+.record-doc-pdf {
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.9rem;
+    color: #dc2626;
+}
+
+/* Warning history table */
+.record-warn-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.78rem;
+}
+
+.record-warn-table th {
+    text-align: left;
+    color: #6b7280;
+    font-weight: 600;
+    padding: 6px 8px;
+    border-bottom: 1px solid #e5e7eb;
+    white-space: nowrap;
+}
+
+.record-warn-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid #f3f4f6;
+    color: #374151;
+    vertical-align: top;
+}
+
+.record-warn-table tr:last-child td { border-bottom: none; }
+
+/* Action buttons */
+.record-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.record-actions .btn-approve,
+.record-actions .btn-reject,
+.btn-suspend,
+.btn-neutral {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.btn-suspend,
+.btn-neutral {
+    padding: 8px 16px;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.btn-suspend { background: linear-gradient(135deg, #fb923c, #ea580c); }
+.btn-suspend:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+
+.btn-neutral { background: #4b5563; }
+.btn-neutral:hover:not(:disabled) { background: #374151; transform: translateY(-1px); }
+
+.btn-suspend:disabled,
+.btn-neutral:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.record-reset-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.record-reset-row input {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    font-size: 0.85rem;
+    font-family: inherit;
+}
+
+.record-reset-row input:focus {
+    outline: none;
+    border-color: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
+}
+
+@media (max-width: 767px) {
+    .record-modal-grid {
+        grid-template-columns: 1fr;
+    }
 }

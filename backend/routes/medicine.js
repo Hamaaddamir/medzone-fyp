@@ -2,7 +2,9 @@ import express from 'express';
 import Medicine from '../models/Medicine.js';
 import User from '../models/User.js';
 import { protect, authorize, checkApproval } from '../middleware/auth.js';
+import { requireSubscription } from '../middleware/subscriptionGate.js';
 import { uploadMedicineImage } from '../middleware/upload.js';
+import { customerExpiryCutoff } from '../utils/expiryChecker.js';
 
 const router = express.Router();
 
@@ -69,7 +71,10 @@ const haversineKm = (lat1, lon1, lat2, lon2) => {
 router.get('/search', async (req, res) => {
     try {
         const { q, sort, inStock, category } = req.query;
-        let query = { isEmergency: { $ne: true } };
+        let query = {
+            isEmergency: { $ne: true },
+            expiryDate: { $gte: customerExpiryCutoff() },
+        };
 
         // Text search
         if (typeof q === 'string' && q.trim()) {
@@ -131,7 +136,8 @@ router.get('/compare/:name', async (req, res) => {
         
         const medicines = await Medicine.find({
             name: { $regex: medicineName, $options: 'i' },
-            stockQuantity: { $gt: 0 }
+            stockQuantity: { $gt: 0 },
+            expiryDate: { $gte: customerExpiryCutoff() },
         })
         .populate({ path: 'pharmacistId', select: 'pharmacyName name licenseNumber address', match: { role: 'pharmacist', isApproved: true } })
         .sort({ price: 1 }); // Cheapest first
@@ -216,6 +222,7 @@ router.get('/best-deals', async (req, res) => {
         const medicines = await Medicine.find({
             name: { $regex: searchTerm, $options: 'i' },
             pharmacistId: { $in: validIds },
+            expiryDate: { $gte: customerExpiryCutoff() },
         });
         console.log('>>> Medicines found (no populate):', medicines.length);
 
@@ -247,6 +254,7 @@ router.get('/best-deals', async (req, res) => {
                 effectiveCost,
                 timeMinutes,
                 inStock: med.stockQuantity > 0,
+                prescriptionRequired: !!med.prescriptionRequired,
                 openingTime: pharmacy.openingTime,
                 closingTime: pharmacy.closingTime,
                 latitude: pharmacy.latitude,
@@ -302,7 +310,11 @@ router.get('/best-deals', async (req, res) => {
  */
 router.get('/emergency', async (req, res) => {
     try {
-        const medicines = await Medicine.find({ isEmergency: true, stockQuantity: { $gt: 0 } })
+        const medicines = await Medicine.find({
+            isEmergency: true,
+            stockQuantity: { $gt: 0 },
+            expiryDate: { $gte: customerExpiryCutoff() },
+        })
             .populate({ path: 'pharmacistId', select: 'pharmacyName name', match: { role: 'pharmacist', isApproved: true } })
             .sort({ createdAt: -1 });
         const availableMedicines = medicines.filter((medicine) => medicine.pharmacistId);
@@ -436,7 +448,7 @@ router.get('/', async (req, res) => {
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
-router.post('/', uploadMedicineImage.single('image'), async (req, res) => {
+router.post('/', requireSubscription, uploadMedicineImage.single('image'), async (req, res) => {
     try {
         const medicineData = {
             name: req.body.name,
@@ -446,6 +458,7 @@ router.post('/', uploadMedicineImage.single('image'), async (req, res) => {
             isEmergency: parseBoolean(req.body.isEmergency),
             category: req.body.category,
             expiryDate: req.body.expiryDate,
+            batchNumber: req.body.batchNumber,
             description: req.body.description || '',
             image: toImageUrl(req.file),
             pharmacistId: req.user.id,
@@ -454,6 +467,54 @@ router.post('/', uploadMedicineImage.single('image'), async (req, res) => {
         res.status(201).json({ success: true, data: medicine, message: 'Medicine added successfully' });
     } catch (error) {
         res.status(400).json({ success: false, message: 'Failed to add medicine', error: error.message });
+    }
+});
+
+/**
+ * @swagger
+ * /api/medicines/expiry-alerts:
+ *   get:
+ *     summary: Medicines nearing expiry for this pharmacist's own branch
+ *     tags: [Medicines]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: days
+ *         schema: { type: integer, enum: [30, 60, 90] }
+ *     responses:
+ *       200:
+ *         description: Expiring medicines for the manager's branch
+ *       500:
+ *         $ref: '#/components/responses/ServerError'
+ */
+router.get('/expiry-alerts', protect, authorize('pharmacist'), async (req, res) => {
+    try {
+        const allowed = [30, 60, 90];
+        const days = allowed.includes(Number(req.query.days)) ? Number(req.query.days) : 90;
+        const now = new Date();
+        const end = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+        const DAY = 24 * 60 * 60 * 1000;
+
+        const medicines = await Medicine.find({
+            pharmacistId: req.user.id,
+            expiryDate: { $exists: true, $gte: now, $lte: end },
+        })
+            .sort({ expiryDate: 1 })
+            .select('_id name batchNumber stockQuantity expiryDate');
+
+        const data = medicines.map((med) => ({
+            _id: med._id,
+            name: med.name,
+            batchNumber: med.batchNumber || null,
+            stockQuantity: med.stockQuantity,
+            expiryDate: med.expiryDate,
+            daysLeft: Math.ceil(((new Date(med.expiryDate)).getTime() - now.getTime()) / DAY),
+        }));
+
+        res.json({ success: true, count: data.length, data });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to fetch expiry alerts', error: error.message });
     }
 });
 
@@ -534,7 +595,7 @@ router.post('/', uploadMedicineImage.single('image'), async (req, res) => {
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
-router.put('/:id', uploadMedicineImage.single('image'), async (req, res) => {
+router.put('/:id', requireSubscription, uploadMedicineImage.single('image'), async (req, res) => {
     try {
         let medicine = await Medicine.findById(req.params.id);
         if (!medicine) return res.status(404).json({ success: false, message: 'Medicine not found' });
@@ -549,6 +610,7 @@ router.put('/:id', uploadMedicineImage.single('image'), async (req, res) => {
             isEmergency: req.body.isEmergency !== undefined ? parseBoolean(req.body.isEmergency) : medicine.isEmergency,
             category: req.body.category ?? medicine.category,
             expiryDate: req.body.expiryDate ?? medicine.expiryDate,
+            batchNumber: req.body.batchNumber ?? medicine.batchNumber,
             description: req.body.description ?? medicine.description,
             image: req.file ? toImageUrl(req.file) : medicine.image,
         };
@@ -595,7 +657,7 @@ router.put('/:id', uploadMedicineImage.single('image'), async (req, res) => {
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireSubscription, async (req, res) => {
     try {
         const medicine = await Medicine.findById(req.params.id);
         if (!medicine) return res.status(404).json({ success: false, message: 'Medicine not found' });

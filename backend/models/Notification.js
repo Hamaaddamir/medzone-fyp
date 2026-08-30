@@ -17,6 +17,9 @@ const notificationSchema = new mongoose.Schema(
                 'order_delivered',
                 'order_rejected',
                 'order_placed',
+                // Admin enforcement, so a warning reaches the notification bell
+                // and not just the dashboard banner + email.
+                'account_warning',
             ],
             required: true,
         },

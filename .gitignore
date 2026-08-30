@@ -38,3 +38,8 @@ logs/
 
 # Local corrupted git backup (do not push)
 .git.corrupted-backup/
+
+# Local assistant settings and one-off development scripts
+.claude/
+/_patch_*.py
+/medzone

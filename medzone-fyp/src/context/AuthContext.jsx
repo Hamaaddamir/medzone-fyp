@@ -18,6 +18,17 @@ export function AuthProvider({ children }) {
     return () => { active = false; };
   }, []);
 
+  // Re-fetches the current user from the backend (e.g. after a Stripe
+  // subscription payment so isSubscribed/subscriptionExpiry aren't stale).
+  const refreshUser = async () => {
+    try {
+      const response = await api.get("/auth/me");
+      setUser(response.data.user || null);
+    } catch {
+      // Ignore — keep existing user state on a transient failure
+    }
+  };
+
   const login = ({ user: newUser }) => {
     const fullUser = newUser?.user || newUser;
     if (!fullUser) return null;
@@ -89,7 +100,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated, loading, login, signup, updateUser, logout }}>
+    <AuthContext.Provider value={{ user, isAuthenticated, loading, login, signup, updateUser, refreshUser, logout }}>
       {children}
     </AuthContext.Provider>
   );

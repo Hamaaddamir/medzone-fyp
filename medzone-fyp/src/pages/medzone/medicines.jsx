@@ -1,9 +1,12 @@
 import { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import api from "../../services/api";
+import { useCart } from "../../context/CartContext";
+import api, { mediaUrl } from "../../services/api";
 import medicineService from "../../services/medicine.service";
 import orderService from "../../services/order.service";
+import PrescriptionUpload from "../../components/medzone/PrescriptionUpload";
+import { formatExpiry, expiryTone } from "../../utils/expiry";
 import "./user-medicines.css";
 import "./auth-guard.css";
 
@@ -13,14 +16,11 @@ function Medicines() {
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const { addToCart } = useCart();
   const initialQuery = location.state?.query || "";
 
   // Resolve backend-relative image paths to full URLs
-  const getMediaUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    return `http://localhost:5000${url}`;
-  };
+  const getMediaUrl = (url) => mediaUrl(url);
 
   const [medicines, setMedicines]   = useState([]);
   const [filtered, setFiltered]     = useState([]);
@@ -39,6 +39,7 @@ function Medicines() {
   const [orderLoading, setOrderLoading] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState("");
   const [orderError, setOrderError]     = useState("");
+  const [prescriptionUrl, setPrescriptionUrl] = useState("");
 
   // Guest auth-guard modal
   const [showAuthGuard, setShowAuthGuard] = useState(false);
@@ -97,6 +98,7 @@ function Medicines() {
     setSelectedMed(med);
     setOrderSuccess("");
     setOrderError("");
+    setPrescriptionUrl("");
     setShowModal(true);
   };
 
@@ -111,6 +113,10 @@ function Medicines() {
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
+    if (selectedMed.prescriptionRequired && !prescriptionUrl) {
+      setOrderError("Please upload a prescription for this medicine.");
+      return;
+    }
     setOrderLoading(true);
     setOrderError("");
     setOrderSuccess("");
@@ -152,6 +158,7 @@ function Medicines() {
           cancelUrl: `${window.location.origin}/payment-cancelled`,
           deliveryAddress,
           contactNumber: orderForm.contactNumber,
+          prescriptionUrl,
         });
 
         // Redirect to Stripe Checkout
@@ -170,6 +177,7 @@ function Medicines() {
         deliveryAddress,
         contactNumber: orderForm.contactNumber,
         paymentMethod: "COD",
+        prescriptionUrl,
       };
 
       await orderService.placeOrder(payload);
@@ -330,6 +338,11 @@ function Medicines() {
                     {med.prescriptionRequired && (
                       <span className="badge-prescription">Rx Required</span>
                     )}
+                    {expiryTone(med.expiryDate) && (
+                      <span className={`badge-expiry-${expiryTone(med.expiryDate) === "ok" ? "ok" : "soon"}`}>
+                        {formatExpiry(med.expiryDate)}
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -375,11 +388,27 @@ function Medicines() {
                     <button
                       className="btn-add-to-order"
                       disabled={outOfStock}
-                      onClick={() => openOrderModal(med)}
+                      onClick={() => {
+                        if (!isAuthenticated) {
+                          setShowAuthGuard(true);
+                          return;
+                        }
+                        addToCart(med.pharmacistId?._id || med.pharmacistId, med.pharmacistId?.pharmacyName || "Pharmacy", med, quantities[med._id] || 1);
+                        alert("Added to cart");
+                      }}
                     >
-                      {outOfStock ? "Out of Stock" : "Order Now"}
+                      {outOfStock ? "Out of Stock" : "Add to Cart"}
                     </button>
                   </div>
+                  {!outOfStock && (
+                    <button
+                      type="button"
+                      onClick={() => openOrderModal(med)}
+                      style={{ display: "block", width: "100%", textAlign: "center", background: "none", border: "none", color: "#059669", fontSize: "0.82rem", fontWeight: 600, marginTop: "6px", cursor: "pointer" }}
+                    >
+                      Buy Now
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -519,10 +548,14 @@ function Medicines() {
                   )}
                 </div>
 
+                {selectedMed.prescriptionRequired && (
+                  <PrescriptionUpload prescriptionUrl={prescriptionUrl} onChange={setPrescriptionUrl} />
+                )}
+
                 <button
                   type="submit"
                   className="btn-place-order"
-                  disabled={orderLoading || !!orderSuccess}
+                  disabled={orderLoading || !!orderSuccess || (selectedMed.prescriptionRequired && !prescriptionUrl)}
                 >
                   {orderLoading
                     ? (orderForm.paymentMethod === "Online" ? "Redirecting to Stripe…" : "Placing Order…")

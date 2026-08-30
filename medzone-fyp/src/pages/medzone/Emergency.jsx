@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import api from "../../services/api";
+import api, { mediaUrl } from "../../services/api";
 import medicineService from "../../services/medicine.service";
 import orderService from "../../services/order.service";
+import PrescriptionUpload from "../../components/medzone/PrescriptionUpload";
+import { formatExpiry, expiryTone } from "../../utils/expiry";
 import "./user-emergency.css";
 import "./user-medicines.css";
 import "./auth-guard.css";
@@ -25,6 +27,7 @@ function Emergency() {
   const [orderLoading, setOrderLoading] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState("");
   const [orderError, setOrderError] = useState("");
+  const [prescriptionUrl, setPrescriptionUrl] = useState("");
 
   // Guest auth guard
   const [showAuthGuard, setShowAuthGuard] = useState(false);
@@ -64,6 +67,7 @@ function Emergency() {
     setSelectedMed(med);
     setOrderSuccess("");
     setOrderError("");
+    setPrescriptionUrl("");
     setShowModal(true);
   };
 
@@ -73,6 +77,10 @@ function Emergency() {
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
+    if (selectedMed.prescriptionRequired && !prescriptionUrl) {
+      setOrderError("Please upload a prescription for this medicine.");
+      return;
+    }
     setOrderLoading(true);
     setOrderError("");
     setOrderSuccess("");
@@ -107,6 +115,7 @@ function Emergency() {
           cancelUrl: `${window.location.origin}/payment-cancelled`,
           deliveryAddress,
           contactNumber: orderForm.contactNumber,
+          prescriptionUrl,
         });
 
         // Redirect to Stripe Checkout
@@ -120,6 +129,7 @@ function Emergency() {
         deliveryAddress,
         contactNumber: orderForm.contactNumber,
         paymentMethod: "COD",
+        prescriptionUrl,
       });
       setOrderSuccess("🎉 Emergency order placed! Priority delivery activated.");
       const response = await medicineService.getEmergencyMedicines();
@@ -204,10 +214,15 @@ function Emergency() {
               <div className="emergency-card" key={med._id}>
                 <span className="emergency-badge-priority">🚨 Priority</span>
                 <div className="med-card-image">
-                  {med.image ? <img src={med.image} alt={med.name} /> : <span className="med-placeholder-icon">💊</span>}
+                  {med.image ? <img src={mediaUrl(med.image)} alt={med.name} /> : <span className="med-placeholder-icon">💊</span>}
                   <div className="med-badges">
                     {isLowStock && !outOfStock && <span className="badge-low-stock">Low Stock</span>}
                     {med.prescriptionRequired && <span className="badge-prescription">Rx Required</span>}
+                    {expiryTone(med.expiryDate) && (
+                      <span className={`badge-expiry-${expiryTone(med.expiryDate) === "ok" ? "ok" : "soon"}`}>
+                        {formatExpiry(med.expiryDate)}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="med-card-body">
@@ -298,7 +313,11 @@ function Emergency() {
                     </p>
                   )}
                 </div>
-                <button type="submit" className="btn-place-order" disabled={orderLoading || !!orderSuccess} style={{ background: orderLoading || orderSuccess ? undefined : "linear-gradient(135deg, #dc2626, #ef4444)", boxShadow: "0 6px 20px rgba(220,38,38,0.3)" }}>
+                {selectedMed.prescriptionRequired && (
+                  <PrescriptionUpload prescriptionUrl={prescriptionUrl} onChange={setPrescriptionUrl} />
+                )}
+
+                <button type="submit" className="btn-place-order" disabled={orderLoading || !!orderSuccess || (selectedMed.prescriptionRequired && !prescriptionUrl)} style={{ background: orderLoading || orderSuccess ? undefined : "linear-gradient(135deg, #dc2626, #ef4444)", boxShadow: "0 6px 20px rgba(220,38,38,0.3)" }}>
                   {orderLoading
                     ? (orderForm.paymentMethod === "Online" ? "Redirecting to Stripe…" : "Placing Order…")
                     : `🚨 Confirm Emergency Order — Rs. ${orderTotal}`}

@@ -30,6 +30,10 @@ const medicineSchema = new mongoose.Schema({
         type: Date,
         required: [true, 'Expiry date is required'],
     },
+    batchNumber: {
+        type: String,
+        trim: true,
+    },
     image: {
         type: String,
         default: '',

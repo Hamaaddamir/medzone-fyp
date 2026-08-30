@@ -1,16 +1,44 @@
-# React + Vite
+# MedZone
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+MedZone is a full-stack pharmacy platform that connects customers, pharmacists, cashiers, administrators, and CEO/branch-management roles. It combines online medicine ordering with a pharmacy management system (PMS) and an in-store point of sale (POS) workflow.
 
-Currently, two official plugins are available:
+## What’s New
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+### Pharmacy Management System (PMS)
 
-## React Compiler
+- Pharmacist dashboard for inventory, medicines, orders, billing, notifications, and subscription management.
+- Employee and cashier management, including account activation, password reset, and role-based access.
+- Multi-branch workflow with branch requests and CEO oversight.
+- Inventory controls for stock, batches, medicine expiry dates, low-stock visibility, and automated expiry alerts.
+- Order assignment and status workflow between pharmacists and cashiers, with real-time notifications.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### Point of Sale (POS)
 
-## Expanding the ESLint configuration
+- Dedicated cashier workspace with secure role-based access.
+- Clock-in and clock-out shifts before processing sales.
+- Medicine search, cart management, quantity controls, stock validation, and cash sale creation.
+- Printable sale receipts and cashier sales/order history.
+- Preparation and ready-status handling for orders assigned to a cashier.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+### Customer and Administration Improvements
+
+- Customer medicine browsing, pharmacy discovery, prescription upload, checkout, payment status screens, and order tracking.
+- Expiry-aware medicine listings so expired inventory is not exposed to customers.
+- Admin features for pharmacy and user management, reviews, payments, branch requests, shifts, and pharmacy records.
+- Improved authentication, account-status handling, navigation, dashboards, and responsive UI styling.
+
+## Technology
+
+- Frontend: React + Vite
+- Backend: Node.js + Express + MongoDB
+- Real-time events: Socket.IO
+
+## Project Structure
+
+- `medzone-fyp/` — React web application.
+- `backend/` — Express API, database models, authentication, and business logic.
+- `ai-backend/` — AI assistant service.
+
+## Setup
+
+Configure each service with its own local `.env` file. These files are intentionally excluded from version control. Install dependencies in the relevant frontend/backend directories, then run their development scripts.

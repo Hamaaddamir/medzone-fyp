@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import api from '../../services/api';
+import api, { mediaUrl } from '../../services/api';
 import './AdminPages.css';
 
 // Document fields shown in pending pharmacist cards
@@ -123,7 +123,7 @@ function AdminPharmacies() {
                                                 if (!docPath) return null;
                                                 const isPdf = docPath.toLowerCase().endsWith('.pdf');
                                                 const fileName = docPath.split('/').pop();
-                                                const fullUrl = `http://localhost:5000${docPath}`;
+                                                const fullUrl = mediaUrl(docPath);
                                                 return (
                                                     <div key={key} className="pending-doc-row">
                                                         <span className="pending-doc-label">{label}</span>

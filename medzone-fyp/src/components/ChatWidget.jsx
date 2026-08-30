@@ -86,11 +86,13 @@ const ChatWidget = () => {
       const { medicine, rankedPharmacies } = context;
       let botMessage;
 
-      // A) Filter out bad data
+      // A) Filter out bad data — and out-of-stock pharmacies, since a price
+      // greater than 0 doesn't mean the medicine is actually available.
       const validDeals = (rankedPharmacies || []).filter(p =>
         p.distanceKm <= 50 &&
         p.address && p.address !== 'undefined' &&
-        p.price > 0
+        p.price > 0 &&
+        p.inStock !== false
       );
 
       // B) Show only top 3

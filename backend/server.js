@@ -2,10 +2,14 @@ import express from 'express';
 import { createServer } from 'http';
 import dotenv from 'dotenv';
 import cors from 'cors';
+import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import path from 'path';
+import fs from 'fs';
 import swaggerUi from 'swagger-ui-express';
 import connectDB from './config/db.js';
+import Order from './models/Order.js';
+import { protect } from './middleware/auth.js';
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
 import medicineRoutes from './routes/medicine.js';
@@ -16,14 +20,21 @@ import notificationRoutes from './routes/notification.js';
 import deliveryRoutes from './routes/delivery.js'; // 👈 ADDED THIS LINE
 import reviewsRoutes from './routes/reviews.js';
 import paymentsRouter, { webhookHandler } from './routes/payments.js';
+import cashierRoutes from './routes/cashier.js';
+import employeesRoutes from './routes/employees.js';
+import ceoRoutes from './routes/ceo.js';
+import branchRequestsRoutes from './routes/branchRequests.js';
 import { initSocket } from './socket.js';
+import { startExpiryChecker } from './utils/expiryChecker.js';
 import swaggerSpec from './swagger.js';
 
 // Load env vars
 dotenv.config();
 
-// Connect to database
-connectDB();
+// Connect to database, then schedule the nightly expiry sweep. connectDB()
+// exits the process on failure, so the cron only ever starts against a live
+// connection — and only once, since this module is evaluated a single time.
+connectDB().then(() => startExpiryChecker());
 
 const app = express();
 
@@ -40,6 +51,12 @@ const corsOptions = {
     allowedHeaders: ['Content-Type', 'Authorization'],
 };
 
+// Security headers. CSP is disabled because it would need a bespoke policy to
+// avoid breaking the Swagger UI page (served by this same app) — the other
+// protections (X-Content-Type-Options, X-Frame-Options, HSTS, Referrer-Policy,
+// etc.) apply as-is.
+app.use(helmet({ contentSecurityPolicy: false }));
+
 app.use(cors(corsOptions));
 
 // Stripe webhook — MUST be raw body, BEFORE express.json()
@@ -48,10 +65,63 @@ app.use('/api/webhooks/stripe', express.raw({ type: 'application/json' }), webho
 // Body parser middleware (registered AFTER webhook route)
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use('/uploads', express.static(path.resolve('uploads')));
 
-// Cookie parser middleware
+// Cookie parser middleware — must come before any route that uses `protect`
+// (protect reads req.cookies.token).
 app.use(cookieParser());
+
+// Prescription files are private: only the customer who uploaded one, the
+// pharmacist who received the order, or an admin may view it. This route is
+// registered BEFORE the generic /uploads static mount below so it intercepts
+// /uploads/prescriptions/* requests first; everything else under /uploads
+// (medicine images, chat images, verification documents) stays publicly
+// static, unchanged.
+const PRESCRIPTIONS_DIR = path.resolve('uploads', 'prescriptions');
+const PRESCRIPTION_CONTENT_TYPES = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.pdf': 'application/pdf',
+};
+app.get('/uploads/prescriptions/:filename', protect, async (req, res) => {
+    try {
+        const { filename } = req.params;
+        // Filenames come from multer (see middleware/upload.js) and never
+        // contain path separators, but reject anything unexpected outright.
+        if (!/^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|pdf)$/i.test(filename)) {
+            return res.status(400).json({ success: false, message: 'Invalid filename' });
+        }
+
+        const order = await Order.findOne({ prescriptionUrl: { $regex: `${filename}$` } });
+        if (!order) {
+            return res.status(404).json({ success: false, message: 'Prescription not found' });
+        }
+
+        const userId = req.user.id;
+        const isOwner = order.customerId?.toString() === userId;
+        const isReceivingPharmacist = req.user.role === 'pharmacist' && order.pharmacistId?.toString() === userId;
+        const isAdmin = req.user.role === 'admin';
+        if (!isOwner && !isReceivingPharmacist && !isAdmin) {
+            return res.status(403).json({ success: false, message: 'Not authorized to view this prescription' });
+        }
+
+        const filePath = path.join(PRESCRIPTIONS_DIR, filename);
+        if (!fs.existsSync(filePath)) {
+            return res.status(404).json({ success: false, message: 'Prescription file not found' });
+        }
+
+        const ext = path.extname(filename).toLowerCase();
+        const contentType = PRESCRIPTION_CONTENT_TYPES[ext] || 'application/octet-stream';
+        const disposition = ext === '.pdf' ? 'attachment' : 'inline';
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Content-Disposition', `${disposition}; filename="${filename}"`);
+        fs.createReadStream(filePath).pipe(res);
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to load prescription', error: error.message });
+    }
+});
+
+app.use('/uploads', express.static(path.resolve('uploads')));
 
 // ─── Swagger UI ────────────────────────────────────────────────────────────
 /**
@@ -118,6 +188,10 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/delivery', deliveryRoutes); // 👈 ADDED THIS LINE
 app.use('/api/reviews', reviewsRoutes);
 app.use('/api/payments', paymentsRouter);
+app.use('/api/cashier', cashierRoutes);
+app.use('/api/employees', employeesRoutes);
+app.use('/api/ceo', ceoRoutes);
+app.use('/api/branch-requests', branchRequestsRoutes);
 
 // ✅ Health check endpoint
 app.get('/', (req, res) => {

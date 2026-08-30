@@ -7,7 +7,7 @@ import './payment.css';
 const PaymentSuccess = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const sessionId = searchParams.get('session_id');
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState(null);
@@ -15,15 +15,17 @@ const PaymentSuccess = () => {
 
   const isPharmacist = user?.role === 'pharmacist';
   const isAdmin = user?.role === 'admin';
+  const isCeo = user?.role === 'ceo';
 
   const getHomePath = () => {
     if (isPharmacist) return '/pharmacist/dashboard';
+    if (isCeo) return '/ceo/dashboard';
     if (isAdmin) return '/admin/dashboard';
     return '/medzone/home';
   };
 
   const getPrimaryLabel = () => {
-    if (isPharmacist || isAdmin) return 'Go to Dashboard';
+    if (isPharmacist || isCeo || isAdmin) return 'Go to Dashboard';
     return 'Go to Home';
   };
 
@@ -40,6 +42,9 @@ const PaymentSuccess = () => {
           params: { session_id: sessionId },
         });
         setStatus(res.data);
+        // Refresh the in-memory user so subscription fields (isSubscribed,
+        // subscriptionExpiry) reflect what the webhook just wrote to the DB.
+        await refreshUser();
       } catch (err) {
         console.error(err);
         setError(err.response?.data?.message || 'Could not verify payment status.');
@@ -49,6 +54,7 @@ const PaymentSuccess = () => {
     };
 
     checkStatus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
   if (loading) {

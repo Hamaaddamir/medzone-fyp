@@ -1,6 +1,7 @@
 import { io } from 'socket.io-client';
+import { BACKEND_ORIGIN } from './api';
 
-const SOCKET_URL = 'http://localhost:5000';
+const SOCKET_URL = BACKEND_ORIGIN;
 
 let socket = null;
 

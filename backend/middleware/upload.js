@@ -73,3 +73,15 @@ export const uploadDocuments = multer({
     },
 });
 
+// ─── Prescription uploads (customer order verification) ───────────────────
+// dest: uploads/prescriptions/
+// fileFilter: only jpg/jpeg/png/pdf
+// limits: 5MB
+export const uploadPrescription = multer({
+    storage: buildStorage('prescriptions'),
+    fileFilter: documentFileFilter,
+    limits: {
+        fileSize: 5 * 1024 * 1024, // 5MB
+    },
+});
+

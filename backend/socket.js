@@ -68,6 +68,24 @@ export const initSocket = (server) => {
             socket.join(`pharmacy_${userId}`);
         }
 
+        // Cashiers also join their manager's pharmacy room for real-time updates
+        if (socket.user.role === 'cashier' && socket.user.parentId) {
+            socket.join(`pharmacy_${socket.user.parentId}`);
+        }
+
+        // Explicitly join a pharmacy inventory room — only the pharmacy's own
+        // pharmacist or one of its cashiers may join (prevents any authenticated
+        // socket from snooping on another pharmacy's real-time inventory/orders
+        // by supplying an arbitrary managerId, since pharmacy IDs are public).
+        socket.on('join_pharmacy_inventory', (managerId) => {
+            if (!managerId) return;
+            const isOwnPharmacy = socket.user.role === 'pharmacist' && String(managerId) === userId;
+            const isOwnCashier = socket.user.role === 'cashier' && String(socket.user.parentId) === String(managerId);
+            if (isOwnPharmacy || isOwnCashier) {
+                socket.join(`pharmacy_${managerId}`);
+            }
+        });
+
         // Broadcast online status
         io.emit('onlineUsers', Array.from(onlineUsers.keys()));
 

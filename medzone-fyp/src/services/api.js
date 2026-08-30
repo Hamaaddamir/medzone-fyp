@@ -1,7 +1,17 @@
 import axios from "axios";
 
-// Backend URL — change only if your backend runs on different port
-const BACKEND_URL = "http://localhost:5000/api"; // ✅ Added /api
+// Backend origin — override with VITE_API_URL in production deployments
+// (defaults to localhost for local development).
+export const BACKEND_ORIGIN = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const BACKEND_URL = `${BACKEND_ORIGIN}/api`;
+
+// Prefixes a backend-relative path (e.g. "/uploads/documents/x.pdf") with the
+// backend origin so uploaded files resolve correctly in any environment.
+export const mediaUrl = (path) => {
+  if (!path) return "";
+  if (path.startsWith("http://") || path.startsWith("https://")) return path;
+  return `${BACKEND_ORIGIN}${path}`;
+};
 
 const api = axios.create({
   baseURL: BACKEND_URL,
@@ -25,16 +35,41 @@ api.interceptors.response.use(
       sessionStorage.removeItem("authUser");
       localStorage.removeItem("authUser");
 
-      // Prevent redirecting when a guest is on a public page or when trying to validate an old/expired token on startup
+      // Prevent redirecting when a guest is on a public page or when trying to validate an old/expired token on startup.
+      // Only the genuinely public /medzone/* sub-routes are listed here — a 401
+      // on a protected one (profile, track-order, notifications, chats) should
+      // still redirect, otherwise the user is left on a page expecting auth
+      // with no session and no way back to /login.
+      const publicMedzonePrefixes = ["/medzone/pharmacies", "/medzone/medicines", "/medzone/about", "/medzone/emergency", "/medzone/explore-map"];
       const publicPaths = ["/medzone", "/login", "/signup", "/login-admin", "/admin-login", "/"];
-      const isPublicPath = publicPaths.some(path =>
-        window.location.pathname === path || window.location.pathname.startsWith("/medzone/")
-      );
+      const isPublicPath =
+        publicPaths.includes(window.location.pathname) ||
+        publicMedzonePrefixes.some(prefix => window.location.pathname.startsWith(prefix));
 
       if (!isPublicPath) {
         window.location.href = "/login";
       }
     }
+
+    // An admin suspending or banning an account mid-session: the backend's
+    // protect middleware starts returning this code, so evict the stale session
+    // instead of leaving the user on a dashboard where every call fails.
+    // Scoped to these two codes only, so ordinary 403s (role/approval/
+    // subscription guards) still fall through to their caller unchanged.
+    const blockCode = error.response?.data?.code;
+    const isBlocked = blockCode === "ACCOUNT_SUSPENDED" || blockCode === "ACCOUNT_BANNED";
+    // The login request itself answers with these codes too — Login.jsx renders
+    // that response, so redirecting here would wipe the message it needs.
+    const isLoginRequest = error.config?.url?.includes("/auth/login");
+
+    if (error.response?.status === 403 && isBlocked && !isLoginRequest) {
+      sessionStorage.removeItem("authUser");
+      localStorage.removeItem("authUser");
+      if (window.location.pathname !== "/login") {
+        window.location.href = "/login";
+      }
+    }
+
     return Promise.reject(error);
   }
 );

@@ -1,8 +1,11 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import api from "../../services/api";
+import api, { mediaUrl } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
+import { useCart } from "../../context/CartContext";
 import PharmacyMap from "../../components/PharmacyMap";
+import PrescriptionUpload from "../../components/medzone/PrescriptionUpload";
+import { formatExpiry, expiryTone } from "../../utils/expiry";
 import "./user-pharmacies.css";
 import "./user-medicines.css";
 
@@ -44,6 +47,8 @@ function PharmacyDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { addToCart } = useCart();
+  const [cardQuantities, setCardQuantities] = useState({});
 
   const [pharmacy, setPharmacy] = useState(null);
   const [mappedPharmacy, setMappedPharmacy] = useState(null);
@@ -64,21 +69,27 @@ function PharmacyDetail() {
   // Order state
   const [selectedMedicine, setSelectedMedicine] = useState(null);
   const [orderQuantity, setOrderQuantity] = useState(1);
-  const [orderAddress, setOrderAddress] = useState("");
+  const [orderAddress, setOrderAddress] = useState({ street: "", city: "", state: "", zipCode: "" });
   const [orderContact, setOrderContact] = useState("");
   const [orderPaymentMethod, setOrderPaymentMethod] = useState("cod");
   const [placingOrder, setPlacingOrder] = useState(false);
+  const [prescriptionUrl, setPrescriptionUrl] = useState("");
 
-  const getMediaUrl = (url) => {
-    if (!url) return "";
-    if (url.startsWith("http://") || url.startsWith("https://")) return url;
-    return `http://localhost:5000${url}`;
+  const handleOrderAddressChange = (field, value) => {
+    setOrderAddress((prev) => ({ ...prev, [field]: value }));
   };
 
-  const fetchReviews = async () => {
+  const getMediaUrl = (url) => mediaUrl(url);
+
+  // `ignoreRef`, when passed, lets a stale in-flight request (e.g. from a
+  // pharmacy detail page the user has already navigated away from) skip
+  // applying its result — otherwise a slow response for pharmacy A can
+  // resolve after a faster one for pharmacy B and overwrite its data.
+  const fetchReviews = async (ignoreRef) => {
     try {
       setReviewsLoading(true);
       const res = await api.get(`/reviews/pharmacy/${id}`);
+      if (ignoreRef?.current) return;
       const data = res.data?.data || [];
       setReviews(data);
       // If logged-in customer already reviewed this pharmacy, hide the form
@@ -86,13 +97,13 @@ function PharmacyDetail() {
         setAlreadyReviewed(true);
       }
     } catch {
-      setReviews([]);
+      if (!ignoreRef?.current) setReviews([]);
     } finally {
-      setReviewsLoading(false);
+      if (!ignoreRef?.current) setReviewsLoading(false);
     }
   };
 
-  const fetchData = async () => {
+  const fetchData = async (ignoreRef) => {
     try {
       setLoading(true);
       setError("");
@@ -102,6 +113,7 @@ function PharmacyDetail() {
         api.get("/pharmacies"),
         api.get(`/pharmacies/${id}/medicines`),
       ]);
+      if (ignoreRef?.current) return;
 
       const pharmacies = pharmaciesRes.data?.data || [];
       const found = pharmacies.find((p) => p._id === id);
@@ -117,21 +129,26 @@ function PharmacyDetail() {
       let enriched = { ...found };
       if (!enriched.latitude && !enriched.longitude && enriched.address) {
         const coords = await geocodeAddress(enriched.address);
+        if (ignoreRef?.current) return;
         if (coords) {
           enriched = { ...enriched, latitude: coords.lat, longitude: coords.lon };
         }
       }
       setMappedPharmacy(enriched);
     } catch {
-      setError("Failed to load pharmacy data.");
+      if (!ignoreRef?.current) setError("Failed to load pharmacy data.");
     } finally {
-      setLoading(false);
+      if (!ignoreRef?.current) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchData();
-    fetchReviews();
+    const ignoreRef = { current: false };
+    fetchData(ignoreRef);
+    fetchReviews(ignoreRef);
+    return () => {
+      ignoreRef.current = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -163,16 +180,11 @@ function PharmacyDetail() {
         const userLon = position.coords.longitude;
 
         try {
-          const res = await fetch("http://localhost:5000/api/delivery/route", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              start: [userLon, userLat],
-              end: [target.longitude, target.latitude],
-            }),
+          const res = await api.post("/delivery/route", {
+            start: [userLon, userLat],
+            end: [target.longitude, target.latitude],
           });
-
-          const data = await res.json();
+          const data = res.data;
 
           if (data.error) {
             alert("Route error: " + data.error);
@@ -184,8 +196,8 @@ function PharmacyDetail() {
               `🚗 Distance: ${(data.distanceMeters / 1000).toFixed(1)} km\n` +
               `⏱️ ETA: ${data.durationMinutes} minutes`
           );
-        } catch {
-          alert("Failed to get directions. Is backend running?");
+        } catch (err) {
+          alert(err.response?.data?.error || err.response?.data?.message || "Failed to get directions. Is backend running?");
         }
       },
       () => {
@@ -240,7 +252,11 @@ function PharmacyDetail() {
       alert("Please enter a valid quantity (at least 1).");
       return;
     }
-    if (!orderAddress.trim()) {
+    if (qty > (selectedMedicine.stockQuantity ?? Infinity)) {
+      alert(`Only ${selectedMedicine.stockQuantity} in stock.`);
+      return;
+    }
+    if (!orderAddress.street.trim()) {
       alert("Please enter your delivery address.");
       return;
     }
@@ -248,32 +264,64 @@ function PharmacyDetail() {
       alert("Please enter your contact number.");
       return;
     }
-
-    const total = selectedMedicine.price * qty;
-
-    if (orderPaymentMethod === "online" && total < 150) {
-      alert("Minimum Rs 150 required for online payment");
+    if (selectedMedicine.prescriptionRequired && !prescriptionUrl) {
+      alert("Please upload a prescription for this medicine.");
       return;
     }
 
-    const payload = {
-      pharmacistId: pharmacy._id,
-      medicines: [
-        {
-          medicineId: selectedMedicine._id,
-          name: selectedMedicine.name,
-          quantity: qty,
-          price: selectedMedicine.price,
-        },
-      ],
-      totalAmount: total,
-      paymentMethod: orderPaymentMethod,
-      deliveryAddress: orderAddress.trim(),
-      contactNumber: orderContact.trim(),
+    const total = selectedMedicine.price * qty;
+    const deliveryAddress = {
+      street: orderAddress.street.trim(),
+      city: orderAddress.city.trim(),
+      state: orderAddress.state.trim(),
+      zipCode: orderAddress.zipCode.trim(),
     };
 
     setPlacingOrder(true);
     try {
+      if (orderPaymentMethod === "online") {
+        if (total < 150) {
+          alert("Minimum Rs 150 required for online payment");
+          setPlacingOrder(false);
+          return;
+        }
+
+        const res = await api.post("/payments/create-checkout-session", {
+          items: [
+            {
+              medicineId: selectedMedicine._id,
+              name: selectedMedicine.name,
+              quantity: qty,
+              unitPrice: selectedMedicine.price,
+              totalPrice: total,
+            },
+          ],
+          totalAmount: total,
+          pharmacyId: pharmacy._id,
+          successUrl: `${window.location.origin}/payment-success?session_id={CHECKOUT_SESSION_ID}`,
+          cancelUrl: `${window.location.origin}/payment-cancelled`,
+          deliveryAddress,
+          contactNumber: orderContact.trim(),
+          prescriptionUrl,
+        });
+
+        window.location.href = res.data.url;
+        return;
+      }
+
+      const payload = {
+        medicines: [
+          {
+            medicineId: selectedMedicine._id,
+            quantity: qty,
+          },
+        ],
+        deliveryAddress,
+        contactNumber: orderContact.trim(),
+        paymentMethod: "COD",
+        prescriptionUrl,
+      };
+
       await api.post("/orders/user", payload);
       alert("Order placed!");
       setSelectedMedicine(null);
@@ -363,39 +411,77 @@ function PharmacyDetail() {
         </div>
       ) : (
         <div className="user-medicines-grid">
-          {medicines.map((med) => (
-            <div className="user-medicine-card" key={med._id}>
-              <div className="med-card-image">
-                {med.image ? (
-                  <img src={getMediaUrl(med.image)} alt={med.name} />
-                ) : (
-                  <span className="med-placeholder-icon">💊</span>
+          {medicines.map((med) => {
+            const outOfStock = (med.stockQuantity ?? 0) === 0;
+            const qty = cardQuantities[med._id] || 1;
+            const changeQty = (delta) => {
+              setCardQuantities((prev) => {
+                const next = Math.max(1, Math.min((prev[med._id] || 1) + delta, med.stockQuantity ?? Infinity));
+                return { ...prev, [med._id]: next };
+              });
+            };
+            return (
+              <div className="user-medicine-card" key={med._id}>
+                <div className="med-card-image">
+                  {med.image ? (
+                    <img src={getMediaUrl(med.image)} alt={med.name} />
+                  ) : (
+                    <span className="med-placeholder-icon">💊</span>
+                  )}
+                </div>
+                <div className="med-card-body">
+                  <div className="med-card-name">{med.name}</div>
+                  <div className="med-card-meta">
+                    <span className="med-card-price">Rs. {med.price}</span>
+                    <span className="med-card-stock">{med.stockQuantity} in stock</span>
+                  </div>
+                  {med.prescriptionRequired && (
+                    <span className="badge-prescription" style={{ display: "inline-block", marginTop: "6px" }}>Rx Required</span>
+                  )}
+                  {expiryTone(med.expiryDate) && (
+                    <div className={`med-card-expiry ${expiryTone(med.expiryDate)}`}>
+                      {formatExpiry(med.expiryDate)}
+                    </div>
+                  )}
+                </div>
+                {user?.role === "user" && (
+                  <div style={{ margin: "0 16px 16px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
+                      <button type="button" className="qty-btn" disabled={outOfStock} onClick={() => changeQty(-1)}>−</button>
+                      <span>{qty}</span>
+                      <button type="button" className="qty-btn" disabled={outOfStock} onClick={() => changeQty(1)}>+</button>
+                    </div>
+                    <button
+                      className="btn-add-to-order"
+                      disabled={outOfStock}
+                      onClick={() => {
+                        addToCart(pharmacy._id, pharmacy.pharmacyName, med, qty);
+                        alert("Added to cart");
+                      }}
+                    >
+                      {outOfStock ? "Out of Stock" : "Add to Cart"}
+                    </button>
+                    {!outOfStock && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOrderQuantity(qty);
+                          setOrderAddress({ street: "", city: "", state: "", zipCode: "" });
+                          setOrderContact("");
+                          setOrderPaymentMethod("cod");
+                          setPrescriptionUrl("");
+                          setSelectedMedicine(med);
+                        }}
+                        style={{ display: "block", width: "100%", textAlign: "center", background: "none", border: "none", color: "#059669", fontSize: "0.82rem", fontWeight: 600, marginTop: "6px", cursor: "pointer" }}
+                      >
+                        Buy Now
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
-              <div className="med-card-body">
-                <div className="med-card-name">{med.name}</div>
-                <div className="med-card-meta">
-                  <span className="med-card-price">Rs. {med.price}</span>
-                  <span className="med-card-stock">{med.stockQuantity} in stock</span>
-                </div>
-              </div>
-              {user?.role === "user" && (
-                <button
-                  className="btn-add-to-order"
-                  style={{ margin: "0 16px 16px" }}
-                  onClick={() => {
-                    setOrderQuantity(1);
-                    setOrderAddress("");
-                    setOrderContact("");
-                    setOrderPaymentMethod("cod");
-                    setSelectedMedicine(med);
-                  }}
-                >
-                  Order Now
-                </button>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -434,34 +520,58 @@ function PharmacyDetail() {
                 <input
                   type="number"
                   min="1"
+                  max={selectedMedicine.stockQuantity ?? undefined}
                   value={orderQuantity}
                   onChange={(e) => setOrderQuantity(e.target.value)}
                 />
               </div>
 
               {/* Delivery Address */}
-              <div className="modal-form-group">
-                <label>Delivery Address *</label>
-                <textarea
-                  rows={3}
-                  placeholder="Enter your full delivery address"
-                  value={orderAddress}
-                  onChange={(e) => setOrderAddress(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "9px 12px",
-                    border: "2px solid #e5e7eb",
-                    borderRadius: "10px",
-                    fontSize: "0.88rem",
-                    color: "#111827",
-                    background: "#f9fafb",
-                    transition: "all 0.2s",
-                    boxSizing: "border-box",
-                    fontFamily: "inherit",
-                    resize: "vertical",
-                  }}
-                />
-              </div>
+              {(() => {
+                const addressInputStyle = {
+                  width: "100%",
+                  padding: "9px 12px",
+                  border: "2px solid #e5e7eb",
+                  borderRadius: "10px",
+                  fontSize: "0.88rem",
+                  color: "#111827",
+                  background: "#f9fafb",
+                  transition: "all 0.2s",
+                  boxSizing: "border-box",
+                  fontFamily: "inherit",
+                };
+                return (
+                  <div className="modal-form-group">
+                    <label>Delivery Address *</label>
+                    <input
+                      placeholder="Street address"
+                      value={orderAddress.street}
+                      onChange={(e) => handleOrderAddressChange("street", e.target.value)}
+                      style={{ ...addressInputStyle, marginBottom: "8px" }}
+                    />
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                      <input
+                        placeholder="City"
+                        value={orderAddress.city}
+                        onChange={(e) => handleOrderAddressChange("city", e.target.value)}
+                        style={addressInputStyle}
+                      />
+                      <input
+                        placeholder="State/Province"
+                        value={orderAddress.state}
+                        onChange={(e) => handleOrderAddressChange("state", e.target.value)}
+                        style={addressInputStyle}
+                      />
+                    </div>
+                    <input
+                      placeholder="Zip/Postal code"
+                      value={orderAddress.zipCode}
+                      onChange={(e) => handleOrderAddressChange("zipCode", e.target.value)}
+                      style={{ ...addressInputStyle, marginTop: "8px" }}
+                    />
+                  </div>
+                );
+              })()}
 
               {/* Contact Number */}
               <div className="modal-form-group">
@@ -550,11 +660,16 @@ function PharmacyDetail() {
                   )}
               </div>
 
+              {/* Prescription Upload (only if required) */}
+              {selectedMedicine.prescriptionRequired && (
+                <PrescriptionUpload prescriptionUrl={prescriptionUrl} onChange={setPrescriptionUrl} />
+              )}
+
               {/* Place Order / Cancel */}
               <button
                 className="btn-place-order"
                 onClick={handlePlaceOrder}
-                disabled={placingOrder}
+                disabled={placingOrder || (selectedMedicine.prescriptionRequired && !prescriptionUrl)}
               >
                 {placingOrder ? "Placing Order…" : `Place Order — Rs. ${selectedMedicine.price * orderQuantity}`}
               </button>

@@ -62,6 +62,8 @@ function Notifications() {
                 return "bi-box-seam-fill";
             case "order_rejected":
                 return "bi-x-circle-fill";
+            case "account_warning":
+                return "bi-exclamation-triangle-fill";
             default:
                 return "bi-bell-fill";
         }

@@ -39,11 +39,10 @@ function AdminDashboard() {
             const pharmacists = allUsers.filter(u => u.role === 'pharmacist');
             const normalUsers = allUsers.filter(u => u.role === 'user');
             const pending = pharmacists.filter(p => !p.isApproved);
-            const approved = pharmacists.filter(p => p.isApproved);
 
-            // Total revenue from payment history
+            // Total revenue from payment history — only completed payments count
             const totalRevenue = payments.reduce((sum, payment) => {
-                return sum + (payment.paymentHistory?.reduce((total, p) => total + (p.amount || 0), 0) || 0);
+                return sum + (payment.paymentHistory?.reduce((total, p) => total + (p.status === 'completed' ? (p.amount || 0) : 0), 0) || 0);
             }, 0);
 
             // Platform rating from reviews

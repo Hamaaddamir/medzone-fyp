@@ -23,6 +23,20 @@ const orderService = {
         }
     },
 
+    // Upload a prescription file, returns { prescriptionUrl }
+    uploadPrescription: async (file) => {
+        try {
+            const formData = new FormData();
+            formData.append('prescription', file);
+            const response = await api.post('/orders/upload-prescription', formData, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+            });
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to upload prescription' };
+        }
+    },
+
     // ── PHARMACIST METHODS ───────────────────────────────────────────────────
 
     // Get all orders for pharmacist
@@ -66,6 +80,16 @@ const orderService = {
             return response.data;
         } catch (error) {
             throw error.response?.data || { message: 'Failed to update order status' };
+        }
+    },
+
+    // Assign a confirmed order to a cashier
+    assignOrder: async (id, cashierId) => {
+        try {
+            const response = await api.put(`/orders/${id}/assign`, { cashierId });
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to assign order' };
         }
     },
 };

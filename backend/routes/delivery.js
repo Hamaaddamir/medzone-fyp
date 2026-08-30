@@ -1,5 +1,6 @@
 import express from 'express';
 import Openrouteservice from 'openrouteservice-js';
+import { authRateLimit } from '../middleware/rateLimit.js';
 
 const router = express.Router();
 
@@ -8,9 +9,15 @@ const createDirections = () => new Openrouteservice.Directions({
     timeout: 15000
 });
 
+// This route is intentionally public (used by guests browsing the pharmacy
+// directory/map, none of which are logged in) so it can't require `protect`
+// without breaking that feature. Rate-limited instead, since the real risk is
+// unauthenticated abuse of the paid OpenRouteService API, not data exposure.
+const routeRateLimit = authRateLimit({ windowMs: 15 * 60 * 1000, max: 30 });
+
 // POST /api/delivery/route
 // Body: { start: [longitude, latitude], end: [longitude, latitude] }
-router.post('/route', async (req, res) => {
+router.post('/route', routeRateLimit, async (req, res) => {
     const { start, end } = req.body;
 
     if (!start || !end || start.length !== 2 || end.length !== 2) {

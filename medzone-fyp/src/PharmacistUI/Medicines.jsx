@@ -1,7 +1,29 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import medicineService from '../services/medicine.service';
-import api from '../services/api'; // <-- ADDED: direct access for FormData
+import api, { mediaUrl } from '../services/api'; // <-- ADDED: direct access for FormData
 import "./pharmacist.css";
+
+// Whole days until expiry, both sides floored to local midnight so the result
+// is a stable integer rather than a fraction of a day.
+const daysUntilExpiry = (expiryDate) => {
+  if (!expiryDate) return null;
+  const exp = new Date(expiryDate);
+  if (isNaN(exp.getTime())) return null;
+  exp.setHours(0, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((exp - today) / 86400000);
+};
+
+// Managers keep seeing near-expiry stock (customers no longer can), so flag it
+// red at the point it disappears from the storefront.
+const expiryClass = (days) => {
+  if (days === null) return '';
+  if (days <= 7) return 'expiry-critical';
+  if (days <= 30) return 'expiry-soon';
+  return '';
+};
 
 function Medicines() {
   const [medicines, setMedicines] = useState([]);
@@ -18,10 +40,13 @@ function Medicines() {
     category: 'Other',
     expiryDate: '',
     description: '',
+    batchNumber: '',
   });
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState('');
   const [fieldErrors, setFieldErrors] = useState({ price: '', stockQuantity: '' });
+  const [saving, setSaving] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const categories = [
     'Pain Relief',
@@ -38,6 +63,18 @@ function Medicines() {
   useEffect(() => {
     fetchMedicines();
   }, []);
+
+  // Deep link from the expiry-alert bell: /pharmacist/medicines?edit=<id>
+  // opens that medicine's edit modal once the list has loaded, then clears the
+  // param so a refresh doesn't reopen it.
+  useEffect(() => {
+    const editId = searchParams.get('edit');
+    if (!editId || medicines.length === 0) return;
+    const match = medicines.find((m) => m._id === editId);
+    if (match) handleEdit(match);
+    setSearchParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [medicines, searchParams]);
 
   const fetchMedicines = async () => {
     try {
@@ -90,11 +127,7 @@ function Medicines() {
     setFieldErrors((prev) => ({ ...prev, stockQuantity: validateStockQuantity(formData.stockQuantity) }));
   };
 
-  const getMediaUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    return `http://localhost:5000${url}`;
-  };
+  const getMediaUrl = (url) => mediaUrl(url);
 
   const handleImageChange = (e) => {
     const file = e.target.files?.[0];
@@ -108,6 +141,7 @@ function Medicines() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setError('');
 
     // Validate price and stock quantity
@@ -116,6 +150,7 @@ function Medicines() {
     setFieldErrors({ price: priceErr, stockQuantity: stockErr });
     if (priceErr || stockErr) return;
 
+    setSaving(true);
     try {
       // ===== BUILD FORMDATA (multipart) =====
       // Backend has image upload middleware, so it expects FormData, not JSON
@@ -128,6 +163,7 @@ function Medicines() {
       payload.append('prescriptionRequired', formData.prescriptionRequired);
       payload.append('isEmergency', formData.isEmergency);
       payload.append('expiryDate', formData.expiryDate);
+      payload.append('batchNumber', formData.batchNumber || '');
 
       if (imageFile) {
         payload.append('image', imageFile);
@@ -154,6 +190,8 @@ function Medicines() {
         err?.message ||
         'Failed to save medicine. Check browser console for backend details.';
       setError(msg);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -162,11 +200,12 @@ function Medicines() {
     setFormData({
       name: medicine.name || '',
       price: medicine.price || '',
-      stockQuantity: medicine.stockQuantity || medicine.stock || '',
+      stockQuantity: medicine.stockQuantity ?? '',
       prescriptionRequired: medicine.prescriptionRequired || false,
       isEmergency: medicine.isEmergency || false,
       category: medicine.category || 'Other',
       expiryDate: medicine.expiryDate ? medicine.expiryDate.split('T')[0] : '',
+      batchNumber: medicine.batchNumber || '',
       description: medicine.description || '',
     });
     setImageFile(null);
@@ -198,6 +237,7 @@ function Medicines() {
       isEmergency: false,
       category: 'Other',
       expiryDate: '',
+      batchNumber: '',
       description: '',
     });
     setImageFile(null);
@@ -255,25 +295,17 @@ function Medicines() {
                   </div>
                 )}
                 <div className="medicine-content">
-                  <h3>
-                    {medicine.name}
-                    {medicine.isEmergency && (
-                      <span
-                        className="badge badge-emergency"
-                        style={{
-                          marginLeft: '8px',
-                          background: '#fee2e2',
-                          color: '#dc2626',
-                          padding: '2px 8px',
-                          borderRadius: '4px',
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                        }}
-                      >
-                        🚨 Emergency
-                      </span>
-                    )}
-                  </h3>
+                  <h3>{medicine.name}</h3>
+                  {(medicine.prescriptionRequired || medicine.isEmergency) && (
+                    <div className="medicine-badge-strip">
+                      {medicine.prescriptionRequired && (
+                        <span className="badge-rx">Rx</span>
+                      )}
+                      {medicine.isEmergency && (
+                        <span className="badge-emergency">⚡ Emergency</span>
+                      )}
+                    </div>
+                  )}
                   <p className="medicine-category">{medicine.category}</p>
                   {medicine.description && (
                     <p className="medicine-description">{medicine.description}</p>
@@ -287,22 +319,30 @@ function Medicines() {
                     <div className="detail-item">
                       <span className="label">Stock:</span>
                       <span
-                        className={`value ${(medicine.stockQuantity || medicine.stock || 0) <= 2 ? 'low-stock' : ''
+                        className={`value ${(medicine.stockQuantity ?? 0) <= 2 ? 'low-stock' : ''
                           }`}
                       >
-                        {medicine.stockQuantity || medicine.stock || 0} units
-                        {(medicine.stockQuantity || medicine.stock || 0) <= 2 &&
-                          (medicine.stockQuantity || medicine.stock || 0) > 0 &&
+                        {medicine.stockQuantity ?? 0} units
+                        {(medicine.stockQuantity ?? 0) <= 2 &&
+                          (medicine.stockQuantity ?? 0) > 0 &&
                           ' ⚠ Low Stock'}
-                        {(medicine.stockQuantity || medicine.stock || 0) === 0 && ' ❌ Out of Stock'}
+                        {(medicine.stockQuantity ?? 0) === 0 && ' ❌ Out of Stock'}
                       </span>
                     </div>
                     <div className="detail-item">
                       <span className="label">Expiry:</span>
-                      <span className="value">
+                      <span className={`value ${expiryClass(daysUntilExpiry(medicine.expiryDate))}`}>
                         {medicine.expiryDate
                           ? new Date(medicine.expiryDate).toLocaleDateString()
                           : 'N/A'}
+                        {(() => {
+                          const d = daysUntilExpiry(medicine.expiryDate);
+                          if (d === null) return null;
+                          if (d < 0) return ' ⚠ Expired';
+                          if (d <= 7) return ` ⚠ ${d}d left — hidden from customers`;
+                          if (d <= 30) return ` ⚠ ${d}d left`;
+                          return null;
+                        })()}
                       </span>
                     </div>
                     <div className="detail-item">
@@ -433,6 +473,18 @@ function Medicines() {
                   </div>
 
                   <div className="form-group">
+                    <label htmlFor="batchNumber">Batch Number</label>
+                    <input
+                      type="text"
+                      id="batchNumber"
+                      name="batchNumber"
+                      value={formData.batchNumber || ''}
+                      onChange={handleInputChange}
+                      placeholder="e.g. BATCH-2026-A (optional)"
+                    />
+                  </div>
+
+                  <div className="form-group">
                     <label htmlFor="image">Medicine Image</label>
                     <input
                       type="file"
@@ -470,26 +522,22 @@ function Medicines() {
                   />
                 </div>
 
-                <div className="form-group checkbox-group">
-                  <label>
+                <div className="toggle-card-row">
+                  <label
+                    className={`toggle-card toggle-card-rx ${formData.prescriptionRequired ? 'checked' : ''}`}
+                  >
                     <input
                       type="checkbox"
                       name="prescriptionRequired"
                       checked={formData.prescriptionRequired}
                       onChange={handleInputChange}
                     />
-                    <span>Prescription Required</span>
+                    <span className="toggle-card-icon" aria-hidden="true">🅁</span>
+                    <span className="toggle-card-label">Prescription Required</span>
                   </label>
-                </div>
 
-                <div className="form-group checkbox-group">
                   <label
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      cursor: 'pointer',
-                    }}
+                    className={`toggle-card toggle-card-emergency ${formData.isEmergency ? 'checked' : ''}`}
                   >
                     <input
                       type="checkbox"
@@ -497,16 +545,17 @@ function Medicines() {
                       checked={formData.isEmergency}
                       onChange={handleInputChange}
                     />
-                    <span>🚨 Emergency Medicine (Priority Delivery)</span>
+                    <span className="toggle-card-icon" aria-hidden="true">⚠</span>
+                    <span className="toggle-card-label">Emergency Medicine</span>
                   </label>
                 </div>
 
                 <div className="modal-actions">
-                  <button type="button" onClick={closeModal} className="btn-secondary">
+                  <button type="button" onClick={closeModal} className="btn-secondary" disabled={saving}>
                     Cancel
                   </button>
-                  <button type="submit" className="btn-primary">
-                    {editingMedicine ? 'Update Medicine' : 'Add Medicine'}
+                  <button type="submit" className="btn-primary" disabled={saving}>
+                    {saving ? 'Saving...' : editingMedicine ? 'Update Medicine' : 'Add Medicine'}
                   </button>
                 </div>
               </form>

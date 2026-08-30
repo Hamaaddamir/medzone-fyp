@@ -590,3 +590,49 @@ button:disabled {
     margin-right: auto;
   }
 }
+
+/* ─── Customer-facing expiry indicators ─────────────────────────────────────
+   Global because the four customer medicine-card variants live in pages with
+   different stylesheets (user-medicines.css, user-emergency.css, home.css).
+   Medicines with 7 or fewer days left are filtered out server-side, so only
+   the "ok" (>30d) and "soon" (8-30d) states can ever render. */
+.badge-expiry-ok,
+.badge-expiry-soon {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+
+.badge-expiry-ok {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.badge-expiry-soon {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fcd34d;
+}
+
+/* Inline variant for cards that show expiry in the body rather than as an
+   overlay pill on the image. */
+.med-card-expiry {
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin-top: 6px;
+}
+
+.med-card-expiry.ok {
+  color: #047857;
+}
+
+.med-card-expiry.soon {
+  color: #b45309;
+}
+
+.med-card-expiry.critical {
+  color: #dc2626;
+}

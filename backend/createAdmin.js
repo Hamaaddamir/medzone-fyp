@@ -6,7 +6,7 @@ import User from './models/User.js';
 dotenv.config();
 
 // Connect to MongoDB
-mongoose.connect(process.env.MONGODB_URI)
+mongoose.connect(process.env.MONGO_URI)
     .then(() => console.log('MongoDB Connected'))
     .catch(err => {
         console.error('MongoDB connection error:', err);
@@ -15,12 +15,14 @@ mongoose.connect(process.env.MONGODB_URI)
 
 async function createAdminUser() {
     try {
-        // Check if admin already exists
-        const existingAdmin = await User.findOne({ email: 'admin@medzone.com' });
+        // Refuse to seed if ANY admin already exists — this script's hardcoded
+        // credential is a dev convenience, not something that should silently
+        // reset/duplicate admin access on a database that's already in use.
+        const existingAdmin = await User.findOne({ role: 'admin' });
 
         if (existingAdmin) {
-            console.log('Admin user already exists!');
-            console.log('Email: admin@medzone.com');
+            console.log('An admin user already exists — refusing to seed a new one.');
+            console.log(`Existing admin email: ${existingAdmin.email}`);
             process.exit(0);
         }
 

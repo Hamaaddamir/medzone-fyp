@@ -6,6 +6,7 @@ import Order from '../models/Order.js';
 import Medicine from '../models/Medicine.js';
 import User from '../models/User.js';
 import { protect } from '../middleware/auth.js';
+import { requireSubscription } from '../middleware/subscriptionGate.js';
 
 // Load env vars BEFORE Stripe client init (server.js loads dotenv AFTER imports,
 // but ES module imports are hoisted — so payments.js must load .env itself)
@@ -55,6 +56,50 @@ router.get('/plans', (req, res) => {
     res.json({ success: true, data: PLANS });
 });
 
+// ─── ROLE-BASED PLANS ─────────────────────────────────────────────────────────
+// Defines plans shown to pharmacists/basic users vs CEOs.
+const ROLE_PLANS = {
+    pharmacist: [
+        { id: 'basic_monthly', name: 'Basic Monthly', price: 2500, stripePriceId: process.env.STRIPE_PRICE_BASIC, period: 'month' },
+        { id: 'basic_annual', name: 'Basic Annual', price: 25000, stripePriceId: process.env.STRIPE_PRICE_ANNUAL, period: 'year' }
+    ],
+    ceo: [
+        { id: 'enterprise_monthly', name: 'Enterprise Monthly', price: 4000, stripePriceId: process.env.ENTERPRISE_MONTHLY_PRICE_ID, period: 'month' },
+        { id: 'enterprise_annual', name: 'Enterprise Annual', price: 40000, stripePriceId: process.env.ENTERPRISE_ANNUAL_PRICE_ID, period: 'year' }
+    ]
+};
+
+// GET /api/payments/plans-by-role
+// Returns plans based on the logged-in user's role (protected)
+router.get('/plans-by-role', protect, async (req, res) => {
+    try {
+        const role = req.user.role;
+
+        // 'user' (pre-signup / free customer) sees pharmacist plans
+        if (role === 'pharmacist' || role === 'user') {
+            return res.json({
+                success: true,
+                data: { role: 'pharmacist', plans: ROLE_PLANS.pharmacist }
+            });
+        }
+
+        if (role === 'ceo') {
+            return res.json({
+                success: true,
+                data: { role: 'ceo', plans: ROLE_PLANS.ceo }
+            });
+        }
+
+        // Fallback for other roles: return pharmacist plans
+        return res.json({
+            success: true,
+            data: { role: 'pharmacist', plans: ROLE_PLANS.pharmacist }
+        });
+    } catch (error) {
+        return res.status(500).json({ success: false, error: 'Failed to load plans' });
+    }
+});
+
 // POST /api/payments/create-checkout-session
 // Creates a Stripe Checkout Session for a one-time medicine order (protected)
 router.post('/create-checkout-session', protect, async (req, res) => {
@@ -89,6 +134,43 @@ router.post('/create-checkout-session', protect, async (req, res) => {
             quantity: Number(item.quantity) || 1,
             unitPrice: Number(item.unitPrice ?? item.price) || 0,
         }));
+
+        // Reserve stock atomically before creating the Stripe session — the $gte
+        // guard means concurrent checkouts for the same medicine can never both
+        // succeed and drive stock negative (mirrors cashier.js's POS sale route).
+        // Reserved stock is restored if the session expires unused (see the
+        // checkout.session.expired webhook handler below).
+        const deductedItems = [];
+        let needsPrescription = false;
+        const restoreDeducted = async () => {
+            for (const d of deductedItems) {
+                await Medicine.findByIdAndUpdate(d.medicineId, { $inc: { stockQuantity: d.quantity } });
+            }
+        };
+        for (const item of normalizedItems) {
+            if (!item.medicineId) continue;
+            const updated = await Medicine.findOneAndUpdate(
+                { _id: item.medicineId, stockQuantity: { $gte: item.quantity } },
+                { $inc: { stockQuantity: -item.quantity } },
+                { new: true }
+            );
+            if (!updated) {
+                await restoreDeducted();
+                const existing = await Medicine.findById(item.medicineId).select('name');
+                return res.status(409).json({
+                    success: false,
+                    message: existing ? `Insufficient stock for ${existing.name}` : `Medicine not found: ${item.medicineId}`,
+                });
+            }
+            deductedItems.push({ medicineId: item.medicineId, quantity: item.quantity });
+            item.requiresPrescription = !!updated.prescriptionRequired;
+            if (item.requiresPrescription) needsPrescription = true;
+        }
+
+        if (needsPrescription && !req.body.prescriptionUrl) {
+            await restoreDeducted();
+            return res.status(400).json({ success: false, message: 'A prescription upload is required for one or more items in this order' });
+        }
 
         // Ensure the user has a Stripe customer (create if missing)
         let customerId = user.stripeCustomerId;
@@ -130,11 +212,13 @@ router.post('/create-checkout-session', protect, async (req, res) => {
             customerId: req.user.id,
             customerName: user.name,
             pharmacistId: pharmacyId || user._id,
-            medicines: normalizedItems.map(item => ({
+            items: normalizedItems.map(item => ({
                 medicineId: item.medicineId,
                 name: item.name,
                 quantity: item.quantity,
-                price: item.unitPrice,
+                unitPrice: item.unitPrice,
+                totalPrice: item.unitPrice * item.quantity,
+                requiresPrescription: !!item.requiresPrescription,
             })),
             totalAmount,
             paymentStatus: 'Pending',
@@ -142,14 +226,9 @@ router.post('/create-checkout-session', protect, async (req, res) => {
             stripeSessionId: session.id,
             deliveryAddress: req.body.deliveryAddress,
             contactNumber: req.body.contactNumber,
+            prescriptionUrl: req.body.prescriptionUrl || '',
+            hasPrescription: !!req.body.prescriptionUrl,
         });
-
-        // Reserve stock for the pending order (decremented once at checkout)
-        for (const item of normalizedItems) {
-            if (item.medicineId) {
-                await Medicine.findByIdAndUpdate(item.medicineId, { $inc: { stockQuantity: -item.quantity } });
-            }
-        }
 
         // Save the payment order record (for admin/reference) with pending status
         const paymentOrder = await PaymentOrder.create({
@@ -181,10 +260,23 @@ router.post('/create-checkout-session', protect, async (req, res) => {
 // Creates a Stripe Checkout Session for a subscription (protected)
 router.post('/create-subscription', protect, async (req, res) => {
     try {
-        const { priceId } = req.body;
+        // Accept planId (new role-based flow) or priceId (legacy flow)
+        let { planId } = req.body;
+        let { priceId } = req.body;
+
+        // Resolve the correct Stripe Price ID based on the user's role and selected plan
+        const planSet = req.user.role === 'ceo' ? ROLE_PLANS.ceo : ROLE_PLANS.pharmacist;
+
+        if (planId) {
+            const rolePlan = planSet.find((p) => p.id === planId);
+            if (!rolePlan) {
+                return res.status(400).json({ success: false, message: 'Invalid planId' });
+            }
+            priceId = rolePlan.stripePriceId;
+        }
 
         if (!priceId) {
-            return res.status(400).json({ success: false, message: 'priceId is required' });
+            return res.status(400).json({ success: false, message: 'priceId or planId is required' });
         }
 
         // Get the user
@@ -206,9 +298,9 @@ router.post('/create-subscription', protect, async (req, res) => {
             await user.save();
         }
 
-        // Determine which plan was selected from the priceId
+        // Determine which plan was selected from the resolved priceId (legacy PLANS lookup)
         const selectedPlan = PLANS.find(p => p.priceId === priceId);
-        const planId = selectedPlan ? (selectedPlan.id === 'annual' ? 'premium' : 'basic') : 'basic';
+        const planIdForMetadata = planId || (selectedPlan ? (selectedPlan.id === 'annual' ? 'premium' : 'basic') : 'basic');
 
         // Create a subscription Checkout Session
         const session = await stripe.checkout.sessions.create({
@@ -226,7 +318,7 @@ router.post('/create-subscription', protect, async (req, res) => {
             metadata: {
                 userId: user._id.toString(),
                 orderType: 'subscription',
-                planId,
+                planId: planIdForMetadata,
             },
         });
 
@@ -282,6 +374,7 @@ export const webhookHandler = async (req, res) => {
 
     console.log(`📡 Stripe webhook received: ${event.type}`);
 
+    try {
     switch (event.type) {
         case 'checkout.session.completed': {
             const session = event.data.object;
@@ -314,13 +407,15 @@ export const webhookHandler = async (req, res) => {
                 if (user) {
                     user.isSubscribed = true;
                     user.subscriptionStatus = 'active';
-                    user.subscriptionPlan = session.metadata?.planId || 'basic';
+                    const planTag = session.metadata?.planId || 'basic';
+                    user.subscriptionPlan = (planTag === 'premium' || planTag.includes('annual')) ? 'premium' : 'basic';
                     user.subscriptionId = session.subscription || user.subscriptionId;
                     user.subscriptionStartDate = new Date();
-                    // Set expiry based on plan type
+                    // Set expiry based on plan type (annual → 1 year, monthly → 30 days)
                     const now = new Date();
+                    const isAnnual = planTag === 'premium' || planTag.includes('annual');
                     let expiry;
-                    if (session.metadata?.planId === 'premium') {
+                    if (isAnnual) {
                         // Annual plan - 365 days (1 year)
                         expiry = new Date(now.setFullYear(now.getFullYear() + 1));
                     } else {
@@ -335,7 +430,7 @@ export const webhookHandler = async (req, res) => {
                     if (amountPaid > 0) {
                         user.paymentHistory.push({
                             amount: amountPaid,
-                            plan: session.metadata?.planId || 'basic',
+                            plan: (planTag === 'premium' || planTag.includes('annual')) ? 'premium' : 'basic',
                             status: 'completed',
                             paymentDate: new Date(),
                             transactionId: session.id,
@@ -351,13 +446,22 @@ export const webhookHandler = async (req, res) => {
         }
         case 'checkout.session.expired': {
             const session = event.data.object;
-            // Keep the Order pending (or mark failed) — payment was not completed
+            // Payment was not completed — restore the stock that was reserved
+            // at checkout-creation time, then reject the order.
             if (session.id && session.metadata?.orderType === 'medicine') {
-                await Order.updateOne(
-                    { stripeSessionId: session.id },
-                    { paymentStatus: 'Pending', orderStatus: 'Rejected' }
-                );
-                console.log(`⏳ Checkout session expired for ${session.id} — Order kept pending`);
+                const expiredOrder = await Order.findOne({ stripeSessionId: session.id });
+                if (expiredOrder) {
+                    const expiredItems = expiredOrder.items?.length ? expiredOrder.items : expiredOrder.medicines;
+                    for (const item of expiredItems) {
+                        if (item.medicineId) {
+                            await Medicine.findByIdAndUpdate(item.medicineId, { $inc: { stockQuantity: item.quantity } });
+                        }
+                    }
+                    expiredOrder.paymentStatus = 'Pending';
+                    expiredOrder.orderStatus = 'Rejected';
+                    await expiredOrder.save();
+                }
+                console.log(`⏳ Checkout session expired for ${session.id} — stock restored, order rejected`);
             }
             break;
         }
@@ -431,6 +535,11 @@ export const webhookHandler = async (req, res) => {
         }
         default:
             console.log(`Unhandled event type: ${event.type}`);
+    }
+    } catch (error) {
+        console.error(`Webhook handler error processing ${event.type}:`, error.message);
+        // Still acknowledge receipt — Stripe would otherwise retry indefinitely,
+        // and the underlying DB issue needs manual reconciliation, not a retry storm.
     }
 
     res.json({ received: true });

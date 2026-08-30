@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../../services/api";
+import api, { mediaUrl } from "../../services/api";
 import medicineService from "../../services/medicine.service";
 import pharmacyService from "../../services/pharmacy.service";
 import heroImg from "../../assets/hero_illustration.png";
+import { formatExpiry, expiryTone } from "../../utils/expiry";
 import "./home.css";
 
 function Home() {
@@ -16,11 +17,7 @@ function Home() {
   const [pharmsLoading, setPharmsLoading] = useState(true);
 
   // Resolve backend-relative image paths to full URLs
-  const getMediaUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    return `http://localhost:5000${url}`;
-  };
+  const getMediaUrl = (url) => mediaUrl(url);
 
   useEffect(() => {
     // Fetch a preview of medicines
@@ -272,6 +269,11 @@ function Home() {
                   <div className="home-med-pharmacy">
                     🏥 {med.pharmacistId?.pharmacyName || "Pharmacy"}
                   </div>
+                  {expiryTone(med.expiryDate) && (
+                    <div className={`med-card-expiry ${expiryTone(med.expiryDate)}`}>
+                      {formatExpiry(med.expiryDate)}
+                    </div>
+                  )}
                   <div className="home-med-footer">
                     <span className="home-med-price">Rs. {med.price}</span>
                     <button

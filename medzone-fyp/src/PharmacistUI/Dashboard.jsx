@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import api from "../services/api";
+import employeeService from "../services/employee.service";
 import { useAuth } from "../context/AuthContext";
 import "./pharmacist.css";
 
@@ -8,6 +9,10 @@ function Dashboard() {
   const { user } = useAuth();
   const [leaderboard, setLeaderboard] = useState([]);
   const [leaderboardLoading, setLeaderboardLoading] = useState(true);
+  const [cashiers, setCashiers] = useState([]);
+  const [cashierLoading, setCashierLoading] = useState(true);
+  const [expiryCount, setExpiryCount] = useState(0);
+  const [expiryLoading, setExpiryLoading] = useState(true);
 
   useEffect(() => {
     const fetchLeaderboard = async () => {
@@ -25,6 +30,52 @@ function Dashboard() {
     };
     fetchLeaderboard();
   }, []);
+
+  // Fetch cashiers to show the My Team active-count stat
+  useEffect(() => {
+    let active = true;
+    const fetchCashiers = async () => {
+      try {
+        setCashierLoading(true);
+        const res = await employeeService.getEmployees();
+        if (active) setCashiers(res.data || []);
+      } catch (err) {
+        console.error("Failed to fetch cashiers:", err);
+        if (active) setCashiers([]);
+      } finally {
+        if (active) setCashierLoading(false);
+      }
+    };
+    fetchCashiers();
+    return () => { active = false; };
+  }, []);
+
+  // Fetch 30-day expiry alerts for the dashboard stat card
+  useEffect(() => {
+    let active = true;
+    const fetchExpiry = async () => {
+      try {
+        setExpiryLoading(true);
+        const res = await api.get("/medicines/expiry-alerts?days=30");
+        if (active) setExpiryCount(res.data?.data?.length || 0);
+      } catch (err) {
+        console.error("Failed to fetch expiry alerts:", err);
+        if (active) setExpiryCount(0);
+      } finally {
+        if (active) setExpiryLoading(false);
+      }
+    };
+    fetchExpiry();
+    return () => { active = false; };
+  }, []);
+
+  const activeCashierCount = cashiers.filter((c) => c.isActive !== false).length;
+  const hasCashiers = cashiers.length > 0;
+  const allActive = hasCashiers && activeCashierCount === cashiers.length;
+
+  // Status dot color: green = all active, amber = some inactive, red = none
+  const teamDotClass = !hasCashiers ? "dot-red" : allActive ? "dot-green" : "dot-amber";
+  const teamDotLabel = !hasCashiers ? "No cashiers" : allActive ? "All active" : `${activeCashierCount} of ${cashiers.length} active`;
 
   const rankMedals = ["🥇", "🥈", "🥉"];
 
@@ -51,6 +102,26 @@ function Dashboard() {
             <p>View and manage customer orders</p>
           </Link>
 
+          <Link to="/pharmacist/employees" className="dashboard-card">
+            <div className="card-icon">👥</div>
+            <h3>My Team</h3>
+            <p>Manage cashiers and view performance</p>
+            <div className="my-team-status">
+              <span className={`my-team-dot ${teamDotClass}`}></span>
+              <span className="my-team-dot-label">{teamDotLabel}</span>
+            </div>
+            {cashierLoading ? (
+              <div className="my-team-stat">…</div>
+            ) : hasCashiers ? (
+              <div className="my-team-stat">
+                {activeCashierCount} Active Cashier{activeCashierCount === 1 ? "" : "s"}
+              </div>
+            ) : (
+              <div className="my-team-stat-empty">No cashiers yet</div>
+            )}
+            <span className="my-team-cta">Manage Team →</span>
+          </Link>
+
           <Link to="/pharmacist/billing" className="dashboard-card">
             <div className="card-icon">💳</div>
             <h3>Billing</h3>
@@ -73,6 +144,16 @@ function Dashboard() {
             <div className="card-icon">⭐</div>
             <h3>Reviews</h3>
             <p>View customer reviews and ratings</p>
+          </Link>
+
+          <Link to="/pharmacist/expiry-alerts" className="dashboard-card">
+            <div className="card-icon">⚠️</div>
+            <h3>Expiry Alerts</h3>
+            <p>Medicines nearing expiry</p>
+            <div className="my-team-stat" style={{ color: expiryCount > 0 ? "#dc2626" : "#059669" }}>
+              {expiryLoading ? "…" : `${expiryCount} alert${expiryCount === 1 ? "" : "s"}`}
+            </div>
+            <span className="my-team-cta">View Alerts →</span>
           </Link>
         </div>
 

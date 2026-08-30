@@ -8,17 +8,24 @@ const orderSchema = new mongoose.Schema({
     customerId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
-        required: true,
+        required: function () {
+            return this.orderType !== 'walkin';
+        },
     },
     customerName: {
         type: String,
-        required: true,
+        required: function () {
+            return this.orderType !== 'walkin';
+        },
     },
     pharmacistId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
         required: true,
     },
+    // Deprecated — retained only so orders created before the items/prescription
+    // rework (below) continue to read correctly. New orders never populate this;
+    // use the frontend's getOrderItems(order) helper to read either shape.
     medicines: [{
         medicineId: {
             type: mongoose.Schema.Types.ObjectId,
@@ -36,6 +43,39 @@ const orderSchema = new mongoose.Schema({
             required: true,
         },
     }],
+    items: [{
+        medicineId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Medicine',
+            required: true,
+        },
+        name: String,
+        quantity: {
+            type: Number,
+            required: true,
+            min: 1,
+        },
+        unitPrice: {
+            type: Number,
+            required: true,
+        },
+        totalPrice: {
+            type: Number,
+            required: true,
+        },
+        requiresPrescription: {
+            type: Boolean,
+            default: false,
+        },
+    }],
+    prescriptionUrl: {
+        type: String,
+        default: '',
+    },
+    hasPrescription: {
+        type: Boolean,
+        default: false,
+    },
     totalAmount: {
         type: Number,
         required: true,
@@ -48,9 +88,26 @@ const orderSchema = new mongoose.Schema({
     },
     paymentMethod: {
         type: String,
-        enum: ['online', 'cod'],
+        enum: ['online', 'cod', 'cash', 'card'],
         default: 'online',
     },
+    orderType: {
+        type: String,
+        enum: ['online', 'walkin'],
+        default: 'online',
+    },
+    soldBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+    }, // cashier who processed walk-in sale
+    assignedTo: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+    }, // cashier assigned to pack online order
+    branchId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+    }, // manager/pharmacist._id (the branch)
     stripeSessionId: {
         type: String,
         default: '',
@@ -60,7 +117,7 @@ const orderSchema = new mongoose.Schema({
     },
     orderStatus: {
         type: String,
-        enum: ['Pending', 'Confirmed', 'Dispatched', 'Delivered', 'Rejected'],
+        enum: ['Pending', 'Confirmed', 'Assigned', 'Preparing', 'Ready', 'Dispatched', 'Delivered', 'Rejected'],
         default: 'Pending',
     },
     deliveryAddress: {

@@ -80,6 +80,18 @@ function AdminLayout() {
                         <span className="nav-icon">💰</span>
                         Payments
                     </Link>
+                    <Link to="/admin/branch-requests" className={`nav-link ${location.pathname === '/admin/branch-requests' ? 'active' : ''}`}>
+                        <span className="nav-icon">🏬</span>
+                        Branch Requests
+                    </Link>
+                    <Link to="/admin/pharmacy-records" className={`nav-link ${location.pathname === '/admin/pharmacy-records' ? 'active' : ''}`}>
+                        <span className="nav-icon">📋</span>
+                        Pharmacy Records
+                    </Link>
+                    <Link to="/admin/shifts" className={`nav-link ${location.pathname === '/admin/shifts' ? 'active' : ''}`}>
+                        <span className="nav-icon">🕐</span>
+                        Shifts
+                    </Link>
                     <Link to="/admin/statistics" className={`nav-link ${location.pathname === '/admin/statistics' ? 'active' : ''}`}>
                         <span className="nav-icon">📈</span>
                         Statistics

@@ -1,39 +1,24 @@
-import { useNavigate } from "react-router-dom";
-import "./pharmacist.css";
+import SubscriptionPage from "../components/SubscriptionPage";
 
-function Subscription() {
-  const navigate = useNavigate();
-
-  const handleContinue = (plan) => {
-    // You can use 'plan' later for backend payment processing
-    navigate("/pharmacist/dashboard");
-  };
-
+/**
+ * Pharmacist subscription page.
+ * Shows role-based Basic plans and starts Stripe Checkout on subscribe.
+ * Route: /pharmacist/subscription
+ */
+const Subscription = () => {
   return (
-    <div className="pharmacist-container">
-      <h2>Select Subscription Plan</h2>
-      <div className="subscription-cards">
-        <div className="subscription-card">
-          <h3>3 Months Plan</h3>
-          <p>Limited Listings</p>
-          <p>Price: 3,000 Rs</p>
-          <button onClick={() => handleContinue("3 Months")}>
-            Continue to Dashboard
-          </button>
-        </div>
-
-        <div className="subscription-card">
-          <h3>1 Year Plan</h3>
-          <p>Full Access</p>
-          <p>Price: 15,000 Rs</p>
-          <button onClick={() => handleContinue("1 Year")}>
-            Continue to Dashboard
-          </button>
-        </div>
-      </div>
-    </div>
+    <SubscriptionPage
+      heading="Choose Your Plan"
+      subtitle="Select a plan to start selling medicines"
+      defaultFeatures={[
+        "Single pharmacy",
+        "Medicine management",
+        "Order handling",
+        "Customer chat",
+      ]}
+    />
   );
-}
+};
 
 export default Subscription;
 

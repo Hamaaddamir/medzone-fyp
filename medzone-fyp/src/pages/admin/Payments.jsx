@@ -47,7 +47,7 @@ function Payments() {
     });
 
     const totalRevenue = payments.reduce((sum, payment) => {
-        return sum + (payment.paymentHistory?.reduce((total, p) => total + (p.amount || 0), 0) || 0);
+        return sum + (payment.paymentHistory?.reduce((total, p) => total + (p.status === 'completed' ? (p.amount || 0) : 0), 0) || 0);
     }, 0);
 
     if (loading) {
@@ -153,7 +153,7 @@ function Payments() {
                                                     : '-'}
                                             </td>
                                             <td>
-                                                Rs {payment.paymentHistory?.reduce((sum, p) => sum + (p.amount || 0), 0).toFixed(2) || '0.00'}
+                                                Rs {(payment.paymentHistory?.reduce((sum, p) => sum + (p.status === 'completed' ? (p.amount || 0) : 0), 0) || 0).toFixed(2)}
                                             </td>
                                         </tr>
                                     ))}

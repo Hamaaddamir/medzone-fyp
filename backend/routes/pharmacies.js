@@ -2,6 +2,7 @@ import express from 'express';
 import User from '../models/User.js';
 import Medicine from '../models/Medicine.js';
 import Review from '../models/Review.js';
+import { customerExpiryCutoff } from '../utils/expiryChecker.js';
 
 const router = express.Router();
 
@@ -76,7 +77,10 @@ router.get('/:id/medicines', async (req, res) => {
             return res.status(404).json({ success: false, message: 'Pharmacy not found' });
         }
 
-        const medicines = await Medicine.find({ pharmacistId: req.params.id }).sort({ createdAt: -1 });
+        const medicines = await Medicine.find({
+            pharmacistId: req.params.id,
+            expiryDate: { $gte: customerExpiryCutoff() },
+        }).sort({ createdAt: -1 });
 
         res.json({
             success: true,

@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useSocket } from "../../context/SocketContext";
 import chatService from "../../services/chat.service";
+import { mediaUrl } from "../../services/api";
 import "../../styles/chat.css";
 
 function UserChats() {
@@ -264,11 +265,7 @@ function UserChats() {
             .slice(0, 2);
     };
 
-    const getMediaUrl = (url) => {
-        if (!url) return "";
-        if (url.startsWith("http://") || url.startsWith("https://")) return url;
-        return `http://localhost:5000${url}`;
-    };
+    const getMediaUrl = (url) => mediaUrl(url);
 
     const filteredConversations = conversations.filter((conv) => {
         const other = getOtherParticipant(conv);

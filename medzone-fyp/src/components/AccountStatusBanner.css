@@ -1,0 +1,97 @@
+/* Admin-enforcement banner shown to the warned/suspended/banned account.
+   Deliberately loud: this is the feedback that was missing entirely, so it sits
+   full-width at the top of the dashboard and above the subscription banner. */
+.account-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 20px;
+    font-size: 0.92rem;
+    line-height: 1.45;
+    border-bottom: 1px solid transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.account-banner-icon {
+    font-size: 1.25rem;
+    line-height: 1.2;
+    flex-shrink: 0;
+}
+
+.account-banner-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.account-banner-severity,
+.account-banner-hint {
+    display: inline-block;
+    margin-left: 10px;
+}
+
+.account-banner-severity {
+    font-weight: 700;
+    text-transform: capitalize;
+    padding: 1px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    background: rgba(0, 0, 0, 0.08);
+}
+
+.account-banner-hint {
+    font-weight: 600;
+    opacity: 0.9;
+}
+
+.account-banner-close {
+    background: transparent;
+    border: none;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    color: inherit;
+    opacity: 0.65;
+    padding: 0 4px;
+    line-height: 1.4;
+    flex-shrink: 0;
+}
+
+.account-banner-close:hover {
+    opacity: 1;
+}
+
+/* Yellow — warnings (dismissible for the session) */
+.account-banner-warning {
+    background: #fef3c7;
+    color: #92400e;
+    border-bottom-color: #fcd34d;
+}
+
+/* A high-severity warning gets a stronger amber so it reads as more urgent
+   than a routine low-severity notice. */
+.account-banner-warning.severity-high {
+    background: #ffedd5;
+    color: #9a3412;
+    border-bottom-color: #fb923c;
+}
+
+/* Red — suspension and permanent ban (not dismissible) */
+.account-banner-danger {
+    background: #fee2e2;
+    color: #991b1b;
+    border-bottom-color: #fca5a5;
+}
+
+@media (max-width: 575.98px) {
+    .account-banner {
+        padding: 12px 14px;
+        font-size: 0.86rem;
+    }
+
+    .account-banner-severity,
+    .account-banner-hint {
+        margin-left: 0;
+        margin-top: 4px;
+        display: block;
+    }
+}

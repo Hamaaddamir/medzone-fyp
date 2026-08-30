@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import "./header.css";
 
@@ -7,6 +7,32 @@ function PharmacistHeader() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [showDropdown, setShowDropdown] = useState(false);
+  const dropdownRef = useRef(null);
+  const togglerRef = useRef(null);
+
+  // Close dropdown when clicking outside or pressing Escape (mirrors header.jsx).
+  useEffect(() => {
+    function onDocClick(e) {
+      if (
+        showDropdown &&
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target) &&
+        togglerRef.current &&
+        !togglerRef.current.contains(e.target)
+      ) {
+        setShowDropdown(false);
+      }
+    }
+    function onKey(e) {
+      if (e.key === "Escape") setShowDropdown(false);
+    }
+    document.addEventListener("click", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("click", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [showDropdown]);
 
   const handleLogout = async () => {
     await logout();
@@ -27,6 +53,7 @@ function PharmacistHeader() {
       <div className="header-right">
         <div className="user-menu">
           <button
+            ref={togglerRef}
             className="profile-icon-button"
             onClick={() => setShowDropdown(!showDropdown)}
             title="Profile & Logout"
@@ -36,7 +63,7 @@ function PharmacistHeader() {
             </div>
           </button>
           {showDropdown && (
-            <div className="dropdown-menu show">
+            <div ref={dropdownRef} className="dropdown-menu show">
               <div className="dropdown-header">
                 <p className="dropdown-name">{user?.name}</p>
                 <p className="dropdown-email">{user?.email}</p>

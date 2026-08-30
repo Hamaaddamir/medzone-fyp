@@ -2,10 +2,21 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import orderService from "../../services/order.service";
 import { useSocket } from "../../context/SocketContext";
+import { mediaUrl } from "../../services/api";
+import { getOrderItems } from "../../utils/orderItems";
 import "./user-trackorder.css";
 
-const STATUS_STEPS = ["Pending", "Confirmed", "Dispatched", "Delivered"];
-const STEP_ICONS = { Pending: "🕐", Confirmed: "✅", Dispatched: "🚚", Delivered: "📦", Rejected: "❌" };
+const STATUS_STEPS = ["Pending", "Confirmed", "Assigned", "Preparing", "Ready", "Dispatched", "Delivered"];
+const STEP_ICONS = {
+  Pending: "🕐",
+  Confirmed: "✅",
+  Assigned: "🧑‍💼",
+  Preparing: "📦",
+  Ready: "🛍️",
+  Dispatched: "🚚",
+  Delivered: "📬",
+  Rejected: "❌",
+};
 
 function getStepClass(step, orderStatus) {
   if (orderStatus === "Rejected") {
@@ -35,6 +46,9 @@ function getStatusBadge(status) {
   const map = {
     Pending: "status-pending",
     Confirmed: "status-confirmed",
+    Assigned: "status-assigned",
+    Preparing: "status-preparing",
+    Ready: "status-ready",
     Dispatched: "status-dispatched",
     Delivered: "status-delivered",
     Rejected: "status-rejected",
@@ -202,15 +216,38 @@ function TrackOrder() {
                   {/* Medicines */}
                   <div className="track-detail-group">
                     <h4>Medicines</h4>
-                    {order.medicines.map((med, i) => (
-                      <div className="track-med-item" key={i}>
-                        <span className="track-med-name">{med.name}</span>
-                        <span className="track-med-qty">x{med.quantity}</span>
-                        <span className="track-med-price">Rs. {med.price * med.quantity}</span>
+                    {getOrderItems(order).map((item, i) => (
+                      <div className="track-med-item" key={item.medicineId || i}>
+                        <span className="track-med-name">
+                          {item.name}
+                          {item.requiresPrescription && (
+                            <span style={{ color: "#dc2626", marginLeft: "6px", fontWeight: 700 }}>Rx</span>
+                          )}
+                        </span>
+                        <span className="track-med-qty">x{item.quantity}</span>
+                        <span className="track-med-price">Rs. {item.unitPrice * item.quantity}</span>
                       </div>
                     ))}
                   </div>
                 </div>
+
+                {/* Prescription */}
+                {order.hasPrescription && (
+                  <div className="track-address">
+                    <h4>Prescription</h4>
+                    <p>
+                      ✅ Prescription uploaded
+                      {order.prescriptionUrl && (
+                        <>
+                          {" — "}
+                          <a href={mediaUrl(order.prescriptionUrl)} target="_blank" rel="noopener noreferrer">
+                            View
+                          </a>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                )}
 
                 {/* Delivery Address */}
                 {order.deliveryAddress?.street && (

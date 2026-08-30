@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+﻿import React, { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import api from "../../services/api";
 import { useAuth } from "../../context/AuthContext.jsx";
@@ -32,6 +32,7 @@ export default function Signup() {
     confirmPassword: "",
     contactNumber: "",
     role: "user",
+    businessScale: "",
     pharmacyName: "",
     licenseNumber: "",
     cnic: "",
@@ -210,6 +211,7 @@ export default function Signup() {
     errors.contactNumber = validatePhone(formData.contactNumber);
 
     if (formData.role === "pharmacist") {
+      errors.businessScale = formData.businessScale ? "" : "Please select a business scale";
       errors.pharmacyName = formData.pharmacyName.trim() ? "" : "Pharmacy name is required";
       errors.licenseNumber = formData.licenseNumber.trim() ? "" : "License number is required";
       errors.address = formData.address.trim() ? "" : "Pharmacy address is required";
@@ -310,6 +312,7 @@ export default function Signup() {
         formDataPayload.append("password", formData.password);
         formDataPayload.append("contactNumber", formData.contactNumber);
         formDataPayload.append("role", formData.role);
+        formDataPayload.append("businessScale", formData.businessScale);
         formDataPayload.append("pharmacyName", formData.pharmacyName);
         formDataPayload.append("licenseNumber", formData.licenseNumber);
         formDataPayload.append("cnic", formData.cnic.replace(/-/g, ""));
@@ -379,10 +382,36 @@ export default function Signup() {
     );
   };
 
+  const handleBusinessScaleChange = (scale) => {
+    setFormData((prev) => ({ ...prev, businessScale: scale }));
+    setFieldErrors((prev) => ({ ...prev, businessScale: "" }));
+  };
+
+  // Business Scale selection — selects pharmacist (small) or CEO (large)
+  const renderBusinessScale = () => (
+    <div className="form-group business-scale-group">
+      <label>Business Scale *</label>
+      <div className="business-scale-options">
+        <label className={`business-scale-option ${formData.businessScale === "small" ? "active" : ""}`}>
+          <input type="radio" name="businessScale" value="small" checked={formData.businessScale === "small"} onChange={() => handleBusinessScaleChange("small")} />
+          <span className="business-scale-title">Small Scale</span>
+          <span className="business-scale-desc">Single pharmacy, I manage everything myself (Basic Plan)</span>
+        </label>
+        <label className={`business-scale-option ${formData.businessScale === "large" ? "active" : ""}`}>
+          <input type="radio" name="businessScale" value="large" checked={formData.businessScale === "large"} onChange={() => handleBusinessScaleChange("large")} />
+          <span className="business-scale-title">Large Scale</span>
+          <span className="business-scale-desc">Multiple branches, I need employees &amp; advanced reports (Enterprise Plan)</span>
+        </label>
+      </div>
+      {fieldErrors.businessScale && <span style={errorStyle}>{fieldErrors.businessScale}</span>}
+    </div>
+  );
+
   // ├─ Step 1: Account Info
   const renderStep1 = () => (
     <div className="wizard-step fade-in">
       <div className="wizard-step-title">Account Info</div>
+      {renderBusinessScale()}
       <div className="compact-grid">
         {renderField({
           name: "name", label: "Full Name *", value: formData.name,

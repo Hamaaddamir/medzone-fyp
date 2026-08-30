@@ -40,6 +40,31 @@ export const protect = async (req, res, next) => {
             });
         }
 
+        // Evict an already-logged-in account that an admin has since suspended
+        // or banned — without this, an active session would keep working until
+        // its cookie expired. Admins are exempt so they can never lock
+        // themselves out of the panel. A ban supersedes a suspension.
+        if (req.user.role !== 'admin') {
+            if (req.user.isBanned) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'Your account has been permanently banned.',
+                    error: 'Your account has been permanently banned.',
+                    reason: req.user.banReason || '',
+                    code: 'ACCOUNT_BANNED',
+                });
+            }
+            if (req.user.isSuspended) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'Your account has been suspended.',
+                    error: 'Your account has been suspended.',
+                    reason: req.user.suspensionReason || '',
+                    code: 'ACCOUNT_SUSPENDED',
+                });
+            }
+        }
+
         next();
     } catch (error) {
         return res.status(401).json({
@@ -68,6 +93,28 @@ export const checkApproval = (req, res, next) => {
         return res.status(403).json({
             success: false,
             message: 'Your pharmacist account is pending approval',
+        });
+    }
+    next();
+};
+
+// Cashier-only guard
+export const cashierOnly = (req, res, next) => {
+    if (req.user.role !== 'cashier') {
+        return res.status(403).json({
+            success: false,
+            error: 'Cashier access only',
+        });
+    }
+    next();
+};
+
+// CEO-only guard
+export const ceoOnly = (req, res, next) => {
+    if (req.user.role !== 'ceo') {
+        return res.status(403).json({
+            success: false,
+            error: 'CEO access only',
         });
     }
     next();

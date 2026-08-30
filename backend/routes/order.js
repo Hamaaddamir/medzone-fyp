@@ -4,10 +4,17 @@ import Medicine from '../models/Medicine.js';
 import Notification from '../models/Notification.js';
 import User from '../models/User.js';
 import { protect, authorize, checkApproval } from '../middleware/auth.js';
+import { requireSubscription } from '../middleware/subscriptionGate.js';
+import { uploadPrescription } from '../middleware/upload.js';
 import { getIO, getOnlineUsers } from '../socket.js';
 import { sendOrderConfirmation, sendOrderStatusUpdate } from '../utils/email.js';
 
 const router = express.Router();
+
+// Once an order reaches a terminal state it cannot be transitioned again —
+// prevents e.g. a Delivered order being moved back to Pending, or a Rejected
+// order being reopened.
+const TERMINAL_ORDER_STATUSES = ['Delivered', 'Rejected'];
 
 // ─── USER ROUTES ──────────────────────────────────────────────────────────────
 
@@ -93,75 +100,149 @@ const router = express.Router();
  */
 router.post('/user', protect, authorize('user'), async (req, res) => {
     try {
-        const { medicines, deliveryAddress, contactNumber, paymentMethod } = req.body;
+        // Accept the new `items` shape (cart checkout) or the legacy `medicines`
+        // shape (single-item Buy Now flows in home.jsx/Emergency.jsx/medicines.jsx)
+        // — both are arrays of {medicineId, quantity}.
+        const rawItems = req.body.items || req.body.medicines;
+        const { deliveryAddress, contactNumber, paymentMethod, prescriptionUrl } = req.body;
 
-        if (!medicines || medicines.length === 0) {
+        if (!rawItems || rawItems.length === 0) {
             return res.status(400).json({ success: false, message: 'No medicines in order' });
         }
 
         let totalAmount = 0;
-        const medicineItems = [];
+        const resolvedItems = [];
+        // Tracks stock already deducted in this request so it can be restored
+        // if a later item/order fails partway through (no DB transaction here).
+        const deductedItems = [];
+        let needsPrescription = false;
 
-        for (const item of medicines) {
-            const med = await Medicine.findById(item.medicineId);
-            if (!med) return res.status(404).json({ success: false, message: `Medicine not found: ${item.medicineId}` });
-            if (med.stockQuantity < item.quantity)
-                return res.status(400).json({ success: false, message: `Insufficient stock for ${med.name}` });
+        const restoreDeducted = async () => {
+            for (const d of deductedItems) {
+                await Medicine.findByIdAndUpdate(d.medicineId, { $inc: { stockQuantity: d.quantity } });
+            }
+        };
 
-            medicineItems.push({ medicineId: med._id, name: med.name, quantity: item.quantity, price: med.price, pharmacistId: med.pharmacistId });
-            totalAmount += med.price * item.quantity;
+        for (const item of rawItems) {
+            // Atomic check-and-deduct: the $gte guard means concurrent requests
+            // for the same medicine can never both succeed and drive stock negative
+            // (mirrors the pattern already used in cashier.js's POS sale route).
+            const updated = await Medicine.findOneAndUpdate(
+                { _id: item.medicineId, stockQuantity: { $gte: item.quantity } },
+                { $inc: { stockQuantity: -item.quantity } },
+                { new: true }
+            );
+
+            if (!updated) {
+                await restoreDeducted();
+                const existing = await Medicine.findById(item.medicineId).select('name');
+                if (!existing) {
+                    return res.status(404).json({ success: false, message: `Medicine not found: ${item.medicineId}` });
+                }
+                return res.status(409).json({ success: false, message: `Insufficient stock for ${existing.name}` });
+            }
+
+            deductedItems.push({ medicineId: item.medicineId, quantity: item.quantity });
+            if (updated.prescriptionRequired) needsPrescription = true;
+            resolvedItems.push({
+                medicineId: updated._id,
+                name: updated.name,
+                quantity: item.quantity,
+                unitPrice: updated.price,
+                totalPrice: updated.price * item.quantity,
+                requiresPrescription: !!updated.prescriptionRequired,
+                pharmacistId: updated.pharmacistId,
+            });
+            totalAmount += updated.price * item.quantity;
         }
 
-        const byPharmacist = {};
-        for (const item of medicineItems) {
-            const pid = item.pharmacistId.toString();
-            if (!byPharmacist[pid]) byPharmacist[pid] = [];
-            byPharmacist[pid].push(item);
+        if (needsPrescription && !prescriptionUrl) {
+            await restoreDeducted();
+            return res.status(400).json({ success: false, message: 'A prescription upload is required for one or more items in this order' });
         }
 
-        const createdOrders = [];
-        for (const [pharmacistId, items] of Object.entries(byPharmacist)) {
-            const subTotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-            const order = await Order.create({
+        const distinctPharmacists = new Set(resolvedItems.map(i => i.pharmacistId.toString()));
+        if (distinctPharmacists.size > 1) {
+            await restoreDeducted();
+            return res.status(400).json({ success: false, message: 'All items in an order must be from the same pharmacy' });
+        }
+        const pharmacistId = resolvedItems[0].pharmacistId.toString();
+
+        let order;
+        try {
+            order = await Order.create({
                 customerId: req.user.id,
                 customerName: req.user.name,
                 pharmacistId,
-                medicines: items.map(i => ({ medicineId: i.medicineId, name: i.name, quantity: i.quantity, price: i.price })),
-                totalAmount: subTotal,
+                items: resolvedItems.map(({ pharmacistId: _drop, ...rest }) => rest),
+                totalAmount,
                 paymentStatus: paymentMethod === 'COD' ? 'COD' : 'Pending',
                 deliveryAddress,
                 contactNumber,
+                prescriptionUrl: prescriptionUrl || '',
+                hasPrescription: !!prescriptionUrl,
             });
-
-            for (const item of items) {
-                await Medicine.findByIdAndUpdate(item.medicineId, { $inc: { stockQuantity: -item.quantity } });
-            }
-            createdOrders.push(order);
-
-            // Send order confirmation email to customer (non-critical)
-            try {
-                await sendOrderConfirmation(req.user.email, order);
-            } catch (e) { /* email non-critical */ }
-
-            try {
-                const notification = await Notification.create({
-                    userId: pharmacistId,
-                    type: 'order_placed',
-                    title: 'New Order Received',
-                    body: `New order from ${req.user.name} — Rs. ${subTotal}`,
-                    relatedId: order._id.toString(),
-                });
-                const io = getIO();
-                const onlineUsers = getOnlineUsers();
-                const pharmacistSocketId = onlineUsers.get(pharmacistId);
-                if (pharmacistSocketId) io.to(pharmacistSocketId).emit('newNotification', notification);
-            } catch (e) { /* notification non-critical */ }
+        } catch (createError) {
+            await restoreDeducted();
+            throw createError;
         }
 
-        res.status(201).json({ success: true, count: createdOrders.length, data: createdOrders, message: 'Order placed successfully' });
+        // Send order confirmation email to customer (non-critical)
+        try {
+            await sendOrderConfirmation(req.user.email, order);
+        } catch (e) { /* email non-critical */ }
+
+        try {
+            const notification = await Notification.create({
+                userId: pharmacistId,
+                type: 'order_placed',
+                title: 'New Order Received',
+                body: `New order from ${req.user.name} — Rs. ${totalAmount}`,
+                relatedId: order._id.toString(),
+            });
+            const io = getIO();
+            const onlineUsers = getOnlineUsers();
+            const pharmacistSocketId = onlineUsers.get(pharmacistId);
+            if (pharmacistSocketId) io.to(pharmacistSocketId).emit('newNotification', notification);
+        } catch (e) { /* notification non-critical */ }
+
+        res.status(201).json({ success: true, count: 1, data: [order], message: 'Order placed successfully' });
     } catch (error) {
         res.status(400).json({ success: false, message: 'Failed to place order', error: error.message });
     }
+});
+
+/**
+ * @swagger
+ * /api/orders/upload-prescription:
+ *   post:
+ *     summary: Upload a prescription image/PDF for a prescription-required order (User only)
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               prescription:
+ *                 type: string
+ *                 format: binary
+ *     responses:
+ *       201:
+ *         description: Prescription uploaded
+ *       400:
+ *         description: No file provided
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ */
+router.post('/upload-prescription', protect, uploadPrescription.single('prescription'), (req, res) => {
+    if (!req.file) {
+        return res.status(400).json({ success: false, message: 'No prescription file provided' });
+    }
+    res.status(201).json({ success: true, prescriptionUrl: `/uploads/prescriptions/${req.file.filename}` });
 });
 
 /**
@@ -268,15 +349,41 @@ router.get('/pharmacy/revenue', protect, authorize('pharmacist'), async (req, re
     try {
         const pharmacistId = req.user.id;
 
-        // Find all orders for this pharmacist
-        const orders = await Order.find({ pharmacistId });
+        // Pending order count across ALL delivered-history orders
+        const allOrders = await Order.find({ pharmacistId }).select('orderStatus updatedAt createdAt totalAmount paymentMethod');
+        const pendingOrders = allOrders.filter(o => o.orderStatus === 'Pending').length;
 
-        // Count totals
-        const totalOrders = orders.length;
-        const pendingOrders = orders.filter(o => o.orderStatus === 'Pending').length;
+        // ── Date filtering ──────────────────────────────────────────────
+        const { period, startDate, endDate } = req.query;
+        const hasPeriod = ['week', 'month', 'year'].includes(period);
+        const hasRange = Boolean(startDate && endDate);
+        const isFiltered = hasPeriod || hasRange;
 
-        // Revenue = only DELIVERED orders
-        const deliveredOrders = orders.filter(o => o.orderStatus === 'Delivered');
+        let start = null;
+        let end = null;
+
+        if (hasPeriod) {
+            const days = period === 'week' ? 7 : period === 'month' ? 30 : 365;
+            end = new Date();
+            start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000);
+        } else if (hasRange) {
+            start = new Date(startDate);
+            end = new Date(endDate);
+            end.setHours(23, 59, 59, 999); // include the full end day
+            if (isNaN(start.getTime()) || isNaN(end.getTime()) || start > end) {
+                return res.status(400).json({ success: false, message: 'Invalid date range: startDate must be on or before endDate' });
+            }
+        }
+
+        // Delivered orders within range (all if unfiltered), filtered by updatedAt
+        const deliveredOrders = allOrders.filter(o => {
+            if (o.orderStatus !== 'Delivered') return false;
+            if (!isFiltered) return true;
+            const d = new Date(o.updatedAt || o.createdAt);
+            return d >= start && d <= end;
+        });
+
+        const totalOrders = deliveredOrders.length;
         const totalRevenue = deliveredOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
         const codRevenue = deliveredOrders
             .filter(o => o.paymentMethod === 'cod')
@@ -285,14 +392,56 @@ router.get('/pharmacy/revenue', protect, authorize('pharmacist'), async (req, re
             .filter(o => o.paymentMethod === 'online')
             .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
 
-        // Monthly breakdown (last 6 months)
+        // ── Breakdown grouping ──────────────────────────────────────────
+        let breakdown = [];
+        let periodLabel = null;
+
+        if (isFiltered) {
+            const DAY_MS = 24 * 60 * 60 * 1000;
+            const rangeDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / DAY_MS));
+            const granularity = rangeDays <= 7 ? 'day' : rangeDays <= 90 ? 'week' : 'month';
+
+            const labelOf = (d) => {
+                if (granularity === 'day') return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                if (granularity === 'week') return `Week ${isoWeekNumber(d)}`;
+                return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+            };
+            const keyOf = (d) => {
+                if (granularity === 'day') return d.toISOString().slice(0, 10);
+                if (granularity === 'week') return `${d.getFullYear()}-W${isoWeekNumber(d)}`;
+                return `${d.getFullYear()}-${d.getMonth()}`;
+            };
+
+            const buckets = buildBuckets(rangeDays, granularity, start, end, keyOf, labelOf);
+
+            deliveredOrders.forEach((o) => {
+                const d = new Date(o.updatedAt || o.createdAt);
+                const key = keyOf(d);
+                if (!buckets.has(key)) buckets.set(key, { label: labelOf(d), revenue: 0, orders: 0, cod: 0, online: 0 });
+                const b = buckets.get(key);
+                const amt = o.totalAmount || 0;
+                b.revenue += amt;
+                b.orders += 1;
+                if (o.paymentMethod === 'cod') b.cod += amt;
+                else if (o.paymentMethod === 'online') b.online += amt;
+            });
+
+            breakdown = Array.from(buckets.values());
+
+            periodLabel = hasPeriod
+                ? (period === 'week' ? 'Last 7 Days' : period === 'month' ? 'Last 30 Days' : 'Last 365 Days')
+                : `${fmtPeriodDate(start)} - ${fmtPeriodDate(end)}`;
+        }
+
+        // Monthly breakdown (last 6 months) — kept for backward compatibility
         const monthlyRevenue = [];
         const now = new Date();
         for (let i = 5; i >= 0; i--) {
             const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
             const monthName = d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-            const monthOrders = deliveredOrders.filter(o => {
-                const orderDate = new Date(o.createdAt);
+            const monthOrders = allOrders.filter(o => {
+                if (o.orderStatus !== 'Delivered') return false;
+                const orderDate = new Date(o.updatedAt || o.createdAt);
                 return orderDate.getMonth() === d.getMonth() && orderDate.getFullYear() === d.getFullYear();
             });
             const monthTotal = monthOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
@@ -304,16 +453,49 @@ router.get('/pharmacy/revenue', protect, authorize('pharmacist'), async (req, re
             data: {
                 totalRevenue,
                 totalOrders,
-                pendingOrders,
+                ...(!isFiltered && { pendingOrders }),
                 codRevenue,
                 onlineRevenue,
-                monthlyRevenue
+                monthlyRevenue,
+                period: isFiltered ? { start, end, label: periodLabel } : undefined,
+                breakdown,
             }
         });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
 });
+
+// Helpers for revenue date filtering
+function isoWeekNumber(d) {
+    const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    const dayNum = (date.getUTCDay() + 6) % 7;
+    date.setUTCDate(date.getUTCDate() - dayNum + 3);
+    const firstThursday = new Date(Date.UTC(date.getUTCFullYear(), 0, 4));
+    const firstDayNum = (firstThursday.getUTCDay() + 6) % 7;
+    firstThursday.setUTCDate(firstThursday.getUTCDate() - firstDayNum + 3);
+    return 1 + Math.round((date - firstThursday) / (7 * 24 * 60 * 60 * 1000));
+}
+
+function buildBuckets(rangeDays, granularity, start, end, keyOf, labelOf) {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const buckets = new Map();
+    let cur = new Date(start);
+    if (granularity === 'month') cur = new Date(cur.getFullYear(), cur.getMonth(), 1);
+    const step = granularity === 'day' ? 1 : granularity === 'week' ? 7 : 30;
+    let iters = 0;
+    while (cur <= end && iters < 400) {
+        buckets.set(keyOf(new Date(cur)), { label: labelOf(new Date(cur)), revenue: 0, orders: 0, cod: 0, online: 0 });
+        if (granularity === 'month') cur = new Date(cur.getFullYear(), cur.getMonth() + 1, 1);
+        else cur = new Date(cur.getTime() + step * DAY_MS);
+        iters++;
+    }
+    return buckets;
+}
+
+function fmtPeriodDate(d) {
+    return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
 
 // ─── PHARMACIST ROUTES ────────────────────────────────────────────────────────
 router.use(protect);
@@ -425,12 +607,14 @@ router.get('/', async (req, res) => {
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
-router.put('/:id/accept', async (req, res) => {
+router.put('/:id/accept', requireSubscription, async (req, res) => {
     try {
         const order = await Order.findById(req.params.id);
         if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
         if (order.pharmacistId.toString() !== req.user.id)
             return res.status(403).json({ success: false, message: 'Not authorized' });
+        if (TERMINAL_ORDER_STATUSES.includes(order.orderStatus))
+            return res.status(400).json({ success: false, message: `Cannot accept an order that is already ${order.orderStatus}` });
 
         order.orderStatus = 'Confirmed';
         await order.save();
@@ -502,12 +686,14 @@ router.put('/:id/accept', async (req, res) => {
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
-router.put('/:id/reject', async (req, res) => {
+router.put('/:id/reject', requireSubscription, async (req, res) => {
     try {
         const order = await Order.findById(req.params.id);
         if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
         if (order.pharmacistId.toString() !== req.user.id)
             return res.status(403).json({ success: false, message: 'Not authorized' });
+        if (TERMINAL_ORDER_STATUSES.includes(order.orderStatus))
+            return res.status(400).json({ success: false, message: `Cannot reject an order that is already ${order.orderStatus}` });
 
         order.orderStatus = 'Rejected';
         await order.save();
@@ -604,7 +790,7 @@ router.put('/:id/reject', async (req, res) => {
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
-router.put('/:id/status', async (req, res) => {
+router.put('/:id/status', requireSubscription, async (req, res) => {
     try {
         const { status } = req.body;
         const validStatuses = ['Pending', 'Confirmed', 'Dispatched', 'Delivered', 'Rejected'];
@@ -615,6 +801,8 @@ router.put('/:id/status', async (req, res) => {
         if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
         if (order.pharmacistId.toString() !== req.user.id)
             return res.status(403).json({ success: false, message: 'Not authorized' });
+        if (TERMINAL_ORDER_STATUSES.includes(order.orderStatus))
+            return res.status(400).json({ success: false, message: `Cannot change status of an order that is already ${order.orderStatus}` });
 
         order.orderStatus = status;
         await order.save();
@@ -653,6 +841,96 @@ router.put('/:id/status', async (req, res) => {
         res.json({ success: true, data: order, message: 'Order status updated successfully' });
     } catch (error) {
         res.status(400).json({ success: false, message: 'Failed to update order status', error: error.message });
+    }
+});
+
+/**
+ * @swagger
+ * /api/orders/:id/assign:
+ *   put:
+ *     summary: Assign a confirmed order to a cashier (Pharmacist only)
+ *     description: Sets orderStatus to **Assigned** and assigns the order to an active cashier of this branch.
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               cashierId:
+ *                 type: string
+ *                 description: Cashier ObjectId who must belong to this manager
+ *     responses:
+ *       200:
+ *         description: Order assigned to cashier
+ *       400:
+ *         description: Order is not in Confirmed status
+ *       403:
+ *         description: Not authorized to assign this order
+ *       404:
+ *         description: Order or cashier not found
+ */
+router.put('/:id/assign', requireSubscription, protect, authorize('pharmacist'), async (req, res) => {
+    try {
+        const { cashierId } = req.body;
+
+        // 1. Find the order
+        const order = await Order.findById(req.params.id);
+        if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+
+        // 2. Verify manager owns this order
+        if (order.pharmacistId.toString() !== req.user.id)
+            return res.status(403).json({ success: false, message: 'Not authorized to assign this order' });
+
+        // 3. Can only assign confirmed orders
+        if (order.orderStatus !== 'Confirmed')
+            return res.status(400).json({ success: false, message: 'Order must be Confirmed before assigning' });
+
+        // 4. Find an active cashier under this manager
+        const cashier = await User.findOne({ _id: cashierId, parentId: req.user.id, role: 'cashier', isActive: true });
+        if (!cashier) return res.status(404).json({ success: false, message: 'Cashier not found or not active' });
+
+        // 5-7. Assign the order
+        order.assignedTo = cashierId;
+        order.branchId = req.user.id; // manager's ID as branch
+        order.orderStatus = 'Assigned';
+        await order.save();
+
+        // 9a. Emit to the cashier's personal room
+        getIO().to(`user_${cashierId}`).emit('order_assigned', {
+            orderId: order._id,
+            orderIdDisplay: order.orderId || order._id,
+            customerName: order.customerName || 'Customer',
+            items: order.items?.length ? order.items : order.medicines,
+            totalAmount: order.totalAmount,
+            assignedAt: new Date(),
+        });
+
+        // 9b. Emit to the pharmacy room so the manager sees the update
+        getIO().to(`pharmacy_${req.user.id}`).emit('order_update', {
+            orderId: order._id,
+            status: 'Assigned',
+            assignedTo: cashierId,
+            cashierName: cashier.name,
+        });
+
+        // 10. Respond
+        res.json({
+            success: true,
+            message: 'Order assigned to cashier',
+            data: { orderId: order._id, assignedTo: cashierId, cashierName: cashier.name },
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to assign order', error: error.message });
     }
 });
 

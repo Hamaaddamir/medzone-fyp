@@ -13,7 +13,26 @@ const Billing = () => {
     const [error, setError] = useState('');
     const [revenueData, setRevenueData] = useState(null);
     const [revenueLoading, setRevenueLoading] = useState(true);
-    const [reportPeriod, setReportPeriod] = useState('month'); // 'week' | 'month' | 'year'
+    const [revenueError, setRevenueError] = useState('');
+    const [reportPeriod, setReportPeriod] = useState(''); // '' | 'week' | 'month' | 'year'
+    const [periodLabel, setPeriodLabel] = useState('');
+    const [startDate, setStartDate] = useState('');
+    const [endDate, setEndDate] = useState('');
+
+    // Prints a DOM node and removes it afterward. window.print() opens an async,
+    // non-blocking print-preview UI in modern browsers, so removing the node
+    // immediately after calling print() (rather than waiting for `afterprint`)
+    // can race the browser's capture of it and produce a blank printout.
+    const printAndCleanup = (node) => {
+        const cleanup = () => {
+            window.removeEventListener('afterprint', cleanup);
+            if (node.parentNode) document.body.removeChild(node);
+        };
+        window.addEventListener('afterprint', cleanup);
+        window.print();
+        // Fallback in case `afterprint` never fires (some browsers/print-cancel paths)
+        setTimeout(cleanup, 5000);
+    };
 
     const formatDate = (d) => {
         if (!d) return 'N/A';
@@ -40,16 +59,20 @@ const Billing = () => {
     }, [fetchBillingInfo]);
 
     useEffect(() => {
-        const fetchRevenue = async () => {
+        const fetchRevenue = async (params) => {
             try {
-                const res = await api.get('/orders/pharmacy/revenue');
+                const res = await api.get('/orders/pharmacy/revenue', { params });
                 setRevenueData(res.data.data);
+                setPeriodLabel(res.data.data?.period?.label || '');
+                setRevenueError('');
             } catch (err) {
                 console.error('Revenue fetch failed', err);
+                setRevenueError(err?.response?.data?.message || 'Failed to load revenue data.');
             } finally {
                 setRevenueLoading(false);
             }
         };
+        // Initial load: no filter (backward compatible — all-time view)
         fetchRevenue();
     }, []);
 
@@ -58,30 +81,85 @@ const Billing = () => {
         fetchBillingInfo();
     };
 
+    const fetchFilteredRevenue = async (params, periodKey = '') => {
+        setRevenueLoading(true);
+        setReportPeriod(periodKey);
+        try {
+            const res = await api.get('/orders/pharmacy/revenue', { params });
+            setRevenueData(res.data.data);
+            setPeriodLabel(res.data.data?.period?.label || '');
+            setRevenueError('');
+        } catch (err) {
+            console.error('Revenue fetch failed', err);
+            const msg = err?.response?.data?.message || 'Failed to load revenue data';
+            setRevenueError(msg);
+            alert(msg);
+        } finally {
+            setRevenueLoading(false);
+        }
+    };
+
+    const applyPeriod = (key) => {
+        fetchFilteredRevenue({ period: key }, key);
+    };
+
+    const applyDateRange = () => {
+        if (!startDate || !endDate) {
+            alert('Please select both start and end dates.');
+            return;
+        }
+        if (startDate > endDate) {
+            alert('Start date must be on or before end date.');
+            return;
+        }
+        fetchFilteredRevenue({ startDate, endDate });
+    };
+
     const getFilteredRevenue = () => {
+        // The backend's `breakdown` (day-level buckets scoped exactly to the
+        // requested period — "Last 7 Days" for week, "Last 30 Days" for month)
+        // is the real per-period data. Use it whenever it's available instead
+        // of the coarser monthly aggregation below, which has no way to
+        // distinguish "this week" from "this month".
+        if (revenueData?.breakdown?.length > 0 && (reportPeriod === 'week' || reportPeriod === 'month')) {
+            const amount = revenueData.breakdown.reduce((sum, b) => sum + (b.revenue || 0), 0);
+            const months = revenueData.breakdown.map(b => ({ month: b.label, amount: b.revenue }));
+            return { amount, months };
+        }
+
         if (!revenueData?.monthlyRevenue) return { amount: 0, orders: 0 };
 
         const now = new Date();
         let filteredMonths = [];
 
-        if (reportPeriod === 'week') {
-            // Use current month data only (simplified for demo)
-            const currentMonth = now.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-            filteredMonths = revenueData.monthlyRevenue.filter(m => m.month === currentMonth);
-        } else if (reportPeriod === 'month') {
+        if (reportPeriod === 'month') {
             const currentMonth = now.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
             filteredMonths = revenueData.monthlyRevenue.filter(m => m.month === currentMonth);
         } else if (reportPeriod === 'year') {
             filteredMonths = revenueData.monthlyRevenue; // all 6 months returned by backend
         }
+        // No 'week' branch here: without day-level data (i.e. no breakdown),
+        // there's nothing to honestly bucket by week — returning 0 is more
+        // truthful than silently substituting the whole month's total.
 
         const amount = filteredMonths.reduce((sum, m) => sum + (m.amount || 0), 0);
         return { amount, months: filteredMonths };
     };
 
     const downloadRevenueReport = () => {
-        const { amount, months } = getFilteredRevenue();
-        const periodText = reportPeriod === 'week' ? 'Weekly' : reportPeriod === 'month' ? 'Monthly' : 'Yearly';
+        // Prefer the filtered breakdown; fall back to monthly aggregation (legacy)
+        const breakdown = revenueData?.breakdown || [];
+        const hasBreakdown = breakdown.length > 0;
+        const rows = hasBreakdown
+            ? breakdown.map(b => ({ label: b.label, amount: b.revenue }))
+            : getFilteredRevenue().months;
+        const amount = hasBreakdown
+            ? breakdown.reduce((s, b) => s + (b.revenue || 0), 0)
+            : getFilteredRevenue().amount;
+        const periodText = reportPeriod === 'week' ? 'Weekly'
+            : reportPeriod === 'month' ? 'Monthly'
+            : reportPeriod === 'year' ? 'Yearly'
+            : (periodLabel || 'Custom Range');
         const now = new Date();
         const reportDate = now.toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -106,10 +184,10 @@ const Billing = () => {
                         </tr>
                     </thead>
                     <tbody>
-                        ${months.map(m => `
+                        ${rows.map(m => `
                             <tr style="border-bottom:1px solid #f3f4f6;">
-                                <td style="padding:12px 0;font-weight:500;color:#374151;">${m.month}</td>
-                                <td style="padding:12px 0;text-align:right;font-weight:700;color:#111827;">${m.amount.toLocaleString()}</td>
+                                <td style="padding:12px 0;font-weight:500;color:#374151;">${m.label || m.month}</td>
+                                <td style="padding:12px 0;text-align:right;font-weight:700;color:#111827;">${(m.amount||0).toLocaleString()}</td>
                             </tr>
                         `).join('')}
                         <tr style="border-top:2px solid #e5e7eb;">
@@ -141,8 +219,7 @@ const Billing = () => {
         printDiv.id = 'revenue-report';
         printDiv.innerHTML = html;
         document.body.appendChild(printDiv);
-        window.print();
-        document.body.removeChild(printDiv);
+        printAndCleanup(printDiv);
     };
 
     const downloadInvoice = (payment) => {
@@ -203,8 +280,7 @@ const Billing = () => {
         printDiv.id = 'invoice-print';
         printDiv.innerHTML = html;
         document.body.appendChild(printDiv);
-        window.print();
-        document.body.removeChild(printDiv);
+        printAndCleanup(printDiv);
     };
 
     if (loading) {
@@ -359,6 +435,10 @@ const Billing = () => {
 
                     {revenueLoading ? (
                         <div>Loading...</div>
+                    ) : revenueError ? (
+                        <div style={{ color: '#dc2626', background: '#fee2e2', border: '1px solid #fecaca', borderRadius: '10px', padding: '16px', textAlign: 'center' }}>
+                            {revenueError}
+                        </div>
                     ) : revenueData?.totalOrders > 0 ? (
                         <>
                             {/* 2x2 Grid */}
@@ -404,12 +484,7 @@ const Billing = () => {
                             )}
 
                             {/* Time Period Selector */}
-                            <div style={{
-                                display: 'flex',
-                                gap: '8px',
-                                marginBottom: '16px',
-                                justifyContent: 'center'
-                            }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px', justifyContent: 'center' }}>
                                 {[
                                     { key: 'week', label: 'This Week' },
                                     { key: 'month', label: 'This Month' },
@@ -417,7 +492,8 @@ const Billing = () => {
                                 ].map(period => (
                                     <button
                                         key={period.key}
-                                        onClick={() => setReportPeriod(period.key)}
+                                        onClick={() => applyPeriod(period.key)}
+                                        disabled={revenueLoading}
                                         style={{
                                             padding: '6px 14px',
                                             borderRadius: '999px',
@@ -427,7 +503,8 @@ const Billing = () => {
                                             cursor: 'pointer',
                                             background: reportPeriod === period.key ? '#10b981' : '#f3f4f6',
                                             color: reportPeriod === period.key ? '#ffffff' : '#4b5563',
-                                            transition: 'all 0.15s ease'
+                                            transition: 'all 0.15s ease',
+                                            opacity: revenueLoading ? 0.6 : 1
                                         }}
                                         onMouseEnter={(e) => {
                                             if (reportPeriod !== period.key) {
@@ -444,6 +521,30 @@ const Billing = () => {
                                     </button>
                                 ))}
                             </div>
+
+                            {/* Custom Date Range */}
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center',
+                                justifyContent: 'center', marginBottom: '16px', padding: '10px',
+                                background: '#f9fafb', borderRadius: '10px', border: '1px solid #e5e7eb' }}>
+                                <label style={{ fontSize: '12px', color: '#6b7280', fontWeight: 600 }}>From</label>
+                                <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)}
+                                    style={{ padding: '6px 8px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '12px' }} />
+                                <label style={{ fontSize: '12px', color: '#6b7280', fontWeight: 600 }}>To</label>
+                                <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)}
+                                    style={{ padding: '6px 8px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '12px' }} />
+                                <button onClick={applyDateRange} disabled={revenueLoading}
+                                    className="btn-outline" style={{ padding: '6px 14px', fontSize: '12px' }}>
+                                    Apply
+                                </button>
+                            </div>
+
+                            {/* Active filter label */}
+                            {periodLabel && (
+                                <div style={{ textAlign: 'center', fontSize: '13px', fontWeight: 600,
+                                    color: '#10b981', marginBottom: '16px' }}>
+                                    📅 {periodLabel}
+                                </div>
+                            )}
                         </>
                     ) : (
                         <div style={{ color: '#6b7280', fontSize: '14px', marginBottom: '20px' }}>

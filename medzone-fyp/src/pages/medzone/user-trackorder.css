@@ -324,6 +324,9 @@
 
 .status-pending { background: #fef3c7; color: #d97706; }
 .status-confirmed { background: #d1fae5; color: #059669; }
+.status-assigned { background: #ede9fe; color: #7c3aed; }
+.status-preparing { background: #fef3c7; color: #b45309; }
+.status-ready { background: #dbeafe; color: #1d4ed8; }
 .status-dispatched { background: #dbeafe; color: #2563eb; }
 .status-delivered { background: #d1fae5; color: #059669; }
 .status-rejected { background: #fee2e2; color: #dc2626; }

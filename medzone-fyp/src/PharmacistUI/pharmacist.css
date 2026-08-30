@@ -189,6 +189,76 @@ body {
   line-height: 1.5;
 }
 
+/* ── My Team card extras ── */
+.my-team-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.my-team-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.my-team-dot.dot-green {
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+}
+
+.my-team-dot.dot-amber {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.15);
+}
+
+.my-team-dot.dot-red {
+  background: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15);
+}
+
+.my-team-dot-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.my-team-stat {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #059669;
+  margin-top: 6px;
+  line-height: 1.2;
+}
+
+.my-team-stat-empty {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #9ca3af;
+  margin-top: 8px;
+}
+
+.my-team-cta {
+  margin-top: 14px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #059669;
+  background: transparent;
+  border: 1px solid #10b981;
+  border-radius: 8px;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+}
+
+.dashboard-card:hover .my-team-cta {
+  background: #ecfdf5;
+}
+
 /* Dashboard Welcome */
 .dashboard-welcome {
   background: linear-gradient(135deg, #059669 0%, #10b981 100%);
@@ -1373,4 +1443,138 @@ body {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+/* ─── Prescription / Emergency toggle cards (Add & Edit Medicine modal) ──────
+   These replace two plain checkboxes. The real <input> is visually hidden
+   rather than removed, so the control stays keyboard- and screen-reader
+   accessible while escaping `.form-group input { width: 100% }`, which used to
+   stretch the checkbox across the whole modal. */
+.toggle-card-row {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.toggle-card {
+  flex: 1 1 0;
+  min-width: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px 12px;
+  background: #f8fafc;
+  border: 2px solid var(--border-color, #e5e7eb);
+  border-radius: 12px;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.toggle-card:hover {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+}
+
+/* Visually hidden, still focusable and still driven by `checked`. */
+.toggle-card input[type="checkbox"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.toggle-card-icon {
+  font-size: 1.6rem;
+  line-height: 1;
+  color: #94a3b8;
+  transition: color 0.15s ease;
+}
+
+.toggle-card-label {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-secondary, #6b7280);
+  transition: color 0.15s ease;
+}
+
+/* Keyboard focus ring, since the native input is hidden. */
+.toggle-card:focus-within {
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.15);
+}
+
+.toggle-card-rx.checked {
+  border-color: #10b981;
+  background: #ecfdf5;
+}
+
+.toggle-card-rx.checked .toggle-card-icon,
+.toggle-card-rx.checked .toggle-card-label {
+  color: #059669;
+}
+
+.toggle-card-emergency.checked {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.toggle-card-emergency.checked .toggle-card-icon,
+.toggle-card-emergency.checked .toggle-card-label {
+  color: #b45309;
+}
+
+.toggle-card-emergency:focus-within {
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.15);
+}
+
+/* ─── Medicine card badge strip ─────────────────────────────────────────── */
+.medicine-badge-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.badge-rx,
+.badge-emergency {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+.badge-rx {
+  background: #fee2e2;
+  color: #dc2626;
+  border: 1px solid #fca5a5;
+}
+
+.badge-emergency {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fcd34d;
+}
+
+/* Near-expiry flags on the pharmacist's own inventory. `expiry-critical` marks
+   stock that customers can no longer see, so it needs visible action. */
+.expiry-soon {
+  color: #d97706 !important;
+}
+
+.expiry-critical {
+  color: #dc2626 !important;
 }
