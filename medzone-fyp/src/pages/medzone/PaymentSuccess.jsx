@@ -21,7 +21,9 @@ const PaymentSuccess = () => {
     if (isPharmacist) return '/pharmacist/dashboard';
     if (isCeo) return '/ceo/dashboard';
     if (isAdmin) return '/admin/dashboard';
-    return '/medzone/home';
+    // The customer home is registered at '/medzone' in App.jsx — there is no
+    // '/medzone/home' route, so that path falls through to the '*' NotFound.
+    return '/medzone';
   };
 
   const getPrimaryLabel = () => {

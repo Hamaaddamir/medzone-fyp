@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import api, { mediaUrl } from "../../services/api";
+import api from "../../services/api";
+import MedicineImage from "../../components/MedicineImage";
 import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
 import PharmacyMap from "../../components/PharmacyMap";
@@ -79,7 +80,6 @@ function PharmacyDetail() {
     setOrderAddress((prev) => ({ ...prev, [field]: value }));
   };
 
-  const getMediaUrl = (url) => mediaUrl(url);
 
   // `ignoreRef`, when passed, lets a stale in-flight request (e.g. from a
   // pharmacy detail page the user has already navigated away from) skip
@@ -423,11 +423,7 @@ function PharmacyDetail() {
             return (
               <div className="user-medicine-card" key={med._id}>
                 <div className="med-card-image">
-                  {med.image ? (
-                    <img src={getMediaUrl(med.image)} alt={med.name} />
-                  ) : (
-                    <span className="med-placeholder-icon">💊</span>
-                  )}
+                  <MedicineImage src={med.image} alt={med.name} />
                 </div>
                 <div className="med-card-body">
                   <div className="med-card-name">{med.name}</div>

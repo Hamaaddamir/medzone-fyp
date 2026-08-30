@@ -55,7 +55,22 @@ const corsOptions = {
 // avoid breaking the Swagger UI page (served by this same app) — the other
 // protections (X-Content-Type-Options, X-Frame-Options, HSTS, Referrer-Policy,
 // etc.) apply as-is.
-app.use(helmet({ contentSecurityPolicy: false }));
+//
+// crossOriginResourcePolicy is relaxed to 'cross-origin' because the API and the
+// React app are served from different origins (:5000 and :5173 in development,
+// and separate hosts in deployment). Helmet's default of 'same-origin' makes the
+// browser refuse to render every <img> pointing at this server — medicine
+// photos, chat images and verification documents all came back 200 with correct
+// bytes and were then dropped at the rendering step. This only governs whether
+// another origin may EMBED a response; it is not an access-control mechanism,
+// so the guarded routes (e.g. /uploads/prescriptions/:filename) still enforce
+// their own authentication.
+app.use(
+    helmet({
+        contentSecurityPolicy: false,
+        crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+);
 
 app.use(cors(corsOptions));
 

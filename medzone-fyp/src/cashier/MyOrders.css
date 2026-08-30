@@ -60,6 +60,54 @@
   font-size: 14px;
   margin-bottom: 4px;
 }
+
+/* Medicine lines — one row per item so long orders stay scannable */
+.mo-item-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  background: #f9fafb;
+  border: 1px solid #eef0f3;
+  border-radius: 10px;
+}
+
+.mo-item-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+  padding: 3px 0;
+}
+
+.mo-item-list li + li {
+  border-top: 1px dashed #e5e7eb;
+}
+
+.mo-item-name {
+  color: #374151;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mo-item-qty {
+  color: #6b7280;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mo-pickup-at {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 9px;
+  color: #92400e;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 11px;
+  margin-bottom: 10px;
+}
 .mo-date {
   color: #9ca3af;
   font-size: 13px;

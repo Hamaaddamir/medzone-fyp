@@ -8,7 +8,16 @@ import {
   setShift,
   refreshShift,
 } from './shiftStore';
+import {
+  getCartState,
+  subscribe as subscribeCart,
+  addItem,
+  removeItem,
+  updateQuantity,
+  clearCart,
+} from './cartStore';
 import './PosScreen.css';
+import './cashier.css';
 
 export default function PosScreen() {
   const { user } = useAuth();
@@ -22,7 +31,11 @@ export default function PosScreen() {
 
   const [medicines, setMedicines] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [cart, setCart] = useState([]);
+  // The cart lives in a module-level store so it survives switching to the
+  // My Orders / Notifications tabs, which unmount this screen.
+  const cartState = useSyncExternalStore(subscribeCart, getCartState);
+  const cart = cartState.items;
+  const cartTotal = cartState.totalAmount;
   const [paymentMethod, setPaymentMethod] = useState(null);
   const [loading, setLoading] = useState(false);
   const [showReceipt, setShowReceipt] = useState(false);
@@ -82,31 +95,15 @@ export default function PosScreen() {
 
   const getStock = (med) => med.stockQuantity ?? 0;
 
-  const addToCart = (med) => {
-    setCart((prev) => {
-      const existing = prev.find((ci) => ci.medicineId === med._id);
-      if (existing) {
-        return prev.map((ci) => (ci.medicineId === med._id ? { ...ci, quantity: ci.quantity + 1 } : ci));
-      }
-      return [...prev, { medicineId: med._id, name: med.name, price: med.price, unitPrice: med.price, quantity: 1 }];
-    });
-  };
+  const addToCart = (med) => addItem(med);
 
   const changeQty = (medicineId, delta) => {
-    setCart((prev) =>
-      prev.map((ci) => {
-        if (ci.medicineId !== medicineId) return ci;
-        const quantity = ci.quantity + delta;
-        return quantity <= 0 ? ci : { ...ci, quantity };
-      })
-    );
+    const line = cart.find((ci) => ci.medicineId === medicineId);
+    if (!line) return;
+    updateQuantity(medicineId, line.quantity + delta);
   };
 
-  const removeFromCart = (medicineId) => {
-    setCart((prev) => prev.filter((ci) => ci.medicineId !== medicineId));
-  };
-
-  const cartTotal = cart.reduce((sum, ci) => sum + ci.unitPrice * ci.quantity, 0);
+  const removeFromCart = (medicineId) => removeItem(medicineId);
 
   const formatShiftTime = (d) => {
     if (!d) return '';
@@ -135,7 +132,8 @@ export default function PosScreen() {
       setShift({ isActive: false, clockIn: null, loaded: true });
       setShowReceipt(false);
       setLastOrder(null);
-      setCart([]);
+      // An unfinished sale must not survive the end of a shift.
+      clearCart();
       setPaymentMethod(null);
       setSearchQuery('');
     } catch (error) {
@@ -150,14 +148,15 @@ export default function PosScreen() {
     setLoading(true);
     try {
       const res = await api.post('/cashier/sale', {
-        items: cart.map((ci) => ({ medicineId: ci.medicineId, quantity: ci.quantity, unitPrice: ci.unitPrice })),
+        items: cart.map((ci) => ({ medicineId: ci.medicineId, quantity: ci.quantity, unitPrice: ci.price })),
         paymentMethod,
         totalAmount: cartTotal,
       });
       const orderId = res.data?.orderId || res.data?.data?.orderId;
       alert('Sale completed! Order #' + (orderId || ''));
-      setLastOrder({ ...res.data, cart: cart.slice() });
-      setCart([]);
+      // Snapshot the lines for the receipt before emptying the shared cart.
+      setLastOrder({ ...res.data, cart: cart.slice(), paymentMethod });
+      clearCart();
       setPaymentMethod(null);
       setShowReceipt(true);
     } catch (error) {
@@ -175,21 +174,28 @@ export default function PosScreen() {
   const startNewSale = () => {
     setShowReceipt(false);
     setLastOrder(null);
-    setCart([]);
+    clearCart();
     setPaymentMethod(null);
     setSearchQuery('');
   };
 
   const receiptItems = lastOrder?.cart || [];
-  const receiptTotal = receiptItems.reduce((sum, ci) => sum + ci.unitPrice * ci.quantity, 0);
+  const receiptTotal = receiptItems.reduce((sum, ci) => sum + ci.price * ci.quantity, 0);
   const receiptMethod = lastOrder?.paymentMethod || paymentMethod || 'cash';
   return (
     <div className="pos-page">
       <style>{`
-        .pos-page { background: #f0f2f5; min-height: 100vh; padding: 24px; box-sizing: border-box; }
+        .pos-page { background: #f0f2f5; min-height: 100%; padding: 24px; box-sizing: border-box; }
         .pos-grid { display: grid; grid-template-columns: 1fr 380px; gap: 24px; align-items: start; }
-        .pos-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); padding: 20px; }
-        .pos-search { width: 100%; padding: 12px 14px; font-size: 16px; border: 1px solid #d1d5db; border-radius: 10px; margin-bottom: 16px; }
+        .pos-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04); padding: 20px; }
+        .pos-search-wrap { position: relative; margin-bottom: 16px; }
+        .pos-search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #9ca3af; font-size: 15px; pointer-events: none; }
+        .pos-search { width: 100%; padding: 12px 14px 12px 40px; font-size: 15px; border: 2px solid #e5e7eb; border-radius: 10px; box-sizing: border-box; font-family: inherit; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+        .pos-search:focus { outline: none; border-color: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,0.14); }
+        .pos-med:hover { border-color: #a7f3d0; box-shadow: 0 4px 12px rgba(16,185,129,0.12); transform: translateY(-1px); }
+        .pos-med { transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease; }
+        .pos-cart-count { background: #ecfdf5; color: #059669; font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 9999px; margin-left: 6px; }
+        .pos-in-cart { font-size: 11.5px; font-weight: 700; color: #059669; }
         .pos-grid-meds { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
         .pos-med { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
         .pos-med-name { font-weight: 700; color: #111827; font-size: 14px; }
@@ -259,36 +265,54 @@ export default function PosScreen() {
         {!showReceipt ? (
         <div className="pos-grid">
           <div className="pos-card">
-            <input
-              className="pos-search"
-              placeholder="Search medicines..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
+            <div className="pos-search-wrap">
+              <span className="pos-search-icon">🔍</span>
+              <input
+                className="pos-search"
+                placeholder="Search medicines by name, generic or manufacturer…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            {filteredMedicines.length === 0 ? (
+              <div className="empty-cart">
+                <div style={{ fontSize: '2.5rem' }}>🔍</div>
+                <p>No medicines match “{searchQuery}”.</p>
+              </div>
+            ) : (
             <div className="pos-grid-meds">
               {filteredMedicines.map((med) => {
                 const stock = getStock(med);
+                const inCart = cart.find((ci) => ci.medicineId === med._id)?.quantity || 0;
                 return (
                   <div className="pos-med" key={med._id}>
                     <div className="pos-med-name">{med.name}</div>
                     <div className="pos-med-price">Rs {med.price}</div>
-                    <div className="pos-med-stock">Stock: {stock} units</div>
-                    {stock <= 5 && <span className="low-stock-badge">Low Stock</span>}
+                    <div className="pos-med-stock">
+                      Stock: {stock} units
+                      {inCart > 0 && <span className="pos-in-cart"> · {inCart} in cart</span>}
+                    </div>
+                    {stock <= 5 && stock > 0 && <span className="low-stock-badge">Low Stock</span>}
+                    {stock === 0 && <span className="low-stock-badge">Out of Stock</span>}
                     <button
                       className="pos-add-btn"
-                      disabled={stock === 0}
+                      disabled={stock === 0 || inCart >= stock}
                       onClick={() => addToCart(med)}
                     >
-                      + Add to Cart
+                      {inCart >= stock && stock > 0 ? 'Max in cart' : '+ Add to Cart'}
                     </button>
                   </div>
                 );
               })}
             </div>
+            )}
           </div>
 
           <div className="pos-card">
-            <h3 className="pos-cart-title">🛒 Cart ({cart.length} items)</h3>
+            <h3 className="pos-cart-title">
+              🛒 Current Sale
+              {cart.length > 0 && <span className="pos-cart-count">{cart.length}</span>}
+            </h3>
             {cart.length === 0 ? (
               <div className="empty-cart">
                 <div style={{ fontSize: '2.5rem' }}>🛒</div>
@@ -300,13 +324,13 @@ export default function PosScreen() {
                   <div className="pos-cart-item" key={ci.medicineId}>
                     <div className="pos-cart-name">{ci.name}</div>
                     <div style={{ fontSize: '13px', color: '#6b7280' }}>
-                      Rs {ci.unitPrice} x {ci.quantity}
+                      Rs {ci.price} × {ci.quantity}
                     </div>
                     <div className="pos-qty-row">
                       <button className="qty-btn" onClick={() => changeQty(ci.medicineId, -1)}>−</button>
                       <span className="qty-val">{ci.quantity}</span>
                       <button className="qty-btn" onClick={() => changeQty(ci.medicineId, 1)}>+</button>
-                      <span style={{ marginLeft: 'auto', fontWeight: 700 }}>Rs {ci.unitPrice * ci.quantity}</span>
+                      <span style={{ marginLeft: 'auto', fontWeight: 700 }}>Rs {ci.price * ci.quantity}</span>
                     </div>
                     <button className="btn-outline" style={{ marginTop: '8px' }} onClick={() => removeFromCart(ci.medicineId)}>
                       🗑️ Remove
@@ -359,8 +383,8 @@ export default function PosScreen() {
                 <tr key={idx}>
                   <td>{ci.name}</td>
                   <td>{ci.quantity}</td>
-                  <td>{ci.unitPrice}</td>
-                  <td>{ci.unitPrice * ci.quantity}</td>
+                  <td>{ci.price}</td>
+                  <td>{ci.price * ci.quantity}</td>
                 </tr>
               ))}
             </tbody>

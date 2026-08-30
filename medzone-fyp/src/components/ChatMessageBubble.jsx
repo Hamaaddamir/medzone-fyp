@@ -1,0 +1,251 @@
+import { useState, useRef, useEffect, useSyncExternalStore } from 'react';
+import { mediaUrl } from '../services/api';
+import chatService from '../services/chat.service';
+import './ChatMessageBubble.css';
+
+// Must match DELETE_FOR_EVERYONE_WINDOW_MS in backend/routes/chat.js. The server
+// is the authority — this only decides whether to offer the button, so a stale
+// clock shows an option that then fails cleanly rather than deleting wrongly.
+const DELETE_WINDOW_MS = 60 * 60 * 1000;
+const LONG_PRESS_MS = 450;
+// Roughly the tallest the menu gets (three rows + padding). Used only to decide
+// whether to open it upward, so an approximation is fine.
+const MENU_HEIGHT_ESTIMATE = 150;
+
+// ─── Which bubble currently has its menu open ────────────────────────────────
+// Module-level so exactly one menu is open across the whole thread: opening a
+// second closes the first, without every bubble needing to know about the rest.
+let openMenuId = null;
+const menuListeners = new Set();
+
+const emitMenu = () => menuListeners.forEach((fn) => fn());
+const getOpenMenuId = () => openMenuId;
+const subscribeMenu = (fn) => {
+  menuListeners.add(fn);
+  return () => menuListeners.delete(fn);
+};
+const setOpenMenu = (id) => {
+  if (openMenuId === id) return;
+  openMenuId = id;
+  emitMenu();
+};
+
+const formatTime = (value) => {
+  const date = new Date(value);
+  if (isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+};
+
+/**
+ * One chat bubble, shared by every thread in the app.
+ *
+ * The action menu is click/long-press triggered, not hover: a hover menu closed
+ * as soon as the pointer left the bubble to travel toward it, so the buttons
+ * were effectively unclickable.
+ *
+ * @param {object}   message   the message document
+ * @param {boolean}  isOwn     true when the logged-in user sent it
+ * @param {function} onRemove  called with the id once "delete for me" succeeds,
+ *                             so the parent drops it from its list
+ * @param {function} onRedact  called with the id once "delete for everyone"
+ *                             succeeds, so the parent swaps in the placeholder
+ */
+export default function ChatMessageBubble({ message, isOwn, onRemove, onRedact }) {
+  const activeMenuId = useSyncExternalStore(subscribeMenu, getOpenMenuId);
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [flipUp, setFlipUp] = useState(false);
+  const wrapRef = useRef(null);
+  const longPressTimer = useRef(null);
+  const copiedTimer = useRef(null);
+  const suppressClick = useRef(false);
+
+  const isDeleted = !!message.deletedForEveryone;
+  const isOpen = activeMenuId === message._id && !isDeleted;
+
+  useEffect(() => () => {
+    clearTimeout(longPressTimer.current);
+    clearTimeout(copiedTimer.current);
+  }, []);
+
+  // Close the menu on any click outside it, on Escape, and on scroll — the menu
+  // is absolutely positioned, so letting it ride along a scrolling thread would
+  // leave it detached from its message.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const onPointerDown = (e) => {
+      if (!wrapRef.current?.contains(e.target)) setOpenMenu(null);
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setOpenMenu(null);
+    };
+    // Named so removeEventListener gets the same reference back — an inline
+    // arrow here would register a listener that can never be removed.
+    const onScroll = () => setOpenMenu(null);
+
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('scroll', onScroll, true);
+
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [isOpen]);
+
+  const isImage = !isDeleted && (message.messageType === 'image' || !!message.imageUrl);
+  const withinDeleteWindow =
+    Date.now() - new Date(message.createdAt).getTime() < DELETE_WINDOW_MS;
+  const canDeleteForEveryone = isOwn && withinDeleteWindow && !isDeleted;
+
+  // Open upward when there isn't room below. The scrolling thread
+  // (.chat-messages) is an overflow container, so it clips the menu — measure
+  // against its bottom edge, not the viewport's, or the last message's menu
+  // gets cut in half.
+  const openMenu = () => {
+    const el = wrapRef.current;
+    const rect = el?.getBoundingClientRect();
+    const scroller = el?.closest('.chat-messages');
+    const bottomEdge = scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight;
+    const spaceBelow = rect ? bottomEdge - rect.bottom : Infinity;
+    setFlipUp(spaceBelow < MENU_HEIGHT_ESTIMATE);
+    setOpenMenu(message._id);
+  };
+
+  const toggleMenu = () => (isOpen ? setOpenMenu(null) : openMenu());
+
+  const handleBubbleClick = () => {
+    if (isDeleted) return;
+    // A long-press already opened the menu; the click that follows the release
+    // would immediately toggle it shut again.
+    if (suppressClick.current) {
+      suppressClick.current = false;
+      return;
+    }
+    toggleMenu();
+  };
+
+  const startLongPress = () => {
+    if (isDeleted) return;
+    longPressTimer.current = setTimeout(() => {
+      suppressClick.current = true;
+      openMenu();
+    }, LONG_PRESS_MS);
+  };
+  const cancelLongPress = () => clearTimeout(longPressTimer.current);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(message.content || '');
+      setCopied(true);
+      copiedTimer.current = setTimeout(() => {
+        setCopied(false);
+        setOpenMenu(null);
+      }, 1000);
+    } catch {
+      // Clipboard blocked (insecure origin or denied permission) — say nothing
+      // rather than throwing an error dialog over a convenience action.
+      setOpenMenu(null);
+    }
+  };
+
+  const handleDeleteForMe = async () => {
+    setBusy(true);
+    try {
+      await chatService.deleteMessageForMe(message._id);
+      setOpenMenu(null);
+      onRemove?.(message._id);
+    } catch (err) {
+      alert(err?.message || 'Failed to delete message');
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteForEveryone = async () => {
+    setBusy(true);
+    try {
+      await chatService.deleteMessageForEveryone(message._id);
+      onRedact?.(message._id);
+    } catch (err) {
+      alert(err?.message || 'Failed to delete message');
+    } finally {
+      setBusy(false);
+      setOpenMenu(null);
+    }
+  };
+
+  if (isDeleted) {
+    return (
+      <div className={`message-bubble ${isOwn ? 'message-sent' : 'message-received'} cmb-deleted`}>
+        <span className="cmb-deleted-text">🚫 This message was deleted</span>
+        <div className="message-time">{formatTime(message.createdAt)}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      ref={wrapRef}
+      className={`message-bubble ${isOwn ? 'message-sent' : 'message-received'} cmb-wrap${isOpen ? ' cmb-open' : ''}`}
+      onClick={handleBubbleClick}
+      onTouchStart={startLongPress}
+      onTouchEnd={cancelLongPress}
+      onTouchMove={cancelLongPress}
+      onContextMenu={(e) => {
+        // Long-press on mobile also raises the OS context menu; suppress it so
+        // ours is the only thing that appears.
+        if (isOpen) e.preventDefault();
+      }}
+    >
+      {isImage ? (
+        <img src={mediaUrl(message.imageUrl)} alt="Chat upload" className="chat-image" />
+      ) : (
+        message.content
+      )}
+
+      <div className="message-time">{formatTime(message.createdAt)}</div>
+
+      <button
+        type="button"
+        className="cmb-trigger"
+        aria-label="Message actions"
+        aria-expanded={isOpen}
+        onClick={(e) => {
+          e.stopPropagation();
+          toggleMenu();
+        }}
+      >
+        ⋯
+      </button>
+
+      {isOpen && (
+        <div
+          className={`cmb-actions ${isOwn ? 'cmb-actions-right' : 'cmb-actions-left'}${flipUp ? ' cmb-actions-up' : ''}`}
+          role="menu"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {!isImage && (
+            <button className="cmb-act" role="menuitem" disabled={busy} onClick={handleCopy}>
+              {copied ? '✓ Copied!' : 'Copy'}
+            </button>
+          )}
+          <button className="cmb-act" role="menuitem" disabled={busy} onClick={handleDeleteForMe}>
+            Delete for Me
+          </button>
+          {canDeleteForEveryone && (
+            <button
+              className="cmb-act cmb-act-danger"
+              role="menuitem"
+              disabled={busy}
+              onClick={handleDeleteForEveryone}
+            >
+              Delete for Everyone
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

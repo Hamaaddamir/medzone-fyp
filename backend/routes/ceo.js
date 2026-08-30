@@ -4,8 +4,23 @@ import Order from '../models/Order.js';
 import Medicine from '../models/Medicine.js';
 import Shift from '../models/Shift.js';
 import { protect, ceoOnly } from '../middleware/auth.js';
+import { REVENUE_STATUSES } from '../utils/orderFlow.js';
 
 const router = express.Router();
+
+// Splits a revenue $group by fulfilment type so the dashboard can show
+// Online / Pickup / Walk-in side by side.
+const REVENUE_BY_TYPE_FIELDS = {
+    onlineRevenue: { $sum: { $cond: [{ $eq: ['$orderType', 'online'] }, '$totalAmount', 0] } },
+    pickupRevenue: { $sum: { $cond: [{ $eq: ['$orderType', 'pickup'] }, '$totalAmount', 0] } },
+    walkinRevenue: { $sum: { $cond: [{ $eq: ['$orderType', 'walkin'] }, '$totalAmount', 0] } },
+};
+
+const revenueByType = (agg) => ({
+    online: agg?.onlineRevenue || 0,
+    pickup: agg?.pickupRevenue || 0,
+    walkin: agg?.walkinRevenue || 0,
+});
 
 /**
  * @swagger
@@ -42,11 +57,11 @@ router.get('/dashboard', protect, ceoOnly, async (req, res) => {
             {
                 $match: {
                     branchId: { $in: managerIds },
-                    orderStatus: 'Delivered',
+                    orderStatus: { $in: REVENUE_STATUSES },
                     createdAt: { $gte: startOfDay },
                 },
             },
-            { $group: { _id: null, total: { $sum: '$totalAmount' } } },
+            { $group: { _id: null, total: { $sum: '$totalAmount' }, ...REVENUE_BY_TYPE_FIELDS } },
         ]);
         const todayRevenue = todayRevenueAgg[0]?.total || 0;
 
@@ -72,6 +87,7 @@ router.get('/dashboard', protect, ceoOnly, async (req, res) => {
                 totalBranches,
                 totalEmployees,
                 todayRevenue,
+                revenueByType: revenueByType(todayRevenueAgg[0]),
                 lowStockAlerts,
             },
         });
@@ -99,8 +115,8 @@ router.get('/branches', protect, ceoOnly, async (req, res) => {
         const branchStats = await Promise.all(
             managers.map(async (manager) => {
                 const revenueAgg = await Order.aggregate([
-                    { $match: { branchId: manager._id, orderStatus: 'Delivered' } },
-                    { $group: { _id: null, revenue: { $sum: '$totalAmount' }, orders: { $sum: 1 } } },
+                    { $match: { branchId: manager._id, orderStatus: { $in: REVENUE_STATUSES } } },
+                    { $group: { _id: null, revenue: { $sum: '$totalAmount' }, orders: { $sum: 1 }, ...REVENUE_BY_TYPE_FIELDS } },
                 ]);
 
                 const employeeCount = await User.countDocuments({ parentId: manager._id, role: 'cashier' });
@@ -117,6 +133,7 @@ router.get('/branches', protect, ceoOnly, async (req, res) => {
                     createdAt: manager.createdAt,
                     revenue: revenueAgg[0]?.revenue || 0,
                     orders: revenueAgg[0]?.orders || 0,
+                    revenueByType: revenueByType(revenueAgg[0]),
                     employeeCount,
                     lowStockCount,
                     // Enforcement state, so the CEO dashboard can flag branches
@@ -161,21 +178,26 @@ router.get('/branch/:id/revenue', protect, ceoOnly, async (req, res) => {
 
         // Revenue stats for this branch (delivered orders only)
         const stats = await Order.aggregate([
-            { $match: { branchId: manager._id, orderStatus: 'Delivered' } },
+            { $match: { branchId: manager._id, orderStatus: { $in: REVENUE_STATUSES } } },
             {
                 $group: {
                     _id: null,
                     totalRevenue: { $sum: '$totalAmount' },
                     totalOrders: { $sum: 1 },
                     codRevenue: { $sum: { $cond: [{ $eq: ['$paymentMethod', 'cod'] }, '$totalAmount', 0] } },
+                    // Payment-method split; note this shadows nothing — the
+                    // fulfilment split is returned separately as revenueByType.
                     onlineRevenue: { $sum: { $cond: [{ $eq: ['$paymentMethod', 'online'] }, '$totalAmount', 0] } },
+                    onlineTypeRevenue: { $sum: { $cond: [{ $eq: ['$orderType', 'online'] }, '$totalAmount', 0] } },
+                    pickupRevenue: { $sum: { $cond: [{ $eq: ['$orderType', 'pickup'] }, '$totalAmount', 0] } },
+                    walkinRevenue: { $sum: { $cond: [{ $eq: ['$orderType', 'walkin'] }, '$totalAmount', 0] } },
                 },
             },
         ]);
 
         // Monthly breakdown
         const monthlyRevenue = await Order.aggregate([
-            { $match: { branchId: manager._id, orderStatus: 'Delivered' } },
+            { $match: { branchId: manager._id, orderStatus: { $in: REVENUE_STATUSES } } },
             {
                 $group: {
                     _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
@@ -195,6 +217,11 @@ router.get('/branch/:id/revenue', protect, ceoOnly, async (req, res) => {
                 totalOrders: stats[0]?.totalOrders || 0,
                 codRevenue: stats[0]?.codRevenue || 0,
                 onlineRevenue: stats[0]?.onlineRevenue || 0,
+                revenueByType: {
+                    online: stats[0]?.onlineTypeRevenue || 0,
+                    pickup: stats[0]?.pickupRevenue || 0,
+                    walkin: stats[0]?.walkinRevenue || 0,
+                },
                 monthlyRevenue: monthlyRevenue.map((m) => ({
                     month: `${m._id.year}-${String(m._id.month).padStart(2, '0')}`,
                     revenue: m.revenue,
@@ -235,7 +262,7 @@ router.get('/top-employees', protect, ceoOnly, async (req, res) => {
 
         // Online orders prepared by cashier (assignedTo, status Ready or Delivered)
         const onlineSales = await Order.aggregate([
-            { $match: { assignedTo: { $in: cashierIds }, orderStatus: { $in: ['Ready', 'Dispatched', 'Delivered'] } } },
+            { $match: { assignedTo: { $in: cashierIds }, orderStatus: { $in: ['Ready', 'Dispatched', 'Delivered', 'ready_for_pickup', 'picked_up'] } } },
             { $group: { _id: '$assignedTo', totalSales: { $sum: '$totalAmount' }, totalOrders: { $sum: 1 } } },
         ]);
 

@@ -1,0 +1,76 @@
+/* Top-right toast stack. Fixed and above every layout's own chrome, but
+   pointer-events are scoped to the cards so the rest of the page stays usable
+   while a toast is showing. */
+.toast-stack {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: none;
+    max-width: min(360px, calc(100vw - 36px));
+}
+
+.toast-card {
+    pointer-events: auto;
+    cursor: pointer;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-left: 4px solid #6b7280;
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(17, 24, 39, 0.14);
+    padding: 12px 15px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    /* Appear immediately, then fade out over the tail of the 2s lifetime. */
+    animation: toast-in 0.22s ease-out, toast-out 0.4s ease-in 1.6s forwards;
+}
+
+.toast-success { border-left-color: #10b981; }
+.toast-info { border-left-color: #3b82f6; }
+.toast-warning { border-left-color: #f59e0b; }
+
+.toast-title {
+    font-size: 14px;
+    font-weight: 800;
+    color: #111827;
+    line-height: 1.35;
+}
+
+.toast-message {
+    margin-top: 3px;
+    font-size: 13px;
+    color: #6b7280;
+    line-height: 1.4;
+    /* One line only — the full text lives on the notifications page. */
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@keyframes toast-in {
+    from { opacity: 0; transform: translateX(16px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes toast-out {
+    from { opacity: 1; transform: translateX(0); }
+    to { opacity: 0; transform: translateX(16px); }
+}
+
+/* Respect a reduced-motion preference: still fade, but do not slide. */
+@media (prefers-reduced-motion: reduce) {
+    .toast-card {
+        animation: none;
+    }
+}
+
+@media (max-width: 560px) {
+    .toast-stack {
+        top: 12px;
+        right: 12px;
+        left: 12px;
+        max-width: none;
+    }
+}

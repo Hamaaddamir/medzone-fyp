@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useSocket } from "../context/SocketContext";
 import chatService from "../services/chat.service";
-import { mediaUrl } from "../services/api";
+import ChatMessageBubble from "../components/ChatMessageBubble";
 import "../styles/chat.css";
 import "./pharmacist.css";
 
@@ -71,14 +71,20 @@ function Chat() {
             }
         };
 
+        // The sender retracted a message — swap in the placeholder without
+        // waiting for the next fetch.
+        const handleDeleted = ({ messageId }) => handleMessageRedacted(messageId);
+
         socket.on("messageSent", handleSent);
         socket.on("userTyping", handleTyping);
         socket.on("userStopTyping", handleStopTyping);
+        socket.on("messageDeleted", handleDeleted);
 
         return () => {
             socket.off("messageSent", handleSent);
             socket.off("userTyping", handleTyping);
             socket.off("userStopTyping", handleStopTyping);
+            socket.off("messageDeleted", handleDeleted);
         };
     }, [socket, activeConv]);
 
@@ -235,7 +241,22 @@ function Chat() {
             .slice(0, 2);
     };
 
-    const getMediaUrl = (url) => mediaUrl(url);
+
+    // Delete-for-me drops the row locally; delete-for-everyone keeps it so the
+    // "This message was deleted" placeholder renders in its place.
+    const handleMessageRemoved = (messageId) => {
+        setMessages((prev) => prev.filter((m) => m._id !== messageId));
+    };
+
+    const handleMessageRedacted = (messageId) => {
+        setMessages((prev) =>
+            prev.map((m) =>
+                m._id === messageId
+                    ? { ...m, deletedForEveryone: true, content: "", imageUrl: "" }
+                    : m
+            )
+        );
+    };
 
     const filteredConversations = conversations.filter((conv) => {
         const other = getOtherParticipant(conv);
@@ -396,29 +417,16 @@ function Chat() {
                                         <span>{item.date}</span>
                                     </div>
                                 ) : (
-                                    <div
+                                    <ChatMessageBubble
                                         key={item.data._id}
-                                        className={`message-bubble ${
+                                        message={item.data}
+                                        isOwn={
                                             item.data.sender?._id === user?._id ||
                                             item.data.sender === user?._id
-                                                ? "message-sent"
-                                                : "message-received"
-                                        }`}
-                                    >
-                                        {item.data.messageType === "image" ||
-                                        item.data.imageUrl ? (
-                                            <img
-                                                src={getMediaUrl(item.data.imageUrl)}
-                                                alt="Chat upload"
-                                                className="chat-image"
-                                            />
-                                        ) : (
-                                            item.data.content
-                                        )}
-                                        <div className="message-time">
-                                            {formatTime(item.data.createdAt)}
-                                        </div>
-                                    </div>
+                                        }
+                                        onRemove={handleMessageRemoved}
+                                        onRedact={handleMessageRedacted}
+                                    />
                                 )
                             )}
                             {isTyping && (

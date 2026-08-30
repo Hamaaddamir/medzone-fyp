@@ -9,7 +9,10 @@ const BACKEND_URL = `${BACKEND_ORIGIN}/api`;
 // backend origin so uploaded files resolve correctly in any environment.
 export const mediaUrl = (path) => {
   if (!path) return "";
-  if (path.startsWith("http://") || path.startsWith("https://")) return path;
+  // Already absolute, or a locally-generated preview (URL.createObjectURL) or
+  // inline data URI — prefixing any of these with the backend origin would
+  // corrupt them.
+  if (/^(https?:|blob:|data:)/i.test(path)) return path;
   return `${BACKEND_ORIGIN}${path}`;
 };
 

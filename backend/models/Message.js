@@ -36,6 +36,23 @@ const messageSchema = new mongoose.Schema(
             type: Boolean,
             default: false,
         },
+        // "Delete for me" is per-recipient: the row survives so the other party
+        // still sees the message, and the fetch filters it out for these users.
+        deletedForMe: [{
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+        }],
+        // "Delete for everyone" keeps the row so the conversation can render a
+        // "This message was deleted" placeholder in both clients rather than
+        // silently reflowing history.
+        deletedForEveryone: {
+            type: Boolean,
+            default: false,
+        },
+        deletedAt: {
+            type: Date,
+            default: null,
+        },
     },
     {
         timestamps: true,

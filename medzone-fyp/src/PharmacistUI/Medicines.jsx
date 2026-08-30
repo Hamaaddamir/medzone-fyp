@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import medicineService from '../services/medicine.service';
-import api, { mediaUrl } from '../services/api'; // <-- ADDED: direct access for FormData
+import api from '../services/api'; // direct access for FormData uploads
+import MedicineImage from '../components/MedicineImage';
 import "./pharmacist.css";
 
 // Whole days until expiry, both sides floored to local midnight so the result
@@ -127,7 +128,6 @@ function Medicines() {
     setFieldErrors((prev) => ({ ...prev, stockQuantity: validateStockQuantity(formData.stockQuantity) }));
   };
 
-  const getMediaUrl = (url) => mediaUrl(url);
 
   const handleImageChange = (e) => {
     const file = e.target.files?.[0];
@@ -209,7 +209,7 @@ function Medicines() {
       description: medicine.description || '',
     });
     setImageFile(null);
-    setImagePreview(getMediaUrl(medicine.image || ''));
+    setImagePreview(medicine.image || '');
     setShowModal(true);
   };
 
@@ -289,11 +289,9 @@ function Medicines() {
           <div className="medicines-grid">
             {medicines.map((medicine) => (
               <div key={medicine._id} className="medicine-card">
-                {medicine.image && (
-                  <div className="medicine-image">
-                    <img src={getMediaUrl(medicine.image)} alt={medicine.name} />
-                  </div>
-                )}
+                <div className="medicine-image">
+                  <MedicineImage src={medicine.image} alt={medicine.name} />
+                </div>
                 <div className="medicine-content">
                   <h3>{medicine.name}</h3>
                   {(medicine.prescriptionRequired || medicine.isEmergency) && (
@@ -495,7 +493,7 @@ function Medicines() {
                     />
                     {imagePreview && (
                       <div style={{ marginTop: '8px' }}>
-                        <img
+                        <MedicineImage
                           src={imagePreview}
                           alt="Preview"
                           style={{

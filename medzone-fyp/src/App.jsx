@@ -1,4 +1,5 @@
-﻿import { BrowserRouter as Router, Routes, Route, useLocation, Navigate, Outlet, Link } from "react-router-dom";
+﻿import { lazy, Suspense } from "react";
+import { BrowserRouter as Router, Routes, Route, useLocation, Navigate, Outlet, Link } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
 import { SocketProvider } from "./context/SocketContext.jsx";
 import { CartProvider } from "./context/CartContext.jsx";
@@ -25,49 +26,77 @@ import UserLayout from "./pages/medzone/UserLayout";
 import CustomerProfile from "./pages/medzone/CustomerProfile";
 import CheckoutPage from "./pages/medzone/CheckoutPage";
 
-// Admin Pages
-import AdminLayout from "./pages/admin/AdminLayout";
-import AdminDashboard from "./pages/admin/AdminDashboard";
-import AdminStatistics from "./pages/admin/AdminStatistics";
-import AdminPharmacies from "./pages/admin/AdminPharmacies";
-import AdminUsers from "./pages/admin/AdminUsers";
-import AdminReviews from "./pages/admin/AdminReviews";
-import AdminPayments from "./pages/admin/Payments";
-import BranchRequests from "./pages/admin/BranchRequests";
-import PharmacyRecords from "./pages/admin/PharmacyRecords";
-import AdminShifts from "./pages/admin/AdminShifts";
+// ─── Staff pages (admin / pharmacist / cashier / CEO) ────────────────────────
+// Loaded on demand: each of these is behind a role guard, so a customer — the
+// overwhelming majority of traffic — never needs any of this code. Keeping them
+// out of the entry bundle is what holds the main chunk under Vite's size budget.
+const AdminLayout = lazy(() => import("./pages/admin/AdminLayout"));
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const AdminStatistics = lazy(() => import("./pages/admin/AdminStatistics"));
+const AdminPharmacies = lazy(() => import("./pages/admin/AdminPharmacies"));
+const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
+const AdminReviews = lazy(() => import("./pages/admin/AdminReviews"));
+const AdminPayments = lazy(() => import("./pages/admin/Payments"));
+const BranchRequests = lazy(() => import("./pages/admin/BranchRequests"));
+const PharmacyRecords = lazy(() => import("./pages/admin/PharmacyRecords"));
+const AdminShifts = lazy(() => import("./pages/admin/AdminShifts"));
 
-// Pharmacist Pages
-import PharmacistLayout from "./PharmacistUI/PharmacistLayout";
-import PharmacistDashboardPage from "./PharmacistUI/Dashboard";
-import PharmacistMedicines from "./PharmacistUI/Medicines";
-import PharmacistOrders from "./PharmacistUI/Orders";
-import PharmacistEmployees from "./PharmacistUI/Employees";
-import PharmacistBilling from "./PharmacistUI/Billing";
-import PharmacistSubscription from "./PharmacistUI/Subscription";
-import PharmacistChat from "./PharmacistUI/chat";
-import PharmacistNotifications from "./PharmacistUI/Notifications";
-import PharmacistProfile from "./PharmacistUI/Profile";
-import PharmacistExpiryAlerts from "./PharmacistUI/ExpiryAlerts";
-import PharmacistReviews from "./PharmacistUI/PharmacistReviews";
+const PharmacistLayout = lazy(() => import("./PharmacistUI/PharmacistLayout"));
+const PharmacistDashboardPage = lazy(() => import("./PharmacistUI/Dashboard"));
+const PharmacistMedicines = lazy(() => import("./PharmacistUI/Medicines"));
+const PharmacistOrders = lazy(() => import("./PharmacistUI/Orders"));
+const PharmacistEmployees = lazy(() => import("./PharmacistUI/Employees"));
+const PharmacistBilling = lazy(() => import("./PharmacistUI/Billing"));
+const PharmacistSubscription = lazy(() => import("./PharmacistUI/Subscription"));
+const PharmacistChat = lazy(() => import("./PharmacistUI/chat"));
+const PharmacistNotifications = lazy(() => import("./PharmacistUI/Notifications"));
+const PharmacistProfile = lazy(() => import("./PharmacistUI/Profile"));
+const PharmacistExpiryAlerts = lazy(() => import("./PharmacistUI/ExpiryAlerts"));
+const PharmacistReviews = lazy(() => import("./PharmacistUI/PharmacistReviews"));
 
-// Cashier Pages
-import CashierLayout from "./cashier/CashierLayout";
-import PosScreen from "./cashier/PosScreen";
-import MyOrders from "./cashier/MyOrders";
+const CashierLayout = lazy(() => import("./cashier/CashierLayout"));
+const PosScreen = lazy(() => import("./cashier/PosScreen"));
+const MyOrders = lazy(() => import("./cashier/MyOrders"));
+const CashierNotifications = lazy(() => import("./cashier/CashierNotifications"));
 
-// CEO Pages
-import CeoLayout from "./ceo/CeoLayout";
-import CeoDashboard from "./ceo/CeoDashboard";
-import CeoSubscription from "./ceo/CeoSubscription";
-import CeoBranches from "./ceo/CeoBranches";
-import CeoInventory from "./ceo/CeoInventory";
-import CeoExpiryAlerts from "./ceo/CeoExpiryAlerts";
+const CeoLayout = lazy(() => import("./ceo/CeoLayout"));
+const CeoDashboard = lazy(() => import("./ceo/CeoDashboard"));
+const CeoSubscription = lazy(() => import("./ceo/CeoSubscription"));
+const CeoBranches = lazy(() => import("./ceo/CeoBranches"));
+const CeoInventory = lazy(() => import("./ceo/CeoInventory"));
+const CeoExpiryAlerts = lazy(() => import("./ceo/CeoExpiryAlerts"));
+const CeoNotifications = lazy(() => import("./ceo/CeoNotifications"));
+const CeoMessages = lazy(() => import("./ceo/CeoMessages"));
+const PharmacistTeamChat = lazy(() => import("./PharmacistUI/TeamChat"));
+const CashierManagerChat = lazy(() => import("./cashier/ManagerChat"));
+const AdminNotifications = lazy(() => import("./pages/admin/AdminNotifications"));
 
 // Components
 import ChatWidget from "./components/ChatWidget";
+import ToastContainer from "./components/ToastContainer";
 
 // 404 Page
+// Shown while a lazily-loaded staff page's chunk is fetched. Deliberately quiet
+// — on a warm cache the chunk resolves in a frame or two, and a heavy spinner
+// would flash more than it reassures.
+function RouteFallback() {
+  return (
+    <div
+      style={{
+        minHeight: "60vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        color: "#6b7280",
+        fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+        fontSize: "0.95rem",
+      }}
+    >
+      Loading…
+    </div>
+  );
+}
+
 function NotFound() {
   return (
     <div
@@ -193,6 +222,7 @@ function AppContent() {
 
   return (
     <>
+      <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route path="/" element={<Navigate to="/medzone" replace />} />
 
@@ -233,6 +263,7 @@ function AppContent() {
             <Route path="branch-requests" element={<BranchRequests />} />
             <Route path="pharmacy-records" element={<PharmacyRecords />} />
             <Route path="shifts" element={<AdminShifts />} />
+            <Route path="notifications" element={<AdminNotifications />} />
             <Route index element={<Navigate to="dashboard" replace />} />
           </Route>
         </Route>
@@ -245,6 +276,9 @@ function AppContent() {
           <Route path="billing" element={<PharmacistBilling />} />
           <Route path="chat" element={<PharmacistChat />} />
           <Route path="notifications" element={<PharmacistNotifications />} />
+          {/* Merged into Team Chat — keep the old path working for bookmarks. */}
+          <Route path="ceo-messages" element={<Navigate to="/pharmacist/team-chat" replace />} />
+          <Route path="team-chat" element={<PharmacistTeamChat />} />
           <Route path="profile" element={<PharmacistProfile />} />
           <Route path="reviews" element={<PharmacistReviews />} />
           <Route path="subscription" element={<PharmacistSubscription />} />
@@ -254,6 +288,8 @@ function AppContent() {
         <Route path="/cashier" element={<CashierGuard />}>
           <Route path="pos" element={<PosScreen />} />
           <Route path="orders" element={<MyOrders />} />
+          <Route path="notifications" element={<CashierNotifications />} />
+          <Route path="manager-chat" element={<CashierManagerChat />} />
           <Route index element={<Navigate to="pos" replace />} />
         </Route>
         <Route path="/ceo" element={<CeoGuard />}>
@@ -262,12 +298,15 @@ function AppContent() {
           <Route path="inventory" element={<CeoInventory />} />
           <Route path="expiry-alerts" element={<CeoExpiryAlerts />} />
           <Route path="subscription" element={<CeoSubscription />} />
+          <Route path="notifications" element={<CeoNotifications />} />
+          <Route path="messages" element={<CeoMessages />} />
           <Route index element={<Navigate to="dashboard" replace />} />
         </Route>
 
         {/* 404 â€” Page not found */}
         <Route path="*" element={<NotFound />} />
       </Routes>
+      </Suspense>
       {!hideChatWidget && <ChatWidget />}
     </>
   );
@@ -278,6 +317,9 @@ export default function App() {
     <AuthProvider>
       <CartProvider>
         <SocketProvider>
+          {/* Outside the Router on purpose: a toast raised during navigation
+              must not be unmounted by the route change that triggered it. */}
+          <ToastContainer />
           <Router>
             <AppContent />
           </Router>

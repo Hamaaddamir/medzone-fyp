@@ -31,6 +31,16 @@ const notificationService = {
         }
     },
 
+    // Delete one of my own notifications
+    deleteNotification: async (id) => {
+        try {
+            const response = await api.delete(`/notifications/${id}`);
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to delete notification' };
+        }
+    },
+
     // Mark all as read
     markAllAsRead: async () => {
         try {

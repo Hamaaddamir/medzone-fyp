@@ -1,20 +1,16 @@
 import express from 'express';
 import Order from '../models/Order.js';
 import Medicine from '../models/Medicine.js';
-import Notification from '../models/Notification.js';
 import User from '../models/User.js';
 import { protect, authorize, checkApproval } from '../middleware/auth.js';
 import { requireSubscription } from '../middleware/subscriptionGate.js';
 import { uploadPrescription } from '../middleware/upload.js';
-import { getIO, getOnlineUsers } from '../socket.js';
+import { getIO } from '../socket.js';
 import { sendOrderConfirmation, sendOrderStatusUpdate } from '../utils/email.js';
+import { REVENUE_STATUSES, validateTransition, resolvePickupAddress } from '../utils/orderFlow.js';
+import { notifyUser, notifyUsers, notifyBranch } from '../utils/notify.js';
 
 const router = express.Router();
-
-// Once an order reaches a terminal state it cannot be transitioned again —
-// prevents e.g. a Delivered order being moved back to Pending, or a Rejected
-// order being reopened.
-const TERMINAL_ORDER_STATUSES = ['Delivered', 'Rejected'];
 
 // ─── USER ROUTES ──────────────────────────────────────────────────────────────
 
@@ -105,6 +101,9 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
         // — both are arrays of {medicineId, quantity}.
         const rawItems = req.body.items || req.body.medicines;
         const { deliveryAddress, contactNumber, paymentMethod, prescriptionUrl } = req.body;
+        // Whitelist rather than passing the raw body value into the enum — anything
+        // that isn't an explicit pickup request stays on the existing online flow.
+        const orderType = req.body.orderType === 'pickup' ? 'pickup' : 'online';
 
         if (!rawItems || rawItems.length === 0) {
             return res.status(400).json({ success: false, message: 'No medicines in order' });
@@ -170,6 +169,10 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
 
         let order;
         try {
+            // Resolved inside the try so a lookup failure still rolls back the
+            // stock this request already deducted.
+            const pickupAddress = orderType === 'pickup' ? await resolvePickupAddress(pharmacistId) : '';
+
             order = await Order.create({
                 customerId: req.user.id,
                 customerName: req.user.name,
@@ -177,7 +180,10 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
                 items: resolvedItems.map(({ pharmacistId: _drop, ...rest }) => rest),
                 totalAmount,
                 paymentStatus: paymentMethod === 'COD' ? 'COD' : 'Pending',
-                deliveryAddress,
+                orderType,
+                // A pickup order has no delivery address — the customer collects it.
+                deliveryAddress: orderType === 'pickup' ? undefined : deliveryAddress,
+                pickupAddress,
                 contactNumber,
                 prescriptionUrl: prescriptionUrl || '',
                 hasPrescription: !!prescriptionUrl,
@@ -192,19 +198,14 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
             await sendOrderConfirmation(req.user.email, order);
         } catch (e) { /* email non-critical */ }
 
-        try {
-            const notification = await Notification.create({
-                userId: pharmacistId,
-                type: 'order_placed',
-                title: 'New Order Received',
-                body: `New order from ${req.user.name} — Rs. ${totalAmount}`,
-                relatedId: order._id.toString(),
-            });
-            const io = getIO();
-            const onlineUsers = getOnlineUsers();
-            const pharmacistSocketId = onlineUsers.get(pharmacistId);
-            if (pharmacistSocketId) io.to(pharmacistSocketId).emit('newNotification', notification);
-        } catch (e) { /* notification non-critical */ }
+        // Room-based so it reaches every tab the manager has open, and the CEO
+        // of the branch sees the same event across their pharmacies.
+        await notifyBranch(pharmacistId, {
+            type: 'order_placed',
+            title: 'New Order Received',
+            body: `New order from ${req.user.name} — Rs. ${totalAmount}`,
+            relatedId: order._id,
+        });
 
         res.status(201).json({ success: true, count: 1, data: [order], message: 'Order placed successfully' });
     } catch (error) {
@@ -375,9 +376,10 @@ router.get('/pharmacy/revenue', protect, authorize('pharmacist'), async (req, re
             }
         }
 
-        // Delivered orders within range (all if unfiltered), filtered by updatedAt
+        // Completed orders within range (all if unfiltered), filtered by updatedAt.
+        // Pickup orders finish at 'picked_up', so both terminal states count.
         const deliveredOrders = allOrders.filter(o => {
-            if (o.orderStatus !== 'Delivered') return false;
+            if (!REVENUE_STATUSES.includes(o.orderStatus)) return false;
             if (!isFiltered) return true;
             const d = new Date(o.updatedAt || o.createdAt);
             return d >= start && d <= end;
@@ -440,7 +442,7 @@ router.get('/pharmacy/revenue', protect, authorize('pharmacist'), async (req, re
             const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
             const monthName = d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
             const monthOrders = allOrders.filter(o => {
-                if (o.orderStatus !== 'Delivered') return false;
+                if (!REVENUE_STATUSES.includes(o.orderStatus)) return false;
                 const orderDate = new Date(o.updatedAt || o.createdAt);
                 return orderDate.getMonth() === d.getMonth() && orderDate.getFullYear() === d.getFullYear();
             });
@@ -496,6 +498,84 @@ function buildBuckets(rangeDays, granularity, start, end, keyOf, labelOf) {
 function fmtPeriodDate(d) {
     return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
+
+// ─── PICKUP HANDOVER (manager OR cashier) ─────────────────────────────────────
+// Declared ABOVE the pharmacist-only router.use() block below on purpose: this is
+// the one order route a cashier may call, since the cashier at the counter is
+// usually the person handing the order over.
+
+/**
+ * @swagger
+ * /api/orders/{id}/pickup-complete:
+ *   put:
+ *     summary: Mark a pickup order as collected (Pharmacist or Cashier)
+ *     description: Sets orderStatus to **picked_up**. Only valid for an order of type `pickup` that is currently `ready_for_pickup`.
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Order MongoDB ObjectId
+ *     responses:
+ *       200:
+ *         description: Order marked as picked up
+ *       400:
+ *         description: Not a pickup order, or not in a state that can be collected
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       404:
+ *         $ref: '#/components/responses/NotFound'
+ */
+router.put('/:id/pickup-complete', protect, authorize('pharmacist', 'cashier'), async (req, res) => {
+    try {
+        const order = await Order.findById(req.params.id);
+        if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+
+        // A manager owns the order; a cashier may complete it if it was assigned to
+        // them, or if they simply work at that branch (whoever is on the counter).
+        const isOwningPharmacist =
+            req.user.role === 'pharmacist' && order.pharmacistId.toString() === req.user.id;
+        const isBranchCashier =
+            req.user.role === 'cashier' &&
+            (order.assignedTo?.toString() === req.user.id ||
+                (!!req.user.parentId && order.branchId?.toString() === req.user.parentId.toString()));
+
+        if (!isOwningPharmacist && !isBranchCashier)
+            return res.status(403).json({ success: false, message: 'Not authorized to complete this pickup' });
+
+        if (order.orderType !== 'pickup')
+            return res.status(400).json({ success: false, message: 'Not a pickup order' });
+
+        const transition = validateTransition(order, 'picked_up');
+        if (!transition.ok)
+            return res.status(400).json({ success: false, message: transition.message });
+
+        order.orderStatus = 'picked_up';
+        await order.save();
+
+        getIO().to(`user_${order.customerId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
+        getIO().to(`pharmacy_${order.pharmacistId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
+
+        // Both the customer and the branch manager want to know the handover
+        // happened — the manager's copy is what closes the loop on their board.
+        const pickedUpPayload = {
+            type: 'order_picked_up',
+            title: 'Order Picked Up',
+            body: `Order ${order.orderId} has been collected by the customer.`,
+            relatedId: order._id,
+        };
+        await notifyUser({ ...pickedUpPayload, userId: order.customerId });
+        await notifyBranch(order.pharmacistId, pickedUpPayload);
+
+        res.json({ success: true, data: order, message: 'Order marked as picked up' });
+    } catch (error) {
+        res.status(400).json({ success: false, message: 'Failed to complete pickup', error: error.message });
+    }
+});
 
 // ─── PHARMACIST ROUTES ────────────────────────────────────────────────────────
 router.use(protect);
@@ -558,7 +638,13 @@ router.get('/', async (req, res) => {
         if (status) query.orderStatus = status;
         if (paymentStatus) query.paymentStatus = paymentStatus;
 
-        const orders = await Order.find(query).populate('customerId', 'name email').sort({ createdAt: -1 });
+        const orders = await Order.find(query)
+            .populate('customerId', 'name email')
+            // The manager's card shows who handled the order: assignedTo for
+            // online/pickup, soldBy for walk-in sales.
+            .populate('assignedTo', 'name')
+            .populate('soldBy', 'name')
+            .sort({ createdAt: -1 });
         res.json({ success: true, count: orders.length, data: orders });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to fetch orders', error: error.message });
@@ -613,8 +699,9 @@ router.put('/:id/accept', requireSubscription, async (req, res) => {
         if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
         if (order.pharmacistId.toString() !== req.user.id)
             return res.status(403).json({ success: false, message: 'Not authorized' });
-        if (TERMINAL_ORDER_STATUSES.includes(order.orderStatus))
-            return res.status(400).json({ success: false, message: `Cannot accept an order that is already ${order.orderStatus}` });
+        const transition = validateTransition(order, 'Confirmed');
+        if (!transition.ok)
+            return res.status(400).json({ success: false, message: transition.message });
 
         order.orderStatus = 'Confirmed';
         await order.save();
@@ -624,19 +711,13 @@ router.put('/:id/accept', requireSubscription, async (req, res) => {
         getIO().to(`pharmacy_${order.pharmacistId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
         console.log(`📡 Socket room emit: order_update → user_${order.customerId} & pharmacy_${order.pharmacistId} (${order.orderStatus})`);
 
-        try {
-            const notification = await Notification.create({
-                userId: order.customerId.toString(),
-                type: 'order_confirmed',
-                title: 'Order Confirmed',
-                body: `Your order ${order.orderId} has been confirmed by the pharmacist.`,
-                relatedId: order._id.toString(),
-            });
-            const io = getIO();
-            const onlineUsers = getOnlineUsers();
-            const customerSocketId = onlineUsers.get(order.customerId.toString());
-            if (customerSocketId) io.to(customerSocketId).emit('newNotification', notification);
-        } catch (e) { /* non-critical */ }
+        await notifyUser({
+            userId: order.customerId,
+            type: 'order_confirmed',
+            title: 'Order Confirmed',
+            body: `Your order ${order.orderId} has been confirmed by the pharmacist.`,
+            relatedId: order._id,
+        });
 
         res.json({ success: true, data: order, message: 'Order accepted successfully' });
     } catch (error) {
@@ -692,8 +773,9 @@ router.put('/:id/reject', requireSubscription, async (req, res) => {
         if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
         if (order.pharmacistId.toString() !== req.user.id)
             return res.status(403).json({ success: false, message: 'Not authorized' });
-        if (TERMINAL_ORDER_STATUSES.includes(order.orderStatus))
-            return res.status(400).json({ success: false, message: `Cannot reject an order that is already ${order.orderStatus}` });
+        const transition = validateTransition(order, 'Rejected');
+        if (!transition.ok)
+            return res.status(400).json({ success: false, message: transition.message });
 
         order.orderStatus = 'Rejected';
         await order.save();
@@ -703,19 +785,13 @@ router.put('/:id/reject', requireSubscription, async (req, res) => {
         getIO().to(`pharmacy_${order.pharmacistId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
         console.log(`📡 Socket room emit: order_update → user_${order.customerId} & pharmacy_${order.pharmacistId} (${order.orderStatus})`);
 
-        try {
-            const notification = await Notification.create({
-                userId: order.customerId.toString(),
-                type: 'order_rejected',
-                title: 'Order Rejected',
-                body: `Your order ${order.orderId} has been rejected.`,
-                relatedId: order._id.toString(),
-            });
-            const io = getIO();
-            const onlineUsers = getOnlineUsers();
-            const customerSocketId = onlineUsers.get(order.customerId.toString());
-            if (customerSocketId) io.to(customerSocketId).emit('newNotification', notification);
-        } catch (e) { /* non-critical */ }
+        await notifyUser({
+            userId: order.customerId,
+            type: 'order_rejected',
+            title: 'Order Rejected',
+            body: `Your order ${order.orderId} has been rejected.`,
+            relatedId: order._id,
+        });
 
         res.json({ success: true, data: order, message: 'Order rejected successfully' });
     } catch (error) {
@@ -801,8 +877,11 @@ router.put('/:id/status', requireSubscription, async (req, res) => {
         if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
         if (order.pharmacistId.toString() !== req.user.id)
             return res.status(403).json({ success: false, message: 'Not authorized' });
-        if (TERMINAL_ORDER_STATUSES.includes(order.orderStatus))
-            return res.status(400).json({ success: false, message: `Cannot change status of an order that is already ${order.orderStatus}` });
+        // Pickup orders are graph-validated here, so a manager cannot Dispatch or
+        // Deliver one — collection goes through PUT /:id/pickup-complete instead.
+        const transition = validateTransition(order, status);
+        if (!transition.ok)
+            return res.status(400).json({ success: false, message: transition.message });
 
         order.orderStatus = status;
         await order.save();
@@ -820,23 +899,28 @@ router.put('/:id/status', requireSubscription, async (req, res) => {
             }
         } catch (e) { /* email non-critical */ }
 
-        try {
-            const typeMap = { Dispatched: 'order_dispatched', Delivered: 'order_delivered', Confirmed: 'order_confirmed', Rejected: 'order_rejected' };
-            const notifType = typeMap[status];
-            if (notifType) {
-                const notification = await Notification.create({
-                    userId: order.customerId.toString(),
-                    type: notifType,
-                    title: `Order ${status}`,
-                    body: `Your order ${order.orderId} has been ${status.toLowerCase()}.`,
-                    relatedId: order._id.toString(),
-                });
-                const io = getIO();
-                const onlineUsers = getOnlineUsers();
-                const customerSocketId = onlineUsers.get(order.customerId.toString());
-                if (customerSocketId) io.to(customerSocketId).emit('newNotification', notification);
-            }
-        } catch (e) { /* non-critical */ }
+        const typeMap = { Dispatched: 'order_dispatched', Delivered: 'order_delivered', Confirmed: 'order_confirmed', Rejected: 'order_rejected' };
+        const notifType = typeMap[status];
+        if (notifType) {
+            await notifyUser({
+                userId: order.customerId,
+                type: notifType,
+                title: `Order ${status}`,
+                body: `Your order ${order.orderId} has been ${status.toLowerCase()}.`,
+                relatedId: order._id,
+            });
+        }
+
+        // The customer's copy is handled above; a delivery completing also closes
+        // the loop for the manager, who otherwise only sees it on a refresh.
+        if (status === 'Delivered') {
+            await notifyBranch(order.pharmacistId, {
+                type: 'order_delivered',
+                title: 'Order Delivered',
+                body: `Order ${order.orderId} has been delivered to ${order.customerName || 'the customer'}.`,
+                relatedId: order._id,
+            });
+        }
 
         res.json({ success: true, data: order, message: 'Order status updated successfully' });
     } catch (error) {
@@ -912,7 +996,19 @@ router.put('/:id/assign', requireSubscription, protect, authorize('pharmacist'),
             customerName: order.customerName || 'Customer',
             items: order.items?.length ? order.items : order.medicines,
             totalAmount: order.totalAmount,
+            // The cashier page builds a placeholder order from this payload, so it
+            // needs the type to render the right actions for a pickup order.
+            orderType: order.orderType,
+            pickupAddress: order.pickupAddress,
             assignedAt: new Date(),
+        });
+
+        await notifyUser({
+            userId: cashierId,
+            type: 'order_assigned',
+            title: 'New Order Assigned',
+            body: `Order ${order.orderId} (${order.orderType === 'pickup' ? 'Pickup' : 'Delivery'}) has been assigned to you.`,
+            relatedId: order._id,
         });
 
         // 9b. Emit to the pharmacy room so the manager sees the update

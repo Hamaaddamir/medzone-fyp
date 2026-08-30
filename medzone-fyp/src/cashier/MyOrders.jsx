@@ -1,14 +1,49 @@
-﻿import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 import './MyOrders.css';
+import './cashier.css';
+
+// Raw pickup statuses are snake_case — never show them verbatim.
+const STATUS_LABEL = {
+  ready_for_pickup: 'Ready for Pickup',
+  picked_up: 'Picked Up',
+};
+const statusLabel = (status) => STATUS_LABEL[status] || status;
+
+const TYPE_PILL = {
+  online: { cls: 'csh-pill-delivery', label: '🚚 Delivery' },
+  pickup: { cls: 'csh-pill-pickup', label: '🏪 Pickup' },
+  walkin: { cls: 'csh-pill-walkin', label: '🏬 Walk-in' },
+};
+
+const CARD_ACCENT = {
+  Assigned: '#3b82f6',
+  Preparing: '#f59e0b',
+  Ready: '#10b981',
+  ready_for_pickup: '#f59e0b',
+  picked_up: '#10b981',
+  Delivered: '#10b981',
+};
+
+const STATUS_STYLE = {
+  Assigned: { background: '#dbeafe', color: '#1e40af' },
+  Preparing: { background: '#fef3c7', color: '#92400e' },
+  Ready: { background: '#d1fae5', color: '#065f46' },
+  ready_for_pickup: { background: '#fef3c7', color: '#92400e' },
+  picked_up: { background: '#d1fae5', color: '#065f46' },
+  Delivered: { background: '#d1fae5', color: '#065f46' },
+};
+
+const fmtRs = (n) => 'Rs ' + (Number(n) || 0).toLocaleString();
 
 export default function MyOrders() {
   const { user } = useAuth();
   const { assignedOrders, clearAssignedOrder } = useSocket();
 
   const [orders, setOrders] = useState([]);
+  const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState({});
   const [error, setError] = useState('');
@@ -28,22 +63,33 @@ export default function MyOrders() {
     }
   };
 
+  const fetchStats = async () => {
+    try {
+      const res = await api.get('/cashier/my-stats');
+      setStats(res.data?.data || null);
+    } catch {
+      // Non-fatal — the orders list is the primary content of this page.
+      setStats(null);
+    }
+  };
+
   // Initial fetch on mount
   useEffect(() => {
     if (!fetchedRef.current) {
       fetchedRef.current = true;
       fetchOrders();
+      fetchStats();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Real-time: prepend newly assigned orders
+  // Real-time: prepend newly assigned orders. CashierLayout shows the banner for
+  // these, so no alert() here — that popup is what the banner replaced.
   useEffect(() => {
     if (!assignedOrders || assignedOrders.length === 0) return;
     assignedOrders.forEach((data) => {
       const orderId = data.orderId || data._id;
       if (orderId) {
-        alert('New order assigned: #' + (data.orderIdDisplay || orderId));
         setOrders((prev) => {
           const exists = prev.some((o) => (o._id || o.orderId) === orderId);
           if (exists) return prev;
@@ -54,7 +100,11 @@ export default function MyOrders() {
             items: data.items || [],
             totalAmount: data.totalAmount,
             orderStatus: 'Assigned',
-            assignedAt: data.assignedAt || new Date()
+            // Carried on the assign emit so a pickup order shows pickup actions
+            // straight away, without waiting for the 30s refetch.
+            orderType: data.orderType || 'online',
+            pickupAddress: data.pickupAddress,
+            assignedAt: data.assignedAt || new Date(),
           };
           return [pseudo, ...prev];
         });
@@ -67,34 +117,25 @@ export default function MyOrders() {
   useEffect(() => {
     const id = setInterval(() => {
       fetchOrders();
+      fetchStats();
     }, 30000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const getItemsText = (o) => {
-    const items = o && (o.items || o.medicines || []);
-    if (!items.length) return 'No items';
-    return items.map((it) => (it.name || '') + ' × ' + (it.quantity || 0)).join(', ');
-  };
+
+  const isPickup = (order) => order.orderType === 'pickup';
+
+  const getItems = (o) => (o && (o.items || o.medicines)) || [];
 
   const formatDate = (d) => {
     if (!d) return '';
     const date = new Date(d);
-    return isNaN(date) ? '' : date.toLocaleDateString();
-  };
-
-  const getCardAccent = (status) => {
-    if (status === 'Assigned') return '#3b82f6';
-    if (status === 'Preparing') return '#f59e0b';
-    if (status === 'Ready') return '#10b981';
-    return '#d1d5db';
-  };
-
-  const getStatusStyle = (status) => {
-    if (status === 'Assigned') return { background: '#dbeafe', color: '#1e40af' };
-    if (status === 'Preparing') return { background: '#fef3c7', color: '#92400e' };
-    if (status === 'Ready') return { background: '#d1fae5', color: '#065f46' };
-    return { background: '#e5e7eb', color: '#374151' };
+    return isNaN(date.getTime()) ? '' : date.toLocaleString([], {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
   };
 
   const handleAction = async (order, nextStatus) => {
@@ -103,10 +144,25 @@ export default function MyOrders() {
       const endpoint = nextStatus === 'Preparing'
         ? `/cashier/orders/${order._id}/prepare`
         : `/cashier/orders/${order._id}/ready`;
-      await api.put(endpoint);
-      // Update status locally (no refetch needed)
-      setOrders((prev) => prev.map((o) => (o._id === order._id ? { ...o, orderStatus: nextStatus } : o)));
-      alert('Order marked as ' + nextStatus);
+      const res = await api.put(endpoint);
+      // Trust the server's status rather than the requested one — for a pickup
+      // order /ready answers with 'ready_for_pickup', not 'Ready'.
+      const updated = res.data?.data;
+      const resolvedStatus = updated?.orderStatus || nextStatus;
+      setOrders((prev) => prev.map((o) => (o._id === order._id ? { ...o, orderStatus: resolvedStatus } : o)));
+    } catch (err) {
+      alert('Failed: ' + (err.response?.data?.message || err.message));
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [order._id]: false }));
+    }
+  };
+
+  const handlePickupComplete = async (order) => {
+    setActionLoading((prev) => ({ ...prev, [order._id]: true }));
+    try {
+      await api.put(`/orders/${order._id}/pickup-complete`);
+      setOrders((prev) => prev.map((o) => (o._id === order._id ? { ...o, orderStatus: 'picked_up' } : o)));
+      fetchStats();
     } catch (err) {
       alert('Failed: ' + (err.response?.data?.message || err.message));
     } finally {
@@ -116,83 +172,162 @@ export default function MyOrders() {
 
   const renderFooter = (order) => {
     const status = order.orderStatus;
+    const busy = actionLoading[order._id];
+
     if (status === 'Assigned') {
-      const busy = actionLoading[order._id];
       return (
-        <button
-          className="mo-btn btn-start"
-          disabled={busy}
-          onClick={() => handleAction(order, 'Preparing')}
-        >
-          {busy ? '⏳ Working...' : '▶️ Start Preparing'}
+        <button className="csh-btn csh-btn-primary" disabled={busy} onClick={() => handleAction(order, 'Preparing')}>
+          {busy ? '⏳ Working…' : '▶️ Start Preparing'}
         </button>
       );
     }
     if (status === 'Preparing') {
-      const busy = actionLoading[order._id];
       return (
-        <button
-          className="mo-btn btn-ready"
-          disabled={busy}
-          onClick={() => handleAction(order, 'Ready')}
-        >
-          {busy ? '⏳ Updating...' : '✅ Mark as Ready'}
+        <button className="csh-btn csh-btn-primary" disabled={busy} onClick={() => handleAction(order, 'Ready')}>
+          {busy ? '⏳ Updating…' : isPickup(order) ? '🏪 Mark Ready for Pickup' : '✅ Mark as Ready'}
         </button>
       );
     }
     if (status === 'Ready') {
       return <span className="mo-wait">⏳ Waiting for manager to dispatch</span>;
     }
+    if (status === 'ready_for_pickup') {
+      return (
+        <button className="csh-btn csh-btn-primary" disabled={busy} onClick={() => handlePickupComplete(order)}>
+          {busy ? '⏳ Updating…' : '✅ Mark Picked Up'}
+        </button>
+      );
+    }
+    if (status === 'picked_up') {
+      return <span className="mo-wait">🎉 Collected by the customer</span>;
+    }
+    if (status === 'Delivered') {
+      return <span className="mo-wait">📬 Delivered</span>;
+    }
     return null;
   };
+
+  const renderStats = () => (
+    <div className="csh-stats-card">
+      <div className="csh-stats-head">
+        <h3 className="csh-stats-title">📊 Today&apos;s Performance</h3>
+      </div>
+      <div className="csh-stats-grid">
+        <div className="csh-stat-chip delivery">
+          <span className="csh-stat-label">🚚 Delivery</span>
+          <span className="csh-stat-value">{fmtRs(stats?.delivery?.amount)}</span>
+          <span className="csh-stat-sub">{stats?.delivery?.count ?? 0} orders</span>
+        </div>
+        <div className="csh-stat-chip pickup">
+          <span className="csh-stat-label">🏪 Pickup</span>
+          <span className="csh-stat-value">{fmtRs(stats?.pickup?.amount)}</span>
+          <span className="csh-stat-sub">{stats?.pickup?.count ?? 0} orders</span>
+        </div>
+        <div className="csh-stat-chip">
+          <span className="csh-stat-label">🏬 Walk-in</span>
+          <span className="csh-stat-value">{fmtRs(stats?.walkin?.amount)}</span>
+          <span className="csh-stat-sub">{stats?.walkin?.count ?? 0} orders</span>
+        </div>
+      </div>
+      <div className="csh-stats-total">
+        <span>Total Sales: <span className="amount">{fmtRs(stats?.total?.amount)}</span></span>
+        <span>{stats?.total?.count ?? 0} orders</span>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="mo-page">
+    <div className="csh-page">
+      {renderStats()}
+
+      {error && (
+        <div className="csh-empty" style={{ marginBottom: '16px' }}>
+          <div className="csh-empty-icon">⚠️</div>
+          <div className="csh-empty-title">Couldn&apos;t load your orders</div>
+          <div className="csh-empty-text">{error}</div>
+        </div>
+      )}
+
       {loading && orders.length === 0 ? (
-        
         <div className="mo-list">
-          {[1, 2, 3, 4].map((i) => (
+          {[1, 2, 3].map((i) => (
             <div className="mo-card" key={i} style={{ borderLeftColor: '#d1d5db' }}>
               <div className="mo-card-header">
-                <div className="skeleton-block" style={{ width: '120px', height: '20px' }} />
-                <div className="skeleton-block" style={{ width: '80px', height: '20px' }} />
+                <div className="csh-skeleton" style={{ width: '120px', height: '20px' }} />
+                <div className="csh-skeleton" style={{ width: '80px', height: '20px' }} />
               </div>
               <div className="mo-card-body">
-                <div className="skeleton-block" style={{ width: '60%', height: '20px', marginBottom: '10px' }} />
-                <div className="skeleton-block" style={{ width: '80%', height: '16px', marginBottom: '8px' }} />
-                <div className="skeleton-block" style={{ width: '70%', height: '16px' }} />
+                <div className="csh-skeleton" style={{ width: '60%', height: '20px', marginBottom: '10px' }} />
+                <div className="csh-skeleton" style={{ width: '80%', height: '16px', marginBottom: '8px' }} />
+                <div className="csh-skeleton" style={{ width: '70%', height: '16px' }} />
               </div>
               <div className="mo-card-footer">
-                <div className="skeleton-block" style={{ width: '140px', height: '36px', borderRadius: '8px' }} />
+                <div className="csh-skeleton" style={{ width: '140px', height: '38px', borderRadius: '10px' }} />
               </div>
             </div>
           ))}
         </div>
-      ) : orders.length === 0 ? (
-        
-        <div className="mo-empty-card">
-          <div className="mo-empty-icon">📭</div>
-          <div className="mo-empty-title">No orders assigned yet</div>
-          <div className="mo-empty-text">Orders assigned by your manager will appear here</div>
+      ) : !error && orders.length === 0 ? (
+        <div className="csh-empty">
+          <div className="csh-empty-icon">📭</div>
+          <div className="csh-empty-title">No orders assigned yet</div>
+          <div className="csh-empty-text">
+            When your manager assigns an order to you it appears here — and you&apos;ll see a banner
+            at the top of the screen the moment it arrives.
+          </div>
         </div>
       ) : (
         <div className="mo-list">
-          {orders.map((order) => (
-            <div className="mo-card" key={order._id} style={{ borderLeft: '4px solid ' + getCardAccent(order.orderStatus) }}>
-              <div className="mo-card-header">
-                <span className="mo-id-badge">#{order.orderId || order._id}</span>
-                <span className="mo-status-pill" style={getStatusStyle(order.orderStatus)}>{order.orderStatus}</span>
+          {orders.map((order) => {
+            const pill = TYPE_PILL[order.orderType] || TYPE_PILL.online;
+            const items = getItems(order);
+            return (
+              <div
+                className="mo-card"
+                key={order._id}
+                style={{ borderLeft: '4px solid ' + (CARD_ACCENT[order.orderStatus] || '#d1d5db') }}
+              >
+                <div className="mo-card-header">
+                  <span className="mo-id-badge">#{order.orderId || order._id}</span>
+                  <span style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span className={`csh-pill ${pill.cls}`}>{pill.label}</span>
+                    <span
+                      className="mo-status-pill"
+                      style={STATUS_STYLE[order.orderStatus] || { background: '#e5e7eb', color: '#374151' }}
+                    >
+                      {statusLabel(order.orderStatus)}
+                    </span>
+                  </span>
+                </div>
+
+                <div className="mo-card-body">
+                  <div className="mo-customer">{order.customerName || 'Customer'}</div>
+
+                  {items.length === 0 ? (
+                    <div className="mo-items">🛒 No items</div>
+                  ) : (
+                    <ul className="mo-item-list">
+                      {items.map((it, i) => (
+                        <li key={it.medicineId || i}>
+                          <span className="mo-item-name">{it.name}</span>
+                          <span className="mo-item-qty">× {it.quantity}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {isPickup(order) && order.pickupAddress && (
+                    <div className="mo-pickup-at">🏪 Collect from: {order.pickupAddress}</div>
+                  )}
+
+                  <div className="mo-total">{fmtRs(order.totalAmount)}</div>
+                  <div className="mo-date">📅 Assigned: {formatDate(order.assignedAt || order.createdAt)}</div>
+                </div>
+
+                <div className="mo-card-footer">{renderFooter(order)}</div>
               </div>
-              <div className="mo-card-body">
-                <div className="mo-customer">{order.customerName || 'Customer'}</div>
-                <div className="mo-total">Total: Rs {order.totalAmount}</div>
-                <div className="mo-items">🛒 Items: {getItemsText(order)}</div>
-                <div className="mo-date">📅 Assigned: {formatDate(order.assignedAt || order.createdAt)}</div>
-              </div>
-              <div className="mo-card-footer">
-                {renderFooter(order)}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

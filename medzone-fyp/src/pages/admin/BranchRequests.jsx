@@ -12,6 +12,8 @@ function BranchRequests() {
     const [docsRequest, setDocsRequest] = useState(null);
     const [rejectRequest, setRejectRequest] = useState(null);
     const [rejectNotes, setRejectNotes] = useState('');
+    const [resubmitRequest, setResubmitRequest] = useState(null);
+    const [resubmitNotes, setResubmitNotes] = useState('');
     const [actionLoading, setActionLoading] = useState({});
 
     const fetchRequests = useCallback(async () => {
@@ -44,6 +46,27 @@ function BranchRequests() {
             alert(err.response?.data?.message || 'Failed to approve request');
         } finally {
             setActionLoading((p) => ({ ...p, [id]: '' }));
+        }
+    };
+
+    const openResubmit = (request) => {
+        setResubmitRequest(request);
+        setResubmitNotes('');
+    };
+
+    const submitResubmit = async () => {
+        if (!resubmitRequest) return;
+        setActionLoading((p) => ({ ...p, [resubmitRequest._id]: 'resubmit' }));
+        try {
+            await api.put(`/branch-requests/${resubmitRequest._id}/request-resubmit`, {
+                notes: resubmitNotes.trim(),
+            });
+            setResubmitRequest(null);
+            await fetchRequests();
+        } catch (err) {
+            alert(err.response?.data?.message || 'Failed to request resubmission');
+        } finally {
+            setActionLoading((p) => ({ ...p, [resubmitRequest._id]: '' }));
         }
     };
 
@@ -83,6 +106,9 @@ function BranchRequests() {
                 <button className={`tab-button ${activeTab === 'pending' ? 'active' : ''}`} onClick={() => setActiveTab('pending')}>
                     Pending ({requests.filter((r) => r.status === 'pending').length})
                 </button>
+                <button className={`tab-button ${activeTab === 'resubmit_required' ? 'active' : ''}`} onClick={() => setActiveTab('resubmit_required')}>
+                    Resubmission ({requests.filter((r) => r.status === 'resubmit_required').length})
+                </button>
                 <button className={`tab-button ${activeTab === 'approved' ? 'active' : ''}`} onClick={() => setActiveTab('approved')}>
                     Approved ({requests.filter((r) => r.status === 'approved').length})
                 </button>
@@ -113,16 +139,29 @@ function BranchRequests() {
                                     {r.status === 'rejected' && r.adminNotes && (
                                         <p className="info-row"><i className="bi bi-chat-left-text"></i><span><strong>Notes:</strong> {r.adminNotes}</span></p>
                                     )}
+                                    {r.status === 'resubmit_required' && (
+                                        <p className="info-row"><i className="bi bi-arrow-repeat"></i><span><strong>Awaiting resubmission:</strong> {r.resubmitNotes || 'No notes provided'}</span></p>
+                                    )}
                                 </div>
                                 <div className="card-actions">
                                     <button className="btn-approve" style={{ background: '#374151' }} onClick={() => setDocsRequest(r)}>
                                         View Documents
                                     </button>
-                                    {r.status === 'pending' && (
+                                    {['pending', 'resubmit_required'].includes(r.status) && (
                                         <>
                                             <button className="btn-approve" disabled={!!actionLoading[r._id]} onClick={() => handleApprove(r._id)}>
                                                 Approve
                                             </button>
+                                            {r.status === 'pending' && (
+                                                <button
+                                                    className="btn-approve"
+                                                    style={{ background: '#f59e0b' }}
+                                                    disabled={!!actionLoading[r._id]}
+                                                    onClick={() => openResubmit(r)}
+                                                >
+                                                    Request Resubmission
+                                                </button>
+                                            )}
                                             <button className="btn-reject" disabled={!!actionLoading[r._id]} onClick={() => openReject(r)}>
                                                 Reject
                                             </button>
@@ -168,6 +207,30 @@ function BranchRequests() {
                                 );
                             })
                         )}
+                    </div>
+                </div>
+            )}
+
+            {/* Same shape as the pharmacy-signup resubmission modal, so both
+                review queues behave identically for the admin. */}
+            {resubmitRequest && (
+                <div onClick={() => setResubmitRequest(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(17,24,39,0.55)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '20px' }}>
+                    <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: '16px',
+                        width: '100%', maxWidth: '420px', boxShadow: '0 20px 50px rgba(0,0,0,0.25)', padding: '24px' }}>
+                        <h3 style={{ marginTop: 0 }}>Request Document Resubmission</h3>
+                        <p style={{ color: '#6b7280', fontSize: '0.9rem' }}>{resubmitRequest.branchName} — {resubmitRequest.managerEmail}</p>
+                        <textarea value={resubmitNotes} onChange={(e) => setResubmitNotes(e.target.value)}
+                            placeholder="Tell them which documents to re-upload and why."
+                            style={{ width: '100%', minHeight: '90px', padding: '10px', borderRadius: '8px',
+                                border: '1px solid #e2e8f0', fontSize: '0.9rem', boxSizing: 'border-box', marginBottom: '14px' }} />
+                        <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+                            <button className="btn-reject" onClick={() => setResubmitRequest(null)}>Cancel</button>
+                            <button className="btn-approve" style={{ background: '#f59e0b' }}
+                                disabled={!!actionLoading[resubmitRequest._id]} onClick={submitResubmit}>
+                                Send Request
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

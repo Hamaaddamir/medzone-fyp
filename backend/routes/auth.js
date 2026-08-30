@@ -393,6 +393,10 @@ router.get('/me', protect, async (req, res) => {
                 name: user.name,
                 email: user.email,
                 role: user.role,
+                // Drives which chat tabs a pharmacist sees: only a branch
+                // manager (one with a parent CEO) has a CEO to message.
+                parentId: user.parentId || null,
+                businessScale: user.businessScale || null,
                 pharmacyName: user.pharmacyName,
                 licenseNumber: user.licenseNumber,
                 cnic: user.cnic,

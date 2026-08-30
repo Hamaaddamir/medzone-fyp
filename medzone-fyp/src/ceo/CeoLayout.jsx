@@ -3,11 +3,14 @@ import { Outlet, NavLink } from "react-router-dom";
 import SubscriptionGate, { useSubscriptionLock } from "../components/SubscriptionGate";
 import ResubmitGate, { useResubmitLock } from "../components/ResubmitGate";
 import AccountStatusBanner from "../components/AccountStatusBanner";
+import UnreadBadge from "../components/UnreadBadge";
+import useDirectoryChatUnread from "../components/useDirectoryChatUnread";
 import { useAuth } from "../context/AuthContext";
 
 const CeoLayout = () => {
   const { user, logout, refreshUser } = useAuth();
   const { locked, isSubscribed } = useSubscriptionLock();
+  const managerChat = useDirectoryChatUnread();
   const { locked: resubmitLocked } = useResubmitLock();
 
   // Refresh subscription status on mount and whenever the tab regains focus
@@ -26,6 +29,8 @@ const CeoLayout = () => {
     { to: "/ceo/inventory", icon: "bi bi-box-seam", label: "Inventory" },
     { to: "/ceo/expiry-alerts", icon: "bi bi-exclamation-triangle", label: "Expiry" },
     { to: "/ceo/subscription", icon: "bi bi-star-fill", label: "Subscription" },
+    { to: "/ceo/notifications", icon: "bi bi-bell", label: "Notifications" },
+    { to: "/ceo/messages", icon: "bi bi-chat-dots", label: "Messages" },
   ];
   const isAllowed = (to) => to.includes("/subscription");
 
@@ -67,6 +72,8 @@ const CeoLayout = () => {
                 <i className={`${link.icon} me-1`}></i>
                 {disabled && <i className="bi bi-lock-fill me-1"></i>}
                 {link.label}
+                {link.label === "Notifications" && <UnreadBadge />}
+                {link.label === "Messages" && <UnreadBadge count={managerChat.unread} />}
               </NavLink>
             );
           })}

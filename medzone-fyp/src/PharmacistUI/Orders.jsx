@@ -26,7 +26,7 @@ function Orders() {
   const [viewingPrescription, setViewingPrescription] = useState(null); // order currently shown in the viewer modal
   const [viewedPrescriptionIds, setViewedPrescriptionIds] = useState(() => new Set()); // orderIds the pharmacist has opened the viewer for
 
-  const orderStatuses = ['All', 'Pending', 'Confirmed', 'Assigned', 'Preparing', 'Ready', 'Dispatched', 'Delivered', 'Rejected'];
+  const orderStatuses = ['All', 'Pending', 'Confirmed', 'Assigned', 'Preparing', 'Ready', 'Dispatched', 'Delivered', 'Rejected', 'ready_for_pickup', 'picked_up'];
   const paymentStatuses = ['All', 'Paid', 'COD', 'Pending'];
 
   useEffect(() => {
@@ -131,6 +131,21 @@ function Orders() {
     }
   };
 
+  // Pickup handover has its own endpoint — PUT /orders/:id/status deliberately
+  // rejects 'picked_up' for pickup orders.
+  const handlePickupComplete = async (orderId) => {
+    if (actionLoadingId === orderId) return;
+    setActionLoadingId(orderId);
+    try {
+      await orderService.completePickup(orderId);
+      await fetchOrders();
+    } catch (err) {
+      setError(err?.message || 'Failed to mark order as picked up. Please try again.');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
   // ── Cashier assignment helpers ──────────────────────────────────────────
   const handleAssignOrder = async (order) => {
     const selectedId = selectedCashierId[order._id];
@@ -161,10 +176,17 @@ function Orders() {
     }
   };
 
+  // assignedTo/soldBy arrive populated ({_id, name}) from the server, but an
+  // optimistic local update writes a bare id string. Normalise both shapes —
+  // String() on a populated object yields "[object Object]" and would silently
+  // break every comparison below.
+  const idOf = (ref) => (ref && typeof ref === 'object' ? ref._id : ref);
+  const nameOf = (ref) => (ref && typeof ref === 'object' ? ref.name : null);
+
   // Active orders (Assigned + Preparing) currently on a cashier
   const getActiveOrderCount = (cashierId) => {
     return orders.filter(o =>
-      o.assignedTo && String(o.assignedTo) === String(cashierId) &&
+      o.assignedTo && String(idOf(o.assignedTo)) === String(cashierId) &&
       ['Assigned', 'Preparing'].includes(o.orderStatus)
     ).length;
   };
@@ -179,11 +201,23 @@ function Orders() {
     })._id;
   };
 
-  // Resolve the cashier name for an assigned order (cache first, fallback local)
+  // Resolve the cashier name for an assigned order (populated → roster → cache)
   const getAssignedCashierName = (order) => {
-    const cached = cashiers.find(c => order.assignedTo && String(c._id) === String(order.assignedTo));
+    const populated = nameOf(order.assignedTo);
+    if (populated) return populated;
+    const cached = cashiers.find(c => order.assignedTo && String(c._id) === String(idOf(order.assignedTo)));
     if (cached) return cached.name;
     return assignedCashierName[order._id] || 'Cashier';
+  };
+
+  // Who handled this order: a walk-in is recorded against soldBy, everything
+  // else against assignedTo. Returns null when nobody has it yet.
+  const getHandlerName = (order) => {
+    if (order.orderType === 'walkin') {
+      return nameOf(order.soldBy) || (order.soldBy ? 'Cashier' : null);
+    }
+    if (!order.assignedTo) return null;
+    return getAssignedCashierName(order);
   };
 
   // ── Status badge classes (Bootstrap) ───────────────────────────────────
@@ -197,8 +231,27 @@ function Orders() {
       Dispatched: 'bg-info text-dark',
       Delivered: 'bg-success',
       Rejected: 'bg-danger',
+      ready_for_pickup: 'bg-warning text-dark',
+      picked_up: 'bg-success',
     };
     return classes[status] || 'bg-secondary';
+  };
+
+  // Raw pickup statuses are snake_case — never render them verbatim.
+  const STATUS_LABEL = {
+    ready_for_pickup: 'Ready for Pickup',
+    picked_up: 'Picked Up',
+  };
+  const statusLabel = (status) => STATUS_LABEL[status] || status;
+
+  const isPickup = (order) => order.orderType === 'pickup';
+
+  // ── Fulfilment type badge ──────────────────────────────────────────────
+  const getOrderTypeBadge = (order) => {
+    const type = order.orderType || 'online';
+    if (type === 'pickup') return { cls: 'bg-warning text-dark', dot: '#f59e0b', label: '🏪 Pickup' };
+    if (type === 'walkin') return { cls: 'bg-secondary', dot: '#6b7280', label: '🏬 Walk-in' };
+    return { cls: 'bg-primary', dot: '#3b82f6', label: '🚚 Delivery' };
   };
 
   const getPaymentBadge = (payment) => {
@@ -228,6 +281,8 @@ function Orders() {
       Dispatched: '#6366f1',
       Delivered: '#10b981',
       Rejected: '#ef4444',
+      ready_for_pickup: '#f59e0b',
+      picked_up: '#10b981',
     };
     return dots[status] || '#9ca3af';
   };
@@ -252,6 +307,8 @@ function Orders() {
       Dispatched: 'dispatched',
       Delivered: 'delivered',
       Rejected: 'rejected',
+      ready_for_pickup: 'ready-for-pickup',
+      picked_up: 'picked-up',
     };
     return classes[status] || '';
   };
@@ -348,19 +405,23 @@ function Orders() {
               )}
             </button>
           </div>
-          <button
-            onClick={() => handleStatusChange(order._id, 'Dispatched')}
-            disabled={isBusy}
-            className="btn-gradient btn-dispatch"
-          >
-            <i className="bi bi-truck me-1"></i> {isBusy ? 'Updating...' : 'Mark as Dispatched'}
-          </button>
+          {/* A pickup order is collected at the counter, never dispatched. */}
+          {!isPickup(order) && (
+            <button
+              onClick={() => handleStatusChange(order._id, 'Dispatched')}
+              disabled={isBusy}
+              className="btn-gradient btn-dispatch"
+            >
+              <i className="bi bi-truck me-1"></i> {isBusy ? 'Updating...' : 'Mark as Dispatched'}
+            </button>
+          )}
         </div>
       );
     }
 
     if (order.orderStatus === 'Assigned' || order.orderStatus === 'Preparing') {
       const preparing = order.orderStatus === 'Preparing';
+      const pickup = isPickup(order);
       return (
         <div className="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-md-center w-100">
           <div className="assigned-info flex-grow-1">
@@ -368,16 +429,48 @@ function Orders() {
               👤 Assigned to: <strong>{getAssignedCashierName(order)}</strong>
             </div>
             <div className="waiting-note">
-              {preparing ? 'Cashier is preparing this order...' : 'Waiting for cashier to prepare...'}
+              {pickup
+                ? (preparing ? 'Cashier is packing this order for counter collection...' : 'Waiting for cashier to pack for pickup...')
+                : (preparing ? 'Cashier is preparing this order...' : 'Waiting for cashier to prepare...')}
             </div>
           </div>
+          {!pickup && (
+            <button
+              onClick={() => handleStatusChange(order._id, 'Dispatched')}
+              disabled={isBusy}
+              className="btn-gradient btn-dispatch"
+            >
+              <i className="bi bi-truck me-1"></i> {isBusy ? 'Updating...' : 'Mark as Dispatched'}
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    if (order.orderStatus === 'ready_for_pickup') {
+      return (
+        <div className="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-md-center w-100">
+          <div className="assigned-info flex-grow-1">
+            <div className="assigned-to-text">
+              <i className="bi bi-shop me-1"></i> Packed by: <strong>{getAssignedCashierName(order)}</strong>
+            </div>
+            <div className="waiting-note pickup-note">🏪 Ready at the counter — waiting for the customer to collect</div>
+          </div>
           <button
-            onClick={() => handleStatusChange(order._id, 'Dispatched')}
+            onClick={() => handlePickupComplete(order._id)}
             disabled={isBusy}
-            className="btn-gradient btn-dispatch"
+            className="btn-gradient btn-accept"
           >
-            <i className="bi bi-truck me-1"></i> {isBusy ? 'Updating...' : 'Mark as Dispatched'}
+            <i className="bi bi-bag-check me-1"></i> {isBusy ? 'Updating...' : 'Mark as Picked Up'}
           </button>
+        </div>
+      );
+    }
+
+    if (order.orderStatus === 'picked_up') {
+      return (
+        <div className="status-done delivered">
+          <i className="bi bi-bag-check-fill"></i> Picked Up
         </div>
       );
     }
@@ -444,9 +537,13 @@ function Orders() {
           <span className="order-id-value">{order.orderId}</span>
         </span>
         <div className="d-flex gap-2">
+          <span className={`badge rounded-pill ${getOrderTypeBadge(order).cls}`}>
+            <span className="badge-dot" style={{ background: getOrderTypeBadge(order).dot }}></span>
+            {getOrderTypeBadge(order).label}
+          </span>
           <span className={`badge rounded-pill ${getStatusBadge(order.orderStatus)}`}>
             <span className="badge-dot" style={{ background: getStatusDot(order.orderStatus) }}></span>
-            {order.orderStatus}
+            {statusLabel(order.orderStatus)}
           </span>
           <span className={`badge rounded-pill ${getPaymentBadge(order.paymentStatus)}`}>
             <span className="badge-dot" style={{ background: getPaymentDot(order.paymentStatus) }}></span>
@@ -462,6 +559,15 @@ function Orders() {
 
       {/* Card Body */}
       <div className="card-body order-card-body">
+        {/* Who is handling this order */}
+        <div className="handler-row">
+          <i className={`bi ${order.orderType === 'walkin' ? 'bi-cash-coin' : 'bi-person-badge'} me-1`}></i>
+          {order.orderType === 'walkin' ? 'Sold by: ' : 'Assigned to: '}
+          <strong className={getHandlerName(order) ? '' : 'handler-none'}>
+            {getHandlerName(order) || 'Not assigned'}
+          </strong>
+        </div>
+
         {/* Mini Stat Grid */}
         <div className="stat-grid">
           <div className="stat-box">
@@ -527,26 +633,42 @@ function Orders() {
           </div>
         )}
 
-        {/* Delivery Address */}
-        <div className="card-section">
-          <div className="section-header">
-            <span>📍</span> Delivery Address
-          </div>
-          {order.deliveryAddress ? (
+        {/* Collection point / Delivery Address. A pickup order carries no
+            deliveryAddress at all, so it gets its own section rather than
+            rendering "undefined, undefined - undefined". */}
+        {isPickup(order) ? (
+          <div className="card-section">
+            <div className="section-header">
+              <span>🏪</span> Pickup Location
+            </div>
             <div className="address-box">
-              <span className="address-pin">📍</span>
+              <span className="address-pin">🏪</span>
               <span className="address-text">
-                {order.deliveryAddress.street}, {order.deliveryAddress.city},{' '}
-                {order.deliveryAddress.state} - {order.deliveryAddress.zipCode}
+                Collect from: {order.pickupAddress || 'the pharmacy counter'}
               </span>
             </div>
-          ) : (
-            <div className="address-box">
-              <span className="address-pin">📍</span>
-              <span className="address-text">No delivery address provided</span>
+          </div>
+        ) : (
+          <div className="card-section">
+            <div className="section-header">
+              <span>📍</span> Delivery Address
             </div>
-          )}
-        </div>
+            {order.deliveryAddress?.street ? (
+              <div className="address-box">
+                <span className="address-pin">📍</span>
+                <span className="address-text">
+                  {order.deliveryAddress.street}, {order.deliveryAddress.city},{' '}
+                  {order.deliveryAddress.state} - {order.deliveryAddress.zipCode}
+                </span>
+              </div>
+            ) : (
+              <div className="address-box">
+                <span className="address-pin">📍</span>
+                <span className="address-text">No delivery address provided</span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Action Footer */}
@@ -604,7 +726,9 @@ function Orders() {
                   className="filter-select"
                 >
                   {orderStatuses.map(status => (
-                    <option key={status} value={status}>{status}</option>
+                    // The value must stay the raw status — it is passed straight
+                    // to GET /orders?status= and matched against the DB value.
+                    <option key={status} value={status}>{statusLabel(status)}</option>
                   ))}
                 </select>
               </div>
@@ -903,6 +1027,8 @@ function Orders() {
         .order-card.dispatched { border-left: 4px solid #6366f1; }
         .order-card.delivered { border-left: 4px solid #10b981; }
         .order-card.rejected { border-left: 4px solid #ef4444; }
+        .order-card.ready-for-pickup { border-left: 4px solid #f59e0b; }
+        .order-card.picked-up { border-left: 4px solid #10b981; }
 
         /* ── Card Header ── */
         .order-card-header {
@@ -1264,6 +1390,24 @@ function Orders() {
           color: #059669;
           font-weight: 600;
         }
+
+        .pickup-note {
+          color: #b45309;
+          font-weight: 600;
+        }
+
+        .handler-row {
+          font-size: 13px;
+          color: #4b5563;
+          background: #f9fafb;
+          border: 1px solid #e5e7eb;
+          border-radius: 8px;
+          padding: 8px 12px;
+          margin-bottom: 14px;
+        }
+
+        .handler-row strong { color: #111827; }
+        .handler-row .handler-none { color: #9ca3af; font-weight: 600; }
 
         /* ── Empty State ── */
         .orders-empty-card {

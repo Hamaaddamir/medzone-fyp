@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import api, { mediaUrl } from "../../services/api";
+import api from "../../services/api";
+import MedicineImage from "../../components/MedicineImage";
 import medicineService from "../../services/medicine.service";
 import orderService from "../../services/order.service";
 import PrescriptionUpload from "../../components/medzone/PrescriptionUpload";
@@ -214,7 +215,7 @@ function Emergency() {
               <div className="emergency-card" key={med._id}>
                 <span className="emergency-badge-priority">🚨 Priority</span>
                 <div className="med-card-image">
-                  {med.image ? <img src={mediaUrl(med.image)} alt={med.name} /> : <span className="med-placeholder-icon">💊</span>}
+                  <MedicineImage src={med.image} alt={med.name} />
                   <div className="med-badges">
                     {isLowStock && !outOfStock && <span className="badge-low-stock">Low Stock</span>}
                     {med.prescriptionRequired && <span className="badge-prescription">Rx Required</span>}

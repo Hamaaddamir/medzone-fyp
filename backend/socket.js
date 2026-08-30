@@ -143,9 +143,9 @@ export const initSocket = (server) => {
                     relatedId: conversationId,
                 });
 
-                if (receiverSocketId) {
-                    io.to(receiverSocketId).emit('newNotification', notification);
-                }
+                // Room, not socket id: the receiver may have several tabs open,
+                // and onlineUsers only ever holds their most recent socket.
+                io.to(`user_${receiverId}`).emit('newNotification', notification);
             } catch (err) {
                 console.error('sendMessage error:', err.message);
             }

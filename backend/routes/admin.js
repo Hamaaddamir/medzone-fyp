@@ -1,8 +1,7 @@
 import express from 'express';
 import User from '../models/User.js';
 import Shift from '../models/Shift.js';
-import Notification from '../models/Notification.js';
-import { getIO, getOnlineUsers } from '../socket.js';
+import { notifyUser } from '../utils/notify.js';
 import { protect, authorize } from '../middleware/auth.js';
 import { uploadDocuments } from '../middleware/upload.js';
 import {
@@ -346,10 +345,22 @@ router.get('/pharmacy-records', protect, authorize('admin'), async (req, res) =>
             .populate('parentId', 'name email')
             .populate('warnings.issuedBy', 'name email');
 
+        // businessScale was added after the first pharmacies signed up, so those
+        // rows have no value and fell through every scale filter — they simply
+        // vanished from the Small Scale tab. Fill it in on the way out rather
+        // than rewriting history: a CEO account is large-scale by definition,
+        // and every other pharmacy predating the field was an independent
+        // single-branch signup, i.e. small.
+        const data = records.map((record) => {
+            if (record.businessScale) return record;
+            const inferred = record.role === 'ceo' ? 'large' : 'small';
+            return { ...record.toObject(), businessScale: inferred };
+        });
+
         res.status(200).json({
             success: true,
-            count: records.length,
-            data: records,
+            count: data.length,
+            data,
         });
     } catch (error) {
         console.error('Error fetching pharmacy records:', error);
@@ -439,21 +450,13 @@ router.post('/pharmacy-records/:id/warning', protect, authorize('admin'), async 
         // Surface the warning in the recipient's notification bell as well as
         // the dashboard banner — email alone was easy to miss, which is how
         // users ended up suspended without ever seeing a warning.
-        try {
-            const notification = await Notification.create({
-                userId: user._id,
-                type: 'account_warning',
-                title: `Account warning (${severity || 'low'} severity)`,
-                body: reason.trim(),
-                relatedId: String(user._id),
-            });
-
-            const socketId = getOnlineUsers().get(String(user._id));
-            if (socketId) getIO().to(socketId).emit('newNotification', notification);
-        } catch (notifyError) {
-            // Non-critical: the warning itself is already persisted.
-            console.error(`⚠️  Warning notification failed for ${user.email}: ${notifyError.message}`);
-        }
+        await notifyUser({
+            userId: user._id,
+            type: 'account_warning',
+            title: `Account warning (${severity || 'low'} severity)`,
+            body: reason.trim(),
+            relatedId: user._id,
+        });
 
         const updated = await findPharmacyRecord(req.params.id)
             .select('-password')

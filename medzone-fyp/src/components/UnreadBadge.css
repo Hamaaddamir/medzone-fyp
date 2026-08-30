@@ -1,0 +1,19 @@
+/* Default unread pill. Layouts with their own badge styling (PharmacistNav,
+   UserNav) pass their existing class name instead of using this. */
+.unread-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    margin-left: 6px;
+    border-radius: 9999px;
+    background: #ef4444;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+    vertical-align: middle;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.22);
+}

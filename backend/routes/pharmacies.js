@@ -62,6 +62,34 @@ router.get('/', async (req, res) => {
     }
 });
 
+// @route   GET /api/pharmacies/:id
+// @desc    Get a single pharmacy's public profile. Unlike the list endpoint this
+//          also returns branchName, which the pickup checkout card needs to name
+//          the specific branch a customer will collect from.
+// @access  Public
+router.get('/:id', async (req, res) => {
+    try {
+        const pharmacy = await User.findOne({
+            _id: req.params.id,
+            role: 'pharmacist',
+            isApproved: true,
+        }).select('name pharmacyName branchName address phone latitude longitude openingTime closingTime');
+
+        if (!pharmacy) {
+            return res.status(404).json({ success: false, message: 'Pharmacy not found' });
+        }
+
+        res.json({ success: true, data: pharmacy });
+    } catch (error) {
+        // A malformed ObjectId throws a CastError — that's a bad id, not a server
+        // fault, so answer 404 rather than 500 on this public endpoint.
+        if (error.name === 'CastError') {
+            return res.status(404).json({ success: false, message: 'Pharmacy not found' });
+        }
+        res.status(500).json({ success: false, message: 'Failed to fetch pharmacy', error: error.message });
+    }
+});
+
 // @route   GET /api/pharmacies/:id/medicines
 // @desc    Get all medicines for a specific pharmacy
 // @access  Public

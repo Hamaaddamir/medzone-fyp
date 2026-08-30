@@ -59,6 +59,26 @@ const chatService = {
             throw error.response?.data || { message: 'Failed to send image' };
         }
     },
+
+    // Hide a message from my own view; the other participant still sees it.
+    deleteMessageForMe: async (messageId) => {
+        try {
+            const response = await api.put(`/chat/messages/${messageId}/delete-for-me`);
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to delete message' };
+        }
+    },
+
+    // Retract a message for both sides. Sender only, within one hour.
+    deleteMessageForEveryone: async (messageId) => {
+        try {
+            const response = await api.put(`/chat/messages/${messageId}/delete-for-everyone`);
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to delete message' };
+        }
+    },
 };
 
 export default chatService;

@@ -83,6 +83,18 @@ const orderService = {
         }
     },
 
+    // Mark a pickup order as collected (pharmacist or cashier). Kept separate
+    // from updateOrderStatus because PUT /orders/:id/status rejects 'picked_up'
+    // for pickup orders by design.
+    completePickup: async (id) => {
+        try {
+            const response = await api.put(`/orders/${id}/pickup-complete`);
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to mark order as picked up' };
+        }
+    },
+
     // Assign a confirmed order to a cashier
     assignOrder: async (id, cashierId) => {
         try {

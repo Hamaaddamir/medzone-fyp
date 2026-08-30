@@ -1,6 +1,7 @@
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate, Link, Outlet, useLocation } from 'react-router-dom';
 import { useEffect, useState } from 'react';
+import UnreadBadge from '../../components/UnreadBadge';
 import './AdminDashboard.css';
 
 function AdminLayout() {
@@ -95,6 +96,11 @@ function AdminLayout() {
                     <Link to="/admin/statistics" className={`nav-link ${location.pathname === '/admin/statistics' ? 'active' : ''}`}>
                         <span className="nav-icon">📈</span>
                         Statistics
+                    </Link>
+                    <Link to="/admin/notifications" className={`nav-link ${location.pathname === '/admin/notifications' ? 'active' : ''}`}>
+                        <span className="nav-icon">🔔</span>
+                        Notifications
+                        <UnreadBadge />
                     </Link>
                 </nav>
                 <div className="sidebar-footer">

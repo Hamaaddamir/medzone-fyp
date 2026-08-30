@@ -5,6 +5,7 @@ import Medicine from '../models/Medicine.js';
 import Shift from '../models/Shift.js';
 import { protect, cashierOnly } from '../middleware/auth.js';
 import { getIO } from '../socket.js';
+import { notifyUser, notifyBranch } from '../utils/notify.js';
 
 const router = express.Router();
 
@@ -200,7 +201,13 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
  */
 router.get('/my-orders', protect, cashierOnly, async (req, res) => {
     try {
-        const orders = await Order.find({ assignedTo: req.user.id, orderType: 'online' }).sort({ createdAt: -1 });
+        // Pickup orders go through the same assign → prepare → ready pipeline as
+        // online ones, so the cashier must see both. Walk-ins are excluded because
+        // they are recorded against soldBy, never assignedTo.
+        const orders = await Order.find({
+            assignedTo: req.user.id,
+            orderType: { $in: ['online', 'pickup'] },
+        }).sort({ createdAt: -1 });
         res.json({ success: true, count: orders.length, data: orders });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to fetch assigned orders', error: error.message });
@@ -261,7 +268,9 @@ router.put('/orders/:id/ready', protect, cashierOnly, async (req, res) => {
         });
         if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
 
-        order.orderStatus = 'Ready';
+        // A pickup order is never dispatched — it waits at the counter instead.
+        const isPickup = order.orderType === 'pickup';
+        order.orderStatus = isPickup ? 'ready_for_pickup' : 'Ready';
         await order.save();
 
         // Notify the manager of this branch that the order is ready
@@ -270,7 +279,41 @@ router.put('/orders/:id/ready', protect, cashierOnly, async (req, res) => {
             cashierName: req.user.name,
         });
 
-        res.json({ success: true, data: order, message: 'Order marked as ready' });
+        await notifyBranch(order.pharmacistId, {
+            type: 'order_ready',
+            title: isPickup ? 'Order Ready for Pickup' : 'Order Ready',
+            body: `${req.user.name} marked order ${order.orderId} as ${isPickup ? 'ready for pickup' : 'ready'}.`,
+            relatedId: order._id,
+        });
+
+        // Pickup only: tell the customer to come and collect. The online flow's
+        // real-time behaviour is left exactly as it was.
+        if (isPickup) {
+            const io = getIO();
+            io.to(`user_${order.customerId}`).emit('pickup_ready', {
+                orderId: order._id,
+                orderIdDisplay: order.orderId || order._id,
+                pickupAddress: order.pickupAddress,
+            });
+            io.to(`user_${order.customerId}`).emit('order_update', {
+                orderId: order._id,
+                status: order.orderStatus,
+            });
+
+            await notifyUser({
+                userId: order.customerId,
+                type: 'order_ready_for_pickup',
+                title: 'Order Ready for Pickup',
+                body: `Your pickup order ${order.orderId} is ready! Collect it from ${order.pickupAddress || 'the pharmacy counter'}.`,
+                relatedId: order._id,
+            });
+        }
+
+        res.json({
+            success: true,
+            data: order,
+            message: isPickup ? 'Order marked as ready for pickup' : 'Order marked as ready',
+        });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to update order', error: error.message });
     }
@@ -305,6 +348,134 @@ router.get('/my-sales', protect, cashierOnly, async (req, res) => {
         res.json({ success: true, data: { totalSales, orderCount, items: walkinOrders } });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to fetch sales', error: error.message });
+    }
+});
+
+// Start of the current local day — shared by the two routes below.
+const startOfToday = () => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d;
+};
+
+// A cashier "completes" an order differently per fulfilment type: a delivery is
+// Delivered, a pickup is picked_up, and a walk-in is recorded against soldBy
+// rather than assignedTo.
+const COMPLETED_TODAY_CLAUSES = (cashierId) => ([
+    { assignedTo: cashierId, orderType: 'online', orderStatus: 'Delivered' },
+    { assignedTo: cashierId, orderType: 'pickup', orderStatus: 'picked_up' },
+    { soldBy: cashierId, orderType: 'walkin', orderStatus: 'Delivered' },
+]);
+
+/**
+ * @swagger
+ * /api/cashier/my-stats:
+ *   get:
+ *     summary: Today's completed-order totals for the cashier, split by fulfilment type
+ *     tags: [Cashier]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Per-type counts and amounts plus a combined total
+ */
+router.get('/my-stats', protect, cashierOnly, async (req, res) => {
+    try {
+        // find() rather than aggregate() so Mongoose casts req.user.id to an
+        // ObjectId for us — an aggregate $match would silently match nothing.
+        const orders = await Order.find({
+            createdAt: { $gte: startOfToday() },
+            $or: COMPLETED_TODAY_CLAUSES(req.user.id),
+        }).select('orderType totalAmount');
+
+        const blank = () => ({ count: 0, amount: 0 });
+        const stats = { delivery: blank(), pickup: blank(), walkin: blank() };
+        const bucketOf = { online: 'delivery', pickup: 'pickup', walkin: 'walkin' };
+
+        orders.forEach((order) => {
+            const bucket = stats[bucketOf[order.orderType]];
+            if (!bucket) return;
+            bucket.count += 1;
+            bucket.amount += order.totalAmount || 0;
+        });
+
+        res.json({
+            success: true,
+            data: {
+                ...stats,
+                total: {
+                    count: orders.length,
+                    amount: orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0),
+                },
+            },
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to fetch stats', error: error.message });
+    }
+});
+
+/**
+ * @swagger
+ * /api/cashier/my-notifications:
+ *   get:
+ *     summary: Recent order activity involving this cashier (last 7 days, max 50)
+ *     tags: [Cashier]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Activity entries, newest first
+ */
+router.get('/my-notifications', protect, cashierOnly, async (req, res) => {
+    try {
+        const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+        const orders = await Order.find({
+            updatedAt: { $gte: sevenDaysAgo },
+            $or: [{ assignedTo: req.user.id }, { soldBy: req.user.id }],
+        })
+            .select('orderId customerName orderType orderStatus totalAmount updatedAt')
+            .sort({ updatedAt: -1 })
+            .limit(50);
+
+        // Collapses the status the order currently sits at into the event the
+        // cashier actually cares about, which drives the colour in the UI.
+        const eventTypeOf = (order) => {
+            if (order.orderType === 'walkin') return 'sale';
+            switch (order.orderStatus) {
+                case 'Assigned':
+                    return 'assigned';
+                case 'Preparing':
+                    return 'preparing';
+                case 'Ready':
+                case 'ready_for_pickup':
+                    return 'ready';
+                case 'Delivered':
+                case 'picked_up':
+                    return 'completed';
+                case 'Rejected':
+                    return 'rejected';
+                default:
+                    return 'assigned';
+            }
+        };
+
+        res.json({
+            success: true,
+            count: orders.length,
+            data: orders.map((order) => ({
+                _id: order._id,
+                orderId: order.orderId,
+                customerName: order.customerName,
+                orderType: order.orderType,
+                status: order.orderStatus,
+                amount: order.totalAmount,
+                updatedAt: order.updatedAt,
+                eventType: eventTypeOf(order),
+            })),
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to fetch notifications', error: error.message });
     }
 });
 
@@ -390,6 +561,14 @@ router.post('/clock-out', protect, cashierOnly, async (req, res) => {
         shift.totalSales = totalSales;
         shift.orderCount = orderCount;
         await shift.save();
+
+        await notifyUser({
+            userId: req.user.id,
+            type: 'shift_ended',
+            title: 'Shift Ended',
+            body: `Shift closed — ${orderCount} walk-in sale${orderCount === 1 ? '' : 's'} totalling Rs ${totalSales}.`,
+            relatedId: shift._id,
+        });
 
         res.json({ success: true, data: shift });
     } catch (error) {

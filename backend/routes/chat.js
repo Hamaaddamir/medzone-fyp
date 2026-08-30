@@ -1,4 +1,6 @@
 import express from 'express';
+import fs from 'fs/promises';
+import path from 'path';
 import Conversation from '../models/Conversation.js';
 import Message from '../models/Message.js';
 import User from '../models/User.js';
@@ -42,6 +44,123 @@ router.get('/conversations', async (req, res) => {
         res.status(500).json({
             success: false,
             message: 'Failed to fetch conversations',
+            error: error.message,
+        });
+    }
+});
+
+// ─── Directory endpoints ────────────────────────────────────────────────────
+// Both org-chart threads (CEO ↔ manager, manager ↔ cashier) are ordinary
+// two-person conversations. Nothing about messaging needed changing — only a
+// way to discover WHO you are allowed to talk to. This helper turns a list of
+// people into that directory, attaching each one's existing conversation,
+// unread count and last message.
+const buildDirectory = async (userId, people) => {
+    const conversations = await Conversation.find({ participants: userId });
+
+    const data = await Promise.all(
+        people.map(async (person) => {
+            const conversation = conversations.find((c) =>
+                c.participants.some((p) => p.toString() === person._id.toString())
+            );
+
+            const unreadCount = conversation
+                ? await Message.countDocuments({
+                    conversationId: conversation._id,
+                    receiver: userId,
+                    read: false,
+                    deletedForMe: { $ne: userId },
+                })
+                : 0;
+
+            return {
+                _id: person._id,
+                name: person.name,
+                email: person.email,
+                role: person.role,
+                branchName: person.branchName || person.pharmacyName || '',
+                conversationId: conversation?._id || null,
+                lastMessage: conversation?.lastMessage || '',
+                lastMessageAt: conversation?.lastMessageAt || null,
+                unreadCount,
+            };
+        })
+    );
+
+    // Newest conversation first, then everyone not yet messaged.
+    data.sort((a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0));
+
+    return {
+        count: data.length,
+        totalUnread: data.reduce((sum, p) => sum + p.unreadCount, 0),
+        data,
+    };
+};
+
+const DIRECTORY_FIELDS = 'name email pharmacyName branchName role';
+
+// @route   GET /api/chat/ceo-managers
+// @desc    CEO ↔ branch-manager directory: a CEO gets their managers, a branch
+//          manager gets their CEO. An independent pharmacy has no CEO, so it
+//          gets a 403 and the client hides the tab entirely.
+// @access  Private (ceo | pharmacist with a parent CEO)
+router.get('/ceo-managers', async (req, res) => {
+    try {
+        let people = [];
+
+        if (req.user.role === 'ceo') {
+            people = await User.find({ parentId: req.user.id, role: 'pharmacist' })
+                .select(DIRECTORY_FIELDS);
+        } else if (req.user.role === 'pharmacist' && req.user.parentId) {
+            const ceo = await User.findOne({ _id: req.user.parentId, role: 'ceo' })
+                .select(DIRECTORY_FIELDS);
+            people = ceo ? [ceo] : [];
+        } else {
+            return res.status(403).json({
+                success: false,
+                message: 'Only a CEO or one of their branch managers can use this thread',
+            });
+        }
+
+        res.json({ success: true, ...(await buildDirectory(req.user.id, people)) });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: 'Failed to fetch chat directory',
+            error: error.message,
+        });
+    }
+});
+
+// @route   GET /api/chat/team
+// @desc    Manager ↔ cashier directory: a pharmacist gets the cashiers of their
+//          branch, a cashier gets their own manager. Works for independent
+//          pharmacies and chain branches alike — a cashier's manager is their
+//          parentId regardless of business scale.
+// @access  Private (pharmacist | cashier)
+router.get('/team', async (req, res) => {
+    try {
+        let people = [];
+
+        if (req.user.role === 'pharmacist') {
+            people = await User.find({ parentId: req.user.id, role: 'cashier' })
+                .select(DIRECTORY_FIELDS);
+        } else if (req.user.role === 'cashier' && req.user.parentId) {
+            const manager = await User.findOne({ _id: req.user.parentId, role: 'pharmacist' })
+                .select(DIRECTORY_FIELDS);
+            people = manager ? [manager] : [];
+        } else {
+            return res.status(403).json({
+                success: false,
+                message: 'Only a pharmacy manager or one of their cashiers can use this thread',
+            });
+        }
+
+        res.json({ success: true, ...(await buildDirectory(req.user.id, people)) });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: 'Failed to fetch team directory',
             error: error.message,
         });
     }
@@ -126,12 +245,27 @@ router.get('/messages/:conversationId', async (req, res) => {
             });
         }
 
-        const messages = await Message.find({ conversationId })
+        // "Delete for me" hides the row from this requester only. Messages
+        // deleted for everyone are deliberately NOT excluded here: the clients
+        // render a "This message was deleted" placeholder in their place, so the
+        // row must survive with its content stripped rather than vanish.
+        const messages = await Message.find({
+            conversationId,
+            deletedForMe: { $ne: req.user.id },
+        })
             .populate('sender', 'name role pharmacyName')
             .populate('receiver', 'name role pharmacyName')
             .sort({ createdAt: 1 });
 
-        res.json({ success: true, data: messages });
+        const sanitized = messages.map((message) => {
+            if (!message.deletedForEveryone) return message;
+            const plain = message.toObject();
+            plain.content = '';
+            plain.imageUrl = '';
+            return plain;
+        });
+
+        res.json({ success: true, data: sanitized });
     } catch (error) {
         res.status(500).json({
             success: false,
@@ -243,6 +377,122 @@ router.post('/messages/image', uploadChatImage.single('image'), async (req, res)
         res.status(500).json({
             success: false,
             message: 'Failed to send image',
+            error: error.message,
+        });
+    }
+});
+
+// How long a sender may still retract a message for everyone.
+const DELETE_FOR_EVERYONE_WINDOW_MS = 60 * 60 * 1000;
+
+const CHAT_UPLOAD_DIR = path.resolve('uploads', 'chat');
+
+// Removes the backing file for an image message. Resolves the stored URL against
+// the chat upload directory and refuses anything that escapes it, so a crafted
+// imageUrl (e.g. "../../.env") can never delete a file outside that folder.
+const deleteChatImage = async (imageUrl) => {
+    if (!imageUrl) return;
+    const filename = path.basename(imageUrl);
+    const target = path.resolve(CHAT_UPLOAD_DIR, filename);
+    if (path.dirname(target) !== CHAT_UPLOAD_DIR) return;
+    try {
+        await fs.unlink(target);
+    } catch {
+        // Already gone, or never written — nothing to clean up.
+    }
+};
+
+// Loads a message and confirms the requester is part of its conversation.
+const loadParticipantMessage = async (messageId, userId) => {
+    const message = await Message.findById(messageId);
+    if (!message) return { error: { status: 404, message: 'Message not found' } };
+
+    const isParticipant =
+        message.sender.toString() === userId || message.receiver.toString() === userId;
+    if (!isParticipant) {
+        return { error: { status: 403, message: 'Not authorized to modify this message' } };
+    }
+    return { message };
+};
+
+// @route   PUT /api/chat/messages/:id/delete-for-me
+// @desc    Hide a message from the requester's own view only
+// @access  Private
+router.put('/messages/:id/delete-for-me', async (req, res) => {
+    try {
+        const { message, error } = await loadParticipantMessage(req.params.id, req.user.id);
+        if (error) return res.status(error.status).json({ success: false, message: error.message });
+
+        // $addToSet keeps this idempotent if the client retries.
+        await Message.updateOne(
+            { _id: message._id },
+            { $addToSet: { deletedForMe: req.user.id } }
+        );
+
+        res.json({ success: true, message: 'Message deleted for you' });
+    } catch (error) {
+        if (error.name === 'CastError') {
+            return res.status(404).json({ success: false, message: 'Message not found' });
+        }
+        res.status(500).json({
+            success: false,
+            message: 'Failed to delete message',
+            error: error.message,
+        });
+    }
+});
+
+// @route   PUT /api/chat/messages/:id/delete-for-everyone
+// @desc    Retract a message for both participants (sender only, within 1 hour)
+// @access  Private
+router.put('/messages/:id/delete-for-everyone', async (req, res) => {
+    try {
+        const { message, error } = await loadParticipantMessage(req.params.id, req.user.id);
+        if (error) return res.status(error.status).json({ success: false, message: error.message });
+
+        if (message.sender.toString() !== req.user.id) {
+            return res.status(403).json({
+                success: false,
+                message: 'Only the sender can delete a message for everyone',
+            });
+        }
+
+        if (Date.now() - new Date(message.createdAt).getTime() > DELETE_FOR_EVERYONE_WINDOW_MS) {
+            return res.status(403).json({ success: false, message: 'Delete time expired' });
+        }
+
+        // Drop the file before clearing the URL, otherwise the path is lost and
+        // the upload is orphaned on disk forever.
+        if (message.imageUrl) await deleteChatImage(message.imageUrl);
+
+        message.deletedForEveryone = true;
+        message.deletedAt = new Date();
+        message.content = '';
+        message.imageUrl = '';
+        await message.save();
+
+        // Tell the other participant so their open thread swaps in the
+        // placeholder without waiting for a refetch.
+        const otherParty =
+            message.sender.toString() === req.user.id
+                ? message.receiver.toString()
+                : message.sender.toString();
+        const otherSocketId = getOnlineUsers().get(otherParty);
+        if (otherSocketId) {
+            getIO().to(otherSocketId).emit('messageDeleted', {
+                messageId: message._id,
+                conversationId: message.conversationId,
+            });
+        }
+
+        res.json({ success: true, message: 'Message deleted for everyone' });
+    } catch (error) {
+        if (error.name === 'CastError') {
+            return res.status(404).json({ success: false, message: 'Message not found' });
+        }
+        res.status(500).json({
+            success: false,
+            message: 'Failed to delete message',
             error: error.message,
         });
     }

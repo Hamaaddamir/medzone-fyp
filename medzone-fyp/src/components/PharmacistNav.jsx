@@ -1,6 +1,8 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useSocket } from "../context/SocketContext";
+import { useAuth } from "../context/AuthContext";
+import useDirectoryChatUnread from "./useDirectoryChatUnread";
 import notificationService from "../services/notification.service";
 import "./PharmacistNav.css";
 
@@ -39,6 +41,19 @@ function PharmacistNav({ locked = false }) {
     const navigate = useNavigate();
     const socketCtx = useSocket();
     const unreadNotifCount = socketCtx?.unreadNotifCount || 0;
+    const { user } = useAuth();
+
+    // One "Team Chat" tab covers both org-chart threads. An independent pharmacy
+    // has no CEO above it, so that half is skipped entirely — no request, and
+    // the in-page selector collapses to a plain cashier list.
+    const isBranchManager = !!user?.parentId;
+    const ceoChat = useDirectoryChatUnread('/chat/ceo-managers', isBranchManager);
+    const teamChat = useDirectoryChatUnread('/chat/team');
+
+    // The tab is worth showing if EITHER thread has someone in it: a brand-new
+    // branch may have a CEO but no cashiers yet, and vice versa.
+    const showTeamChat = teamChat.count > 0 || ceoChat.count > 0;
+    const teamChatUnread = teamChat.unread + ceoChat.unread;
 
     // Fetched here rather than in SocketContext: that context is shared with
     // customer sessions, which would 403 on this pharmacist-only endpoint.
@@ -103,6 +118,10 @@ function PharmacistNav({ locked = false }) {
         { to: "/pharmacist/expiry-alerts", icon: "bi bi-exclamation-triangle", label: "Expiry Alerts" },
         { to: "/pharmacist/chat", icon: "bi bi-chat-dots", label: "Chat" },
         { to: "/pharmacist/notifications", icon: "bi bi-bell", label: "Notifications" },
+        // Single merged chat tab — see showTeamChat above.
+        ...(showTeamChat
+            ? [{ to: "/pharmacist/team-chat", icon: "bi bi-people-fill", label: "Team Chat" }]
+            : []),
         { to: "/pharmacist/profile", icon: "bi bi-person-gear", label: "Profile" },
     ];
 
@@ -137,6 +156,9 @@ function PharmacistNav({ locked = false }) {
                                     {link.label}
                                     {link.label === "Notifications" && unreadNotifCount > 0 && (
                                         <span className="nav-badge">{unreadNotifCount}</span>
+                                    )}
+                                    {link.label === "Team Chat" && teamChatUnread > 0 && (
+                                        <span className="nav-badge">{teamChatUnread > 99 ? "99+" : teamChatUnread}</span>
                                     )}
                                     {link.label === "Expiry Alerts" && expiryCount > 0 && (
                                         <span className="nav-badge">{expiryCount}</span>

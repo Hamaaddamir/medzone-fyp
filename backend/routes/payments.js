@@ -7,6 +7,7 @@ import Medicine from '../models/Medicine.js';
 import User from '../models/User.js';
 import { protect } from '../middleware/auth.js';
 import { requireSubscription } from '../middleware/subscriptionGate.js';
+import { resolvePickupAddress } from '../utils/orderFlow.js';
 
 // Load env vars BEFORE Stripe client init (server.js loads dotenv AFTER imports,
 // but ES module imports are hoisted — so payments.js must load .env itself)
@@ -105,6 +106,10 @@ router.get('/plans-by-role', protect, async (req, res) => {
 router.post('/create-checkout-session', protect, async (req, res) => {
     try {
         const { items, pharmacyId, successUrl, cancelUrl } = req.body;
+        // Fulfilment type for the Order document. Note this is unrelated to the
+        // `orderType` in the Stripe session metadata below, which distinguishes
+        // 'medicine' from 'subscription' checkouts.
+        const fulfilmentType = req.body.orderType === 'pickup' ? 'pickup' : 'online';
 
         if (!items || !Array.isArray(items) || items.length === 0) {
             return res.status(400).json({ success: false, message: 'Items array is required' });
@@ -208,10 +213,14 @@ router.post('/create-checkout-session', protect, async (req, res) => {
         });
 
         // Create a PENDING Order (confirmed by webhook after payment)
+        const resolvedPharmacistId = pharmacyId || user._id;
+        const pickupAddress =
+            fulfilmentType === 'pickup' ? await resolvePickupAddress(resolvedPharmacistId) : '';
+
         const order = await Order.create({
             customerId: req.user.id,
             customerName: user.name,
-            pharmacistId: pharmacyId || user._id,
+            pharmacistId: resolvedPharmacistId,
             items: normalizedItems.map(item => ({
                 medicineId: item.medicineId,
                 name: item.name,
@@ -224,7 +233,10 @@ router.post('/create-checkout-session', protect, async (req, res) => {
             paymentStatus: 'Pending',
             paymentMethod: 'online',
             stripeSessionId: session.id,
-            deliveryAddress: req.body.deliveryAddress,
+            orderType: fulfilmentType,
+            // A pickup order has no delivery address — the customer collects it.
+            deliveryAddress: fulfilmentType === 'pickup' ? undefined : req.body.deliveryAddress,
+            pickupAddress,
             contactNumber: req.body.contactNumber,
             prescriptionUrl: req.body.prescriptionUrl || '',
             hasPrescription: !!req.body.prescriptionUrl,

@@ -173,6 +173,18 @@ const CeoDashboard = () => {
                 color={summary.lowStockAlerts?.length > 0 ? "#ef4444" : "#111827"} />
             </div>
 
+            {/* Today's revenue split by how the order was fulfilled. Guarded with
+                ?? 0 so the page still renders against a backend that predates
+                the revenueByType field. */}
+            <h2 style={{ fontSize: "1.1rem", fontWeight: 800, color: "#111827", margin: "0 0 14px" }}>
+              Revenue by Order Type
+            </h2>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "16px", marginBottom: "24px" }}>
+              <Card icon="💻" label="Online" value={fmtRs(summary.revenueByType?.online ?? 0)} color="#3b82f6" />
+              <Card icon="🏪" label="Pickup" value={fmtRs(summary.revenueByType?.pickup ?? 0)} color="#f59e0b" />
+              <Card icon="🏬" label="Walk-in" value={fmtRs(summary.revenueByType?.walkin ?? 0)} color="#6b7280" />
+            </div>
+
             <div style={{ background: "#fff", borderRadius: "14px", padding: "20px",
               border: "1px solid #e5e7eb", boxShadow: "0 2px 10px rgba(0,0,0,0.04)", marginBottom: "24px" }}>
               <h2 style={{ fontSize: "1.1rem", fontWeight: 800, color: "#111827", margin: "0 0 14px" }}>Branch Performance</h2>

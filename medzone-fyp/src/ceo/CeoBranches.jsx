@@ -30,6 +30,7 @@ const EMPTY_REQUEST_FORM = {
 const statusBadgeStyle = (status) => {
   if (status === "approved") return { background: "#d1fae5", color: "#065f46" };
   if (status === "rejected") return { background: "#fee2e2", color: "#991b1b" };
+  if (status === "resubmit_required") return { background: "#fef3c7", color: "#92400e" };
   return { background: "#fef3c7", color: "#92400e" };
 };
 
@@ -49,6 +50,11 @@ const CeoBranches = () => {
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [requestForm, setRequestForm] = useState(EMPTY_REQUEST_FORM);
   const [requestDocs, setRequestDocs] = useState({}); // { managerDegree: File, ... }
+  // Re-upload flow for a request the admin sent back — mirrors the pharmacist
+  // ResubmitGate, just scoped to one branch request instead of the account.
+  const [resubmitTarget, setResubmitTarget] = useState(null);
+  const [resubmitDocs, setResubmitDocs] = useState({});
+  const [resubmitting, setResubmitting] = useState(false);
   const [docErrors, setDocErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -238,10 +244,67 @@ const CeoBranches = () => {
     }
   };
 
+  const submitResubmission = async () => {
+    if (!resubmitTarget) return;
+    if (Object.keys(resubmitDocs).length === 0) {
+      alert("Please upload at least one document before resubmitting.");
+      return;
+    }
+    setResubmitting(true);
+    try {
+      const payload = new FormData();
+      DOCUMENT_FIELDS.forEach((field) => {
+        if (resubmitDocs[field.key]) payload.append(field.key, resubmitDocs[field.key]);
+      });
+
+      await api.put(`/branch-requests/${resubmitTarget._id}/resubmit`, payload, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      alert("Documents resubmitted. Awaiting admin approval.");
+      setResubmitTarget(null);
+      setResubmitDocs({});
+      await fetchMyRequests();
+    } catch (err) {
+      alert(err?.response?.data?.message || "Failed to resubmit documents. Please try again.");
+    } finally {
+      setResubmitting(false);
+    }
+  };
+
+  // Requests the admin has sent back — drives the banner below.
+  const needsResubmission = myRequests.filter((r) => r.status === "resubmit_required");
+
   return (
     <div style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
       background: "#f0f2f5", minHeight: "100vh", padding: "24px" }}>
       <div style={{ maxWidth: "1100px", margin: "0 auto" }}>
+        {/* Same alert pattern the pharmacist sees when their signup documents are
+            sent back — one visible, actionable prompt per affected request. */}
+        {needsResubmission.length > 0 && (
+          <div style={{ background: "#fffbeb", border: "2px solid #fcd34d", borderRadius: "12px",
+            padding: "16px 18px", marginBottom: "20px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "9px", fontWeight: 800,
+              color: "#92400e", marginBottom: "8px", fontSize: "0.98rem" }}>
+              <span style={{ fontSize: "1.2rem" }}>⚠️</span>
+              Document resubmission required
+            </div>
+            {needsResubmission.map((r) => (
+              <div key={r._id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center",
+                gap: "12px", flexWrap: "wrap", padding: "8px 0", borderTop: "1px solid #fde68a" }}>
+                <div style={{ color: "#78350f", fontSize: "0.88rem", flex: "1 1 300px" }}>
+                  <strong>{r.branchName}</strong>
+                  {r.resubmitNotes ? ` — ${r.resubmitNotes}` : " — the admin needs new documents for this branch."}
+                </div>
+                <button onClick={() => { setResubmitTarget(r); setResubmitDocs({}); }}
+                  style={{ background: "#f59e0b", color: "#fff", border: "none", borderRadius: "9px",
+                    padding: "9px 18px", fontWeight: 700, fontSize: "0.86rem", cursor: "pointer" }}>
+                  Re-upload Documents
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center",
           flexWrap: "wrap", gap: "16px", marginBottom: "24px" }}>
           <div>
@@ -277,6 +340,7 @@ const CeoBranches = () => {
                     <th style={{ padding: "10px 20px", color: "#6b7280", fontWeight: 700 }}>Manager Email</th>
                     <th style={{ padding: "10px 20px", color: "#6b7280", fontWeight: 700 }}>Status</th>
                     <th style={{ padding: "10px 20px", color: "#6b7280", fontWeight: 700 }}>Admin Notes</th>
+                    <th style={{ padding: "10px 20px", color: "#6b7280", fontWeight: 700 }}>Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -287,10 +351,21 @@ const CeoBranches = () => {
                       <td style={{ padding: "10px 20px" }}>
                         <span style={{ ...statusBadgeStyle(r.status), padding: "3px 10px", borderRadius: "999px",
                           fontSize: "0.75rem", fontWeight: 700, textTransform: "capitalize" }}>
-                          {r.status === "approved" ? "Active" : r.status}
+                          {r.status === "approved" ? "Active" : r.status === "resubmit_required" ? "Resubmit Required" : r.status}
                         </span>
                       </td>
                       <td style={{ padding: "10px 20px", color: "#9ca3af" }}>{r.adminNotes || "—"}</td>
+                      <td style={{ padding: "10px 20px" }}>
+                        {r.status === "resubmit_required" ? (
+                          <button onClick={() => { setResubmitTarget(r); setResubmitDocs({}); }}
+                            style={{ background: "#f59e0b", color: "#fff", border: "none", borderRadius: "8px",
+                              padding: "6px 14px", fontWeight: 700, fontSize: "0.78rem", cursor: "pointer" }}>
+                            Re-upload
+                          </button>
+                        ) : (
+                          <span style={{ color: "#d1d5db" }}>—</span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -475,6 +550,75 @@ const CeoBranches = () => {
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Re-upload modal — same document fields as the original branch request,
+          so the CEO replaces exactly the files the admin reviewed. */}
+      {resubmitTarget && (
+        <div onClick={() => !resubmitting && setResubmitTarget(null)}
+          style={{ position: "fixed", inset: 0, background: "rgba(17,24,39,0.55)", display: "flex",
+            alignItems: "center", justifyContent: "center", zIndex: 1000, padding: "20px" }}>
+          <div onClick={(e) => e.stopPropagation()}
+            style={{ background: "#fff", borderRadius: "16px", width: "100%", maxWidth: "480px",
+              maxHeight: "88vh", overflowY: "auto", boxShadow: "0 20px 50px rgba(0,0,0,0.25)", padding: "24px" }}>
+            <h3 style={{ margin: "0 0 6px", fontSize: "1.15rem", fontWeight: 800, color: "#111827" }}>
+              Re-upload Documents
+            </h3>
+            <p style={{ color: "#6b7280", fontSize: "0.9rem", margin: "0 0 14px" }}>
+              {resubmitTarget.branchName} — {resubmitTarget.managerEmail}
+            </p>
+
+            {resubmitTarget.resubmitNotes && (
+              <div style={{ background: "#fffbeb", border: "1px solid #fcd34d", borderRadius: "10px",
+                padding: "11px 13px", marginBottom: "16px", color: "#78350f", fontSize: "0.86rem" }}>
+                <strong>Admin notes:</strong> {resubmitTarget.resubmitNotes}
+              </div>
+            )}
+
+            {DOCUMENT_FIELDS.map((field) => (
+              <div key={field.key} style={{ marginBottom: "12px" }}>
+                <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 700,
+                  color: "#374151", marginBottom: "5px" }}>
+                  {field.label} <span style={{ color: "#9ca3af", fontWeight: 500 }}>({field.hint})</span>
+                </label>
+                <input type="file" accept={field.accept}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    setResubmitDocs((prev) => {
+                      const next = { ...prev };
+                      if (file) next[field.key] = file;
+                      else delete next[field.key];
+                      return next;
+                    });
+                  }}
+                  style={{ width: "100%", fontSize: "0.85rem" }} />
+                {resubmitDocs[field.key] && (
+                  <span style={{ fontSize: "0.78rem", color: "#059669", fontWeight: 600 }}>
+                    ✓ {resubmitDocs[field.key].name}
+                  </span>
+                )}
+              </div>
+            ))}
+
+            <p style={{ color: "#9ca3af", fontSize: "0.78rem", margin: "4px 0 16px" }}>
+              Any document you leave empty keeps the file already on record.
+            </p>
+
+            <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
+              <button onClick={() => setResubmitTarget(null)} disabled={resubmitting}
+                style={{ background: "#f3f4f6", color: "#374151", border: "none", borderRadius: "9px",
+                  padding: "10px 18px", fontWeight: 700, fontSize: "0.88rem", cursor: "pointer" }}>
+                Cancel
+              </button>
+              <button onClick={submitResubmission} disabled={resubmitting}
+                style={{ background: "#f59e0b", color: "#fff", border: "none", borderRadius: "9px",
+                  padding: "10px 20px", fontWeight: 700, fontSize: "0.88rem",
+                  cursor: resubmitting ? "not-allowed" : "pointer", opacity: resubmitting ? 0.6 : 1 }}>
+                {resubmitting ? "Submitting…" : "Resubmit Documents"}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -49,12 +49,27 @@ const branchRequestSchema = new mongoose.Schema(
         },
         status: {
             type: String,
-            enum: ['pending', 'approved', 'rejected'],
+            enum: ['pending', 'approved', 'rejected', 'resubmit_required'],
             default: 'pending',
         },
         adminNotes: {
             type: String,
             default: '',
+        },
+        // ─── Document resubmission ──────────────────────────────────────────
+        // Deliberately the same field names the User model uses for pharmacy
+        // signups, so the admin modal, the CEO banner and the re-upload flow are
+        // one pattern rather than two that drift apart.
+        resubmitRequired: {
+            type: Boolean,
+            default: false,
+        },
+        resubmitNotes: {
+            type: String,
+            default: '',
+        },
+        resubmitRequestedAt: {
+            type: Date,
         },
     },
     {

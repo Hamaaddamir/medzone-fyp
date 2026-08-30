@@ -1,0 +1,118 @@
+/* Message action menu. The bubble keeps its existing .message-bubble styling
+   from styles/chat.css — these rules only add the trigger, the menu and the
+   deleted placeholder. */
+
+.cmb-wrap {
+    position: relative;
+    cursor: pointer;
+}
+
+/* While a menu is open its bubble is lifted above its neighbours, so the panel
+   is never clipped by or hidden behind the messages around it. */
+.cmb-open {
+    z-index: 30;
+}
+
+/* ── "⋯" trigger ─────────────────────────────────────────────────────────── */
+.cmb-trigger {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.06);
+    color: inherit;
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    /* Hidden until the bubble is hovered/focused or its menu is open, so the
+       thread stays clean — but the whole bubble is clickable regardless, so
+       this is an affordance rather than the only way in. */
+    opacity: 0;
+    transition: opacity 0.12s ease;
+}
+
+.message-sent .cmb-trigger {
+    background: rgba(255, 255, 255, 0.25);
+    color: #fff;
+}
+
+.cmb-wrap:hover .cmb-trigger,
+.cmb-wrap:focus-within .cmb-trigger,
+.cmb-open .cmb-trigger {
+    opacity: 1;
+}
+
+/* Always reachable for keyboard and touch users, who get no hover. */
+@media (hover: none) {
+    .cmb-trigger { opacity: 1; }
+}
+
+/* ── Menu panel ──────────────────────────────────────────────────────────── */
+.cmb-actions {
+    position: absolute;
+    top: calc(100% + 5px);
+    display: flex;
+    flex-direction: column;
+    min-width: 160px;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    box-shadow: 0 8px 26px rgba(17, 24, 39, 0.18);
+    padding: 5px;
+    z-index: 40;
+    overflow: hidden;
+}
+
+/* Flipped above when the bubble sits near the bottom of the viewport. */
+.cmb-actions-up {
+    top: auto;
+    bottom: calc(100% + 5px);
+}
+
+/* Anchored to the same edge as the bubble so the panel never runs off-screen. */
+.cmb-actions-right { right: 0; }
+.cmb-actions-left { left: 0; }
+
+.cmb-act {
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    padding: 9px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #374151;
+    cursor: pointer;
+    font-family: inherit;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.cmb-act:hover:not(:disabled) { background: #f3f4f6; }
+.cmb-act:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.cmb-act-danger { color: #dc2626; }
+.cmb-act-danger:hover:not(:disabled) { background: #fef2f2; }
+
+/* ── Retracted message placeholder — inert, no trigger, no menu ──────────── */
+.cmb-deleted {
+    opacity: 0.75;
+    cursor: default;
+}
+
+.cmb-deleted-text {
+    font-style: italic;
+    color: #6b7280;
+    font-size: 13.5px;
+}
+
+/* On a sent (green) bubble the muted grey would disappear into the background. */
+.message-sent .cmb-deleted-text {
+    color: rgba(255, 255, 255, 0.85);
+}

@@ -1,0 +1,202 @@
+/* Shared notifications list, used by every role's notifications page. */
+
+.np-page {
+    padding: 24px;
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.np-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.np-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 20px;
+    font-weight: 800;
+    color: #111827;
+    margin: 0;
+}
+
+.np-unread-chip {
+    background: #fee2e2;
+    color: #b91c1c;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 3px 10px;
+    border-radius: 9999px;
+}
+
+.np-mark-all {
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #059669;
+    font-size: 13.5px;
+    font-weight: 700;
+    padding: 8px 16px;
+    border-radius: 9px;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.np-mark-all:disabled {
+    background: #f3f4f6;
+    border-color: #e5e7eb;
+    color: #9ca3af;
+    cursor: not-allowed;
+}
+
+.np-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.np-item {
+    display: flex;
+    gap: 13px;
+    align-items: flex-start;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-left: 4px solid #9ca3af;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.np-item:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.09);
+    transform: translateY(-1px);
+}
+
+.np-info { border-left-color: #3b82f6; }
+.np-success { border-left-color: #10b981; }
+.np-warning { border-left-color: #f59e0b; }
+.np-danger { border-left-color: #ef4444; }
+
+/* Read rows recede; unread rows stay solid and bold. */
+.np-item.is-read {
+    background: #fafafa;
+    opacity: 0.75;
+}
+
+.np-item.is-read .np-item-title {
+    font-weight: 600;
+    color: #6b7280;
+}
+
+.np-item.is-unread .np-item-title {
+    font-weight: 800;
+    color: #111827;
+}
+
+.np-icon {
+    font-size: 1.35rem;
+    line-height: 1.2;
+    flex-shrink: 0;
+}
+
+.np-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.np-item-title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 14.5px;
+    margin-bottom: 3px;
+}
+
+.np-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ef4444;
+    flex-shrink: 0;
+}
+
+.np-message {
+    font-size: 13.5px;
+    color: #4b5563;
+    line-height: 1.45;
+    margin-bottom: 4px;
+}
+
+.np-when {
+    font-size: 12px;
+    color: #9ca3af;
+}
+
+.np-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.np-act {
+    background: #f3f4f6;
+    border: 1px solid #e5e7eb;
+    color: #374151;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    font-family: inherit;
+}
+
+.np-act:hover:not(:disabled) { background: #e5e7eb; }
+.np-act:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.np-act-danger {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #dc2626;
+}
+
+.np-act-danger:hover:not(:disabled) { background: #fee2e2; }
+
+.np-empty {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 14px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+    padding: 52px 24px;
+    text-align: center;
+}
+
+.np-empty-icon { font-size: 3.2rem; margin-bottom: 10px; opacity: 0.85; }
+.np-empty-title { font-size: 17px; font-weight: 800; color: #111827; margin-bottom: 6px; }
+.np-empty-text { font-size: 14px; color: #6b7280; max-width: 380px; margin: 0 auto; line-height: 1.5; }
+
+.np-skel {
+    background: linear-gradient(90deg, #eef1f4 25%, #f7f9fa 50%, #eef1f4 75%);
+    background-size: 200% 100%;
+    animation: np-shimmer 1.3s infinite;
+    border-radius: 6px;
+}
+
+.np-skel-dot { width: 28px; height: 28px; border-radius: 50%; }
+
+@keyframes np-shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+}
+
+@media (max-width: 560px) {
+    .np-page { padding: 16px; }
+    .np-actions { flex-direction: row; }
+}

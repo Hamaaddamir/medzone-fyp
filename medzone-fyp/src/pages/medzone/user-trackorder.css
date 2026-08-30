@@ -330,9 +330,61 @@
 .status-dispatched { background: #dbeafe; color: #2563eb; }
 .status-delivered { background: #d1fae5; color: #059669; }
 .status-rejected { background: #fee2e2; color: #dc2626; }
+.status-ready-for-pickup { background: #fef3c7; color: #92400e; }
+.status-picked-up { background: #d1fae5; color: #059669; }
 .payment-cod { background: #e0e7ff; color: #4338ca; }
 .payment-paid { background: #d1fae5; color: #059669; }
 .payment-pending { background: #fef3c7; color: #d97706; }
+
+/* ─── Pickup orders ──────────────────────────────────────────────────────── */
+.badge-pickup { background: #fef3c7; color: #92400e; }
+.badge-delivery { background: #dbeafe; color: #1d4ed8; }
+
+/* Shown only while a pickup order is ready and waiting at the counter */
+.pickup-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 14px 0 0;
+    padding: 12px 14px;
+    background: #ecfdf5;
+    border: 2px solid #6ee7b7;
+    border-radius: 12px;
+    color: #065f46;
+    font-size: 0.92rem;
+    line-height: 1.45;
+}
+
+.pickup-banner-icon {
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+/* The order ID the customer reads out at the counter — deliberately oversized */
+.pickup-code {
+    margin-top: 14px;
+    padding: 12px 14px;
+    background: #fffbeb;
+    border: 2px dashed #fcd34d;
+    border-radius: 12px;
+    text-align: center;
+}
+
+.pickup-code-id {
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: #92400e;
+    letter-spacing: 0.02em;
+    word-break: break-all;
+}
+
+.pickup-code-note {
+    margin-top: 4px;
+    font-size: 0.8rem;
+    color: #b45309;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
 
 /* Login prompt */
 .login-prompt {

@@ -93,7 +93,7 @@ const orderSchema = new mongoose.Schema({
     },
     orderType: {
         type: String,
-        enum: ['online', 'walkin'],
+        enum: ['online', 'walkin', 'pickup'],
         default: 'online',
     },
     soldBy: {
@@ -117,7 +117,9 @@ const orderSchema = new mongoose.Schema({
     },
     orderStatus: {
         type: String,
-        enum: ['Pending', 'Confirmed', 'Assigned', 'Preparing', 'Ready', 'Dispatched', 'Delivered', 'Rejected'],
+        // 'ready_for_pickup' and 'picked_up' are the pickup flow's tail — they
+        // replace 'Ready' → 'Dispatched' → 'Delivered' for orderType 'pickup'.
+        enum: ['Pending', 'Confirmed', 'Assigned', 'Preparing', 'Ready', 'Dispatched', 'Delivered', 'Rejected', 'ready_for_pickup', 'picked_up'],
         default: 'Pending',
     },
     deliveryAddress: {
@@ -125,6 +127,13 @@ const orderSchema = new mongoose.Schema({
         city: String,
         state: String,
         zipCode: String,
+    },
+    // Snapshot of the pharmacy's counter address, taken at order creation for
+    // pickup orders only. Stored rather than joined so a later branch rename or
+    // address edit doesn't rewrite where a past order was actually collected.
+    pickupAddress: {
+        type: String,
+        default: '',
     },
     contactNumber: String,
 }, {

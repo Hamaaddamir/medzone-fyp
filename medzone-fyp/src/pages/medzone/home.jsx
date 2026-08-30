@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import api, { mediaUrl } from "../../services/api";
+import api from "../../services/api";
+import MedicineImage from "../../components/MedicineImage";
 import medicineService from "../../services/medicine.service";
 import pharmacyService from "../../services/pharmacy.service";
 import heroImg from "../../assets/hero_illustration.png";
@@ -17,7 +18,6 @@ function Home() {
   const [pharmsLoading, setPharmsLoading] = useState(true);
 
   // Resolve backend-relative image paths to full URLs
-  const getMediaUrl = (url) => mediaUrl(url);
 
   useEffect(() => {
     // Fetch a preview of medicines
@@ -254,11 +254,11 @@ function Home() {
                 id={`home-med-card-${med._id}`}
               >
                 <div className="home-med-img-wrap">
-                  {med.image ? (
-                    <img src={getMediaUrl(med.image)} alt={med.name} />
-                  ) : (
-                    <span className="home-med-placeholder">💊</span>
-                  )}
+                  <MedicineImage
+                    src={med.image}
+                    alt={med.name}
+                    placeholderClassName="home-med-placeholder"
+                  />
                   {med.prescriptionRequired && (
                     <span className="home-badge-rx">Rx</span>
                   )}

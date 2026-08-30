@@ -1,9 +1,34 @@
-﻿import { createContext, useContext, useState, useEffect } from 'react';
+﻿import { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useAuth } from './AuthContext';
 import { connectSocket, disconnectSocket } from '../services/socket';
 import notificationService from '../services/notification.service';
+import { showToast } from '../utils/toastStore';
 
 const SocketContext = createContext(null);
+
+// Maps a notification's type onto the toast's left-border colour.
+const TOAST_VARIANT = {
+    order_assigned: 'info',
+    order_placed: 'info',
+    order_confirmed: 'success',
+    order_ready: 'warning',
+    order_ready_for_pickup: 'warning',
+    order_dispatched: 'info',
+    order_delivered: 'success',
+    order_picked_up: 'success',
+    order_rejected: 'warning',
+    shift_ended: 'info',
+    account_warning: 'warning',
+    message: 'info',
+};
+
+// Raw order statuses are snake_case for the pickup flow — never show them to a
+// customer verbatim.
+const STATUS_LABEL = {
+    ready_for_pickup: 'Ready for Pickup',
+    picked_up: 'Picked Up',
+};
+const labelOf = (status) => STATUS_LABEL[status] || status;
 
 export const useSocket = () => {
     const context = useContext(SocketContext);
@@ -18,8 +43,10 @@ export const useSocket = () => {
         orderUpdateFlag: null,
         inventoryUpdates: [],
         assignedOrders: [],
+        pickupReady: null,
         clearInventoryUpdate: () => {},
         clearAssignedOrder: () => {},
+        clearPickupReady: () => {},
     };
 };
 
@@ -32,6 +59,10 @@ export const SocketProvider = ({ children }) => {
     const [socket, setSocket] = useState(null);
     const [inventoryUpdates, setInventoryUpdates] = useState([]);
     const [assignedOrders, setAssignedOrders] = useState([]);
+    const [pickupReady, setPickupReady] = useState(null);
+    // Notification ids already surfaced as a toast, so the socket push and the
+    // 30s poll never announce the same thing twice.
+    const seenNotificationIds = useRef(new Set());
 
     // Connect socket when authenticated
     useEffect(() => {
@@ -43,8 +74,19 @@ export const SocketProvider = ({ children }) => {
                 setOnlineUsers(users);
             });
 
-            socket.on('newNotification', () => {
+            socket.on('newNotification', (notification) => {
                 setUnreadNotifCount((prev) => prev + 1);
+                if (notification?._id) seenNotificationIds.current.add(String(notification._id));
+                if (notification?.title) {
+                    showToast({
+                        title: notification.title,
+                        message: notification.body || notification.message || '',
+                        variant: TOAST_VARIANT[notification.type] || 'info',
+                        // Keyed by id so the 30s poll below cannot raise a second
+                        // toast for a notification the socket already announced.
+                        key: notification._id ? String(notification._id) : undefined,
+                    });
+                }
             });
 
             socket.on('newMessage', (message) => {
@@ -54,8 +96,16 @@ export const SocketProvider = ({ children }) => {
             socket.on('order_update', (data) => {
                 setOrderUpdateFlag(Date.now());
                 if (data?.status) {
-                    alert(`Order status updated to ${data.status}`);
+                    alert(`Order status updated to ${labelOf(data.status)}`);
                 }
+            });
+
+            socket.on('pickup_ready', (data) => {
+                // data: { orderId, orderIdDisplay, pickupAddress }
+                setPickupReady(data);
+                // Reuse the existing flag so trackorder.jsx refetches as it already
+                // does for any other order update.
+                setOrderUpdateFlag(Date.now());
             });
 
             socket.on('inventory_update', (data) => {
@@ -73,15 +123,49 @@ export const SocketProvider = ({ children }) => {
 
             socket.on('order_ready', (data) => {
                 // data: { orderId, cashierName, status: 'Ready' }
-                alert(`Order #${data.orderId} is ready by ${data.cashierName}`);
+                // A toast rather than the old alert() — this fires while the
+                // manager is mid-task and a modal dialog interrupted them.
+                showToast({
+                    title: 'Order Ready',
+                    message: `Order #${data.orderId} is ready by ${data.cashierName}`,
+                    variant: 'warning',
+                });
             });
 
-            // Fetch initial unread count
-            notificationService.getUnreadCount()
-                .then((res) => setUnreadNotifCount(res.count || 0))
-                .catch(() => {});
+            // Poll as a fallback for a dropped socket. The first pass only seeds
+            // `seen` — without that, every unread notification already waiting on
+            // the account would toast at once on login.
+            let seededSeen = false;
+            const pollNotifications = async () => {
+                try {
+                    const res = await notificationService.getNotifications();
+                    const list = res?.data || [];
+                    setUnreadNotifCount(res?.unreadCount ?? list.filter((n) => !n.read).length);
+
+                    list.forEach((n) => {
+                        const id = String(n._id);
+                        if (seenNotificationIds.current.has(id)) return;
+                        seenNotificationIds.current.add(id);
+                        if (seededSeen && !n.read) {
+                            showToast({
+                                title: n.title,
+                                message: n.body || n.message || '',
+                                variant: TOAST_VARIANT[n.type] || 'info',
+                                key: id,
+                            });
+                        }
+                    });
+                    seededSeen = true;
+                } catch {
+                    // Offline or unauthenticated — the next tick retries.
+                }
+            };
+
+            pollNotifications();
+            const pollTimer = setInterval(pollNotifications, 30000);
 
             return () => {
+                clearInterval(pollTimer);
                 socket.off('onlineUsers');
                 socket.off('newNotification');
                 socket.off('newMessage');
@@ -89,6 +173,7 @@ export const SocketProvider = ({ children }) => {
                 socket.off('inventory_update');
                 socket.off('order_assigned');
                 socket.off('order_ready');
+                socket.off('pickup_ready');
                 disconnectSocket();
                 setSocket(null);
             };
@@ -112,6 +197,8 @@ export const SocketProvider = ({ children }) => {
         setAssignedOrders(prev => prev.filter(o => o.orderId !== orderId));
     };
 
+    const clearPickupReady = () => setPickupReady(null);
+
     const value = {
         socket,
         onlineUsers,
@@ -122,8 +209,10 @@ export const SocketProvider = ({ children }) => {
         orderUpdateFlag,
         inventoryUpdates,
         assignedOrders,
+        pickupReady,
         clearInventoryUpdate,
         clearAssignedOrder,
+        clearPickupReady,
     };
 
     return (

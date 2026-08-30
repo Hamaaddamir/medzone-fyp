@@ -36,6 +36,10 @@ export const sendTokenResponse = (user, statusCode, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
+        // Mirrors the GET /auth/me whitelist — the nav gates chat tabs on this
+        // immediately after login, without waiting for a refresh round-trip.
+        parentId: user.parentId || null,
+        businessScale: user.businessScale || null,
         pharmacyName: user.pharmacyName,
         licenseNumber: user.licenseNumber,
         cnic: user.cnic,

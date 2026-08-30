@@ -169,7 +169,7 @@ function CustomerProfile() {
         </form>
 
         <Link
-          to="/medzone/home"
+          to="/medzone"
           style={{
             display: "inline-block",
             marginTop: "16px",

@@ -4,7 +4,8 @@ import User from '../models/User.js';
 import BranchRequest from '../models/BranchRequest.js';
 import { protect, authorize, ceoOnly } from '../middleware/auth.js';
 import { uploadDocuments } from '../middleware/upload.js';
-import { sendManagerCredentials } from '../utils/email.js';
+import { sendManagerCredentials, sendResubmitRequest } from '../utils/email.js';
+import { notifyUser } from '../utils/notify.js';
 
 const router = express.Router();
 
@@ -122,7 +123,9 @@ router.put('/:id/approve', protect, authorize('admin'), async (req, res) => {
         if (!branchRequest) {
             return res.status(404).json({ success: false, message: 'Branch request not found' });
         }
-        if (branchRequest.status !== 'pending') {
+        // 'resubmit_required' is still an open request — the admin can act on it
+        // directly rather than waiting on a CEO who may never re-upload.
+        if (!['pending', 'resubmit_required'].includes(branchRequest.status)) {
             return res.status(400).json({ success: false, message: 'This request has already been processed' });
         }
 
@@ -259,7 +262,9 @@ router.put('/:id/reject', protect, authorize('admin'), async (req, res) => {
         if (!branchRequest) {
             return res.status(404).json({ success: false, message: 'Branch request not found' });
         }
-        if (branchRequest.status !== 'pending') {
+        // 'resubmit_required' is still an open request — the admin can act on it
+        // directly rather than waiting on a CEO who may never re-upload.
+        if (!['pending', 'resubmit_required'].includes(branchRequest.status)) {
             return res.status(400).json({ success: false, message: 'This request has already been processed' });
         }
 
@@ -272,5 +277,102 @@ router.put('/:id/reject', protect, authorize('admin'), async (req, res) => {
         res.status(500).json({ success: false, message: 'Failed to reject branch request', error: error.message });
     }
 });
+
+// ─── Document resubmission ─────────────────────────────────────────────────
+// Mirrors the pharmacy-signup flow in routes/admin.js: the admin asks for better
+// documents, the request drops out of the pending queue into 'resubmit_required'
+// with notes, and re-uploading puts it straight back to 'pending' for review.
+
+// @route   PUT /api/branch-requests/:id/request-resubmit
+// @desc    Ask the CEO to re-upload a branch request's manager documents
+// @access  Private/Admin
+router.put('/:id/request-resubmit', protect, authorize('admin'), async (req, res) => {
+    try {
+        const branchRequest = await BranchRequest.findById(req.params.id);
+        if (!branchRequest) {
+            return res.status(404).json({ success: false, message: 'Branch request not found' });
+        }
+        if (['approved', 'rejected'].includes(branchRequest.status)) {
+            return res.status(400).json({ success: false, message: 'This request has already been processed' });
+        }
+
+        const notes = (req.body.notes || req.body.adminNotes || '').trim();
+        branchRequest.status = 'resubmit_required';
+        branchRequest.resubmitRequired = true;
+        branchRequest.resubmitNotes = notes;
+        branchRequest.resubmitRequestedAt = new Date();
+        branchRequest.adminNotes = notes;
+        await branchRequest.save();
+
+        // Reuse the existing notification + email channels rather than adding a
+        // branch-specific one. Both are best-effort: the request is already saved.
+        await notifyUser({
+            userId: branchRequest.ceoId,
+            type: 'general',
+            title: 'Documents Resubmission Required',
+            body: `Admin asked for new documents for "${branchRequest.branchName}"${notes ? `: ${notes}` : '.'}`,
+            relatedId: branchRequest._id,
+        });
+
+        try {
+            const ceo = await User.findById(branchRequest.ceoId).select('email');
+            if (ceo?.email) await sendResubmitRequest(ceo.email, { notes });
+        } catch {
+            // Email is non-critical — the in-app notification already landed.
+        }
+
+        res.json({ success: true, message: 'Resubmission requested from the CEO', data: branchRequest });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to request resubmission', error: error.message });
+    }
+});
+
+// @route   PUT /api/branch-requests/:id/resubmit
+// @desc    CEO re-uploads the manager documents for their own branch request
+// @access  Private/CEO (owner of the request)
+router.put(
+    '/:id/resubmit',
+    protect,
+    ceoOnly,
+    uploadDocuments.fields(managerDocumentFields),
+    async (req, res) => {
+        try {
+            const branchRequest = await BranchRequest.findById(req.params.id);
+            if (!branchRequest) {
+                return res.status(404).json({ success: false, message: 'Branch request not found' });
+            }
+            if (branchRequest.ceoId.toString() !== req.user.id) {
+                return res.status(403).json({ success: false, message: 'Not authorized to update this request' });
+            }
+            if (['approved', 'rejected'].includes(branchRequest.status)) {
+                return res.status(400).json({ success: false, message: 'This request has already been processed' });
+            }
+
+            // Documents are stored positionally: [degree, license, ID proof].
+            // Merge over what is already on record so a slot the CEO chose not to
+            // replace keeps its existing file.
+            const existing = [...(branchRequest.managerDocuments || [])];
+            managerDocumentFields.forEach(({ name }, index) => {
+                const uploaded = req.files?.[name]?.[0];
+                if (uploaded) existing[index] = `/uploads/documents/${uploaded.filename}`;
+            });
+            branchRequest.managerDocuments = existing;
+
+            if (req.body.managerLicenseNumber?.trim()) {
+                branchRequest.managerLicenseNumber = req.body.managerLicenseNumber.trim();
+            }
+
+            // Back into the normal queue — resubmitting is not an approval.
+            branchRequest.status = 'pending';
+            branchRequest.resubmitRequired = false;
+            branchRequest.resubmitNotes = '';
+            await branchRequest.save();
+
+            res.json({ success: true, message: 'Documents resubmitted successfully', data: branchRequest });
+        } catch (error) {
+            res.status(500).json({ success: false, message: 'Failed to resubmit documents', error: error.message });
+        }
+    }
+);
 
 export default router;

@@ -155,10 +155,20 @@ Click **Authorize** (🔒) at the top and paste your JWT token to test protected
                         totalAmount: { type: 'number', example: 241.0 },
                         orderStatus: {
                             type: 'string',
-                            enum: ['Pending', 'Confirmed', 'Dispatched', 'Delivered', 'Rejected'],
+                            enum: ['Pending', 'Confirmed', 'Assigned', 'Preparing', 'Ready', 'Dispatched', 'Delivered', 'Rejected', 'ready_for_pickup', 'picked_up'],
                             example: 'Pending',
                         },
+                        orderType: {
+                            type: 'string',
+                            enum: ['online', 'walkin', 'pickup'],
+                            example: 'online',
+                        },
                         paymentStatus: { type: 'string', enum: ['COD', 'Pending', 'Paid'], example: 'COD' },
+                        pickupAddress: {
+                            type: 'string',
+                            description: 'Counter address, set at creation for pickup orders only',
+                            example: 'D-Watson Gulberg Branch — 12 Main Blvd, Lahore',
+                        },
                         deliveryAddress: {
                             type: 'object',
                             properties: {
@@ -174,7 +184,7 @@ Click **Authorize** (🔒) at the top and paste your JWT token to test protected
                 },
                 OrderRequest: {
                     type: 'object',
-                    required: ['medicines', 'deliveryAddress', 'contactNumber'],
+                    required: ['medicines', 'contactNumber'],
                     properties: {
                         medicines: {
                             type: 'array',
@@ -187,9 +197,15 @@ Click **Authorize** (🔒) at the top and paste your JWT token to test protected
                                 },
                             },
                         },
+                        orderType: {
+                            type: 'string',
+                            enum: ['online', 'pickup'],
+                            default: 'online',
+                            description: "'pickup' collects at the counter — deliveryAddress is then ignored and pickupAddress is set server-side",
+                        },
                         deliveryAddress: {
                             type: 'object',
-                            required: ['street', 'city'],
+                            description: 'Required for orderType "online"; omitted for "pickup"',
                             properties: {
                                 street: { type: 'string', example: '123 Main Street' },
                                 city: { type: 'string', example: 'Karachi' },

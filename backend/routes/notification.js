@@ -2,6 +2,7 @@ import express from 'express';
 import Notification from '../models/Notification.js';
 import ExpiryNotification from '../models/ExpiryNotification.js';
 import { protect } from '../middleware/auth.js';
+import { notifyUser } from '../utils/notify.js';
 
 const router = express.Router();
 
@@ -13,15 +14,59 @@ router.use(protect);
 // @access  Private
 router.get('/', async (req, res) => {
     try {
-        const notifications = await Notification.find({ userId: req.user.id })
-            .sort({ createdAt: -1 })
-            .limit(50);
+        const [notifications, unreadCount] = await Promise.all([
+            Notification.find({ userId: req.user.id }).sort({ createdAt: -1 }).limit(50),
+            Notification.countDocuments({ userId: req.user.id, read: false }),
+        ]);
 
-        res.json({ success: true, data: notifications });
+        res.json({ success: true, count: notifications.length, unreadCount, data: notifications });
     } catch (error) {
         res.status(500).json({
             success: false,
             message: 'Failed to fetch notifications',
+            error: error.message,
+        });
+    }
+});
+
+// @route   POST /api/notifications
+// @desc    Create a notification for the logged-in user
+// @access  Private
+// Scoped to req.user.id on purpose: server-side events create notifications for
+// other people through utils/notify.js, which is not reachable over HTTP. If
+// this accepted a userId from the body, any account could spam any other.
+router.post('/', async (req, res) => {
+    try {
+        const { title, type, relatedId } = req.body;
+        const body = req.body.body ?? req.body.message;
+
+        if (!title || !body || !type) {
+            return res.status(400).json({
+                success: false,
+                message: 'title, body (or message) and type are required',
+            });
+        }
+
+        // Goes through notifyUser so the row is persisted AND pushed to every
+        // tab the recipient has open — a created notification that never
+        // reaches the client would show up in the list but raise no toast.
+        const delivered = await notifyUser({
+            userId: req.user.id,
+            type,
+            title,
+            body,
+            relatedId,
+        });
+
+        if (!delivered) {
+            return res.status(400).json({ success: false, message: 'Failed to create notification' });
+        }
+
+        res.status(201).json({ success: true, message: 'Notification created' });
+    } catch (error) {
+        res.status(400).json({
+            success: false,
+            message: 'Failed to create notification',
             error: error.message,
         });
     }
@@ -184,6 +229,37 @@ router.put('/read-all', async (req, res) => {
         res.status(500).json({
             success: false,
             message: 'Failed to mark all as read',
+            error: error.message,
+        });
+    }
+});
+
+// @route   DELETE /api/notifications/:id
+// @desc    Delete one of the logged-in user's own notifications
+// @access  Private
+// The userId in the filter is what makes this "delete for me only" — a
+// notification belongs to exactly one recipient, so there is nothing shared to
+// preserve, and the filter doubles as the ownership check.
+router.delete('/:id', async (req, res) => {
+    try {
+        const deleted = await Notification.findOneAndDelete({
+            _id: req.params.id,
+            userId: req.user.id,
+        });
+
+        if (!deleted) {
+            return res.status(404).json({ success: false, message: 'Notification not found' });
+        }
+
+        res.json({ success: true, message: 'Notification deleted' });
+    } catch (error) {
+        // A malformed id is a bad request, not a server fault.
+        if (error.name === 'CastError') {
+            return res.status(404).json({ success: false, message: 'Notification not found' });
+        }
+        res.status(500).json({
+            success: false,
+            message: 'Failed to delete notification',
             error: error.message,
         });
     }

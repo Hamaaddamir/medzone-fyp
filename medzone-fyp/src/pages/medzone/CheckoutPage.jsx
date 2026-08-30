@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { useCart } from "../../context/CartContext";
 import api from "../../services/api";
 import medicineService from "../../services/medicine.service";
+import pharmacyService from "../../services/pharmacy.service";
 import PrescriptionUpload from "../../components/medzone/PrescriptionUpload";
 import "./user-medicines.css";
 
@@ -18,12 +19,33 @@ const inputStyle = {
   fontFamily: "inherit",
 };
 
+// Shared by the Delivery/Pickup toggle — mirrors the payment-method buttons below.
+const fulfillmentBtnStyle = {
+  flex: 1,
+  padding: "12px 10px",
+  borderRadius: "10px",
+  cursor: "pointer",
+  fontWeight: 600,
+};
+const fulfillmentActiveStyle = {
+  border: "2px solid #10b981",
+  background: "#ecfdf5",
+  color: "#059669",
+};
+const fulfillmentIdleStyle = {
+  border: "2px solid #e5e7eb",
+  background: "#f9fafb",
+  color: "#6b7280",
+};
+
 function CheckoutPage() {
   const { pharmacyId } = useParams();
   const navigate = useNavigate();
   const { carts, updateQuantity, clearCart } = useCart();
   const cart = carts[pharmacyId];
 
+  const [fulfillment, setFulfillment] = useState("delivery"); // "delivery" | "pickup"
+  const [pharmacy, setPharmacy] = useState(null);
   const [address, setAddress] = useState({ street: "", city: "", state: "", zipCode: "" });
   const [contactNumber, setContactNumber] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("COD");
@@ -68,6 +90,23 @@ function CheckoutPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pharmacyId]);
 
+  // Pickup needs the pharmacy's counter address, which the cart doesn't carry
+  // (it only stores pharmacyName). A failed lookup is non-fatal — the card falls
+  // back to the cart's name, and the address stored on the order is resolved
+  // server-side regardless.
+  useEffect(() => {
+    let ignore = false;
+    pharmacyService
+      .getPharmacyById(pharmacyId)
+      .then((res) => {
+        if (!ignore) setPharmacy(res?.data || null);
+      })
+      .catch(() => {});
+    return () => {
+      ignore = true;
+    };
+  }, [pharmacyId]);
+
   if (!cart || cart.items.length === 0) {
     return (
       <div className="medicines-page">
@@ -85,8 +124,10 @@ function CheckoutPage() {
 
   const handleAddressChange = (field, value) => setAddress((prev) => ({ ...prev, [field]: value }));
 
+  const isPickup = fulfillment === "pickup";
+
   const handlePlaceOrder = async () => {
-    if (!address.street.trim()) {
+    if (!isPickup && !address.street.trim()) {
       alert("Please enter your delivery address.");
       return;
     }
@@ -99,12 +140,17 @@ function CheckoutPage() {
       return;
     }
 
-    const deliveryAddress = {
-      street: address.street.trim(),
-      city: address.city.trim(),
-      state: address.state.trim(),
-      zipCode: address.zipCode.trim(),
-    };
+    // A pickup order has no delivery address — the counter address is resolved
+    // server-side from the pharmacy at creation time.
+    const deliveryAddress = isPickup
+      ? undefined
+      : {
+          street: address.street.trim(),
+          city: address.city.trim(),
+          state: address.state.trim(),
+          zipCode: address.zipCode.trim(),
+        };
+    const orderType = isPickup ? "pickup" : "online";
     const items = cart.items.map((i) => ({ medicineId: i.medicineId, quantity: i.quantity }));
 
     setPlacingOrder(true);
@@ -127,6 +173,7 @@ function CheckoutPage() {
           pharmacyId,
           successUrl: `${window.location.origin}/payment-success?session_id={CHECKOUT_SESSION_ID}`,
           cancelUrl: `${window.location.origin}/payment-cancelled`,
+          orderType,
           deliveryAddress,
           contactNumber: contactNumber.trim(),
           prescriptionUrl,
@@ -138,12 +185,13 @@ function CheckoutPage() {
 
       await api.post("/orders/user", {
         items,
+        orderType,
         deliveryAddress,
         contactNumber: contactNumber.trim(),
         paymentMethod: "COD",
         prescriptionUrl,
       });
-      alert("Order placed!");
+      alert(isPickup ? "Pickup order placed! We'll notify you when it's ready." : "Order placed!");
       clearCart(pharmacyId);
       navigate("/medzone/track-order");
     } catch (err) {
@@ -183,14 +231,62 @@ function CheckoutPage() {
         </div>
 
         <div className="modal-form-group">
-          <label>Delivery Address *</label>
-          <input placeholder="Street address" value={address.street} onChange={(e) => handleAddressChange("street", e.target.value)} style={{ ...inputStyle, marginBottom: "8px" }} />
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-            <input placeholder="City" value={address.city} onChange={(e) => handleAddressChange("city", e.target.value)} style={inputStyle} />
-            <input placeholder="State/Province" value={address.state} onChange={(e) => handleAddressChange("state", e.target.value)} style={inputStyle} />
+          <label>How would you like to receive your order?</label>
+          <div style={{ display: "flex", gap: "10px" }} role="radiogroup" aria-label="Fulfillment method">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!isPickup}
+              onClick={() => setFulfillment("delivery")}
+              style={{ ...fulfillmentBtnStyle, ...(isPickup ? fulfillmentIdleStyle : fulfillmentActiveStyle) }}
+            >
+              🚚 Delivery
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={isPickup}
+              onClick={() => setFulfillment("pickup")}
+              style={{ ...fulfillmentBtnStyle, ...(isPickup ? fulfillmentActiveStyle : fulfillmentIdleStyle) }}
+            >
+              🏪 Pickup
+            </button>
           </div>
-          <input placeholder="Zip/Postal code" value={address.zipCode} onChange={(e) => handleAddressChange("zipCode", e.target.value)} style={{ ...inputStyle, marginTop: "8px" }} />
         </div>
+
+        {isPickup ? (
+          <div className="modal-form-group">
+            <div style={{ background: "#fffbeb", border: "2px solid #fcd34d", borderRadius: "12px", padding: "14px" }}>
+              <div style={{ fontWeight: 700, color: "#92400e", marginBottom: "6px" }}>
+                🏪 Collect from: {pharmacy?.branchName || pharmacy?.pharmacyName || cart.pharmacyName}
+              </div>
+              {pharmacy?.address && (
+                <div style={{ color: "#78350f", fontSize: "0.88rem" }}>{pharmacy.address}</div>
+              )}
+              {pharmacy?.phone && (
+                <div style={{ color: "#78350f", fontSize: "0.88rem", marginTop: "2px" }}>📞 {pharmacy.phone}</div>
+              )}
+              {pharmacy?.openingTime && pharmacy?.closingTime && (
+                <div style={{ color: "#78350f", fontSize: "0.88rem", marginTop: "2px" }}>
+                  🕐 {pharmacy.openingTime} – {pharmacy.closingTime}
+                </div>
+              )}
+              <div style={{ color: "#92400e", fontSize: "0.83rem", marginTop: "10px", lineHeight: 1.5 }}>
+                Your order will be prepared for pickup. You'll receive a notification when it's ready.
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="modal-form-group">
+            <label>Delivery Address *</label>
+            <input placeholder="Street address" value={address.street} onChange={(e) => handleAddressChange("street", e.target.value)} style={{ ...inputStyle, marginBottom: "8px" }} />
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+              <input placeholder="City" value={address.city} onChange={(e) => handleAddressChange("city", e.target.value)} style={inputStyle} />
+              <input placeholder="State/Province" value={address.state} onChange={(e) => handleAddressChange("state", e.target.value)} style={inputStyle} />
+            </div>
+            <input placeholder="Zip/Postal code" value={address.zipCode} onChange={(e) => handleAddressChange("zipCode", e.target.value)} style={{ ...inputStyle, marginTop: "8px" }} />
+          </div>
+        )}
 
         <div className="modal-form-group">
           <label>Contact Number *</label>
@@ -210,7 +306,7 @@ function CheckoutPage() {
                 color: paymentMethod === "COD" ? "#059669" : "#6b7280",
               }}
             >
-              💵 Cash on Delivery
+              {isPickup ? "💵 Pay at Counter" : "💵 Cash on Delivery"}
             </button>
             <button
               type="button"

@@ -2,7 +2,8 @@ import { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
-import api, { mediaUrl } from "../../services/api";
+import api from "../../services/api";
+import MedicineImage from "../../components/MedicineImage";
 import medicineService from "../../services/medicine.service";
 import orderService from "../../services/order.service";
 import PrescriptionUpload from "../../components/medzone/PrescriptionUpload";
@@ -20,7 +21,6 @@ function Medicines() {
   const initialQuery = location.state?.query || "";
 
   // Resolve backend-relative image paths to full URLs
-  const getMediaUrl = (url) => mediaUrl(url);
 
   const [medicines, setMedicines]   = useState([]);
   const [filtered, setFiltered]     = useState([]);
@@ -322,11 +322,7 @@ function Medicines() {
               <div className="user-medicine-card" key={med._id}>
                 {/* Image */}
                 <div className="med-card-image">
-                  {med.image ? (
-                    <img src={getMediaUrl(med.image)} alt={med.name} />
-                  ) : (
-                    <span className="med-placeholder-icon">💊</span>
-                  )}
+                  <MedicineImage src={med.image} alt={med.name} />
                   {/* Badges */}
                   <div className="med-badges">
                     {isLowStock && !outOfStock && (

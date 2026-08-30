@@ -7,6 +7,11 @@ import { getOrderItems } from "../../utils/orderItems";
 import "./user-trackorder.css";
 
 const STATUS_STEPS = ["Pending", "Confirmed", "Assigned", "Preparing", "Ready", "Dispatched", "Delivered"];
+// A pickup order never gets dispatched — it waits at the counter instead.
+// 'Assigned' is a real pickup status but not a step the customer cares about,
+// so it is folded into "Confirmed" by pickupStatusForSteps below.
+const PICKUP_STEPS = ["Pending", "Confirmed", "Preparing", "ready_for_pickup", "picked_up"];
+
 const STEP_ICONS = {
   Pending: "🕐",
   Confirmed: "✅",
@@ -16,24 +21,43 @@ const STEP_ICONS = {
   Dispatched: "🚚",
   Delivered: "📬",
   Rejected: "❌",
+  ready_for_pickup: "🏪",
+  picked_up: "🎉",
 };
 
-function getStepClass(step, orderStatus) {
+// Raw status → what the customer reads. Anything not listed shows as-is.
+const STATUS_LABEL = {
+  Pending: "Order Placed",
+  ready_for_pickup: "Ready for Pickup",
+  picked_up: "Picked Up",
+};
+const labelOf = (status) => STATUS_LABEL[status] || status;
+
+const isPickupOrder = (order) => order?.orderType === "pickup";
+const stepsFor = (order) => (isPickupOrder(order) ? PICKUP_STEPS : STATUS_STEPS);
+
+// Map a pickup order's real status onto the reduced step list. Without this,
+// an 'Assigned' pickup order would score indexOf() === -1 and render an empty
+// timeline with a 0% bar.
+const stepStatusFor = (order) =>
+  isPickupOrder(order) && order.orderStatus === "Assigned" ? "Confirmed" : order.orderStatus;
+
+function getStepClass(step, orderStatus, steps = STATUS_STEPS) {
   if (orderStatus === "Rejected") {
     return step === "Pending" ? "rejected" : "";
   }
-  const currentIdx = STATUS_STEPS.indexOf(orderStatus);
-  const stepIdx = STATUS_STEPS.indexOf(step);
+  const currentIdx = steps.indexOf(orderStatus);
+  const stepIdx = steps.indexOf(step);
   if (stepIdx < currentIdx) return "completed";
   if (stepIdx === currentIdx) return "current";
   return "";
 }
 
-function getProgressWidth(orderStatus) {
+function getProgressWidth(orderStatus, steps = STATUS_STEPS) {
   if (orderStatus === "Rejected") return "0%";
-  const idx = STATUS_STEPS.indexOf(orderStatus);
+  const idx = steps.indexOf(orderStatus);
   if (idx <= 0) return "0%";
-  const pct = (idx / (STATUS_STEPS.length - 1)) * 100;
+  const pct = (idx / (steps.length - 1)) * 100;
   return `${pct}%`;
 }
 
@@ -52,6 +76,8 @@ function getStatusBadge(status) {
     Dispatched: "status-dispatched",
     Delivered: "status-delivered",
     Rejected: "status-rejected",
+    ready_for_pickup: "status-ready-for-pickup",
+    picked_up: "status-picked-up",
   };
   return map[status] || "";
 }
@@ -142,6 +168,9 @@ function TrackOrder() {
         <div className="orders-stack">
           {orders.map((order) => {
             const isRejected = order.orderStatus === "Rejected";
+            const pickup = isPickupOrder(order);
+            const steps = stepsFor(order);
+            const stepStatus = stepStatusFor(order);
             return (
               <div className="track-order-card" key={order._id}>
                 {/* Header */}
@@ -155,8 +184,11 @@ function TrackOrder() {
                     </div>
                   </div>
                   <div className="track-order-card-badges">
+                    <span className={`badge ${pickup ? "badge-pickup" : "badge-delivery"}`}>
+                      {pickup ? "🏪 Pickup" : "🚚 Delivery"}
+                    </span>
                     <span className={`badge ${getStatusBadge(order.orderStatus)}`}>
-                      {order.orderStatus}
+                      {labelOf(order.orderStatus)}
                     </span>
                     <span className={`badge ${getPaymentBadge(order.paymentStatus)}`}>
                       {order.paymentStatus}
@@ -164,13 +196,30 @@ function TrackOrder() {
                   </div>
                 </div>
 
+                {pickup && order.orderStatus === "ready_for_pickup" && (
+                  <div className="pickup-banner">
+                    <span className="pickup-banner-icon">🎉</span>
+                    <span>
+                      Your order is ready! Collect it from{" "}
+                      <strong>{order.pickupAddress || "the pharmacy"}</strong>.
+                    </span>
+                  </div>
+                )}
+
+                {pickup && (
+                  <div className="pickup-code">
+                    <div className="pickup-code-id">Order ID: #{order.orderId}</div>
+                    <div className="pickup-code-note">Show this at the counter</div>
+                  </div>
+                )}
+
                 {/* Timeline */}
                 <div className="order-timeline">
                   <div className="timeline-steps">
                     {/* Progress fill bar */}
                     <div
                       className="timeline-progress"
-                      style={{ width: getProgressWidth(order.orderStatus) }}
+                      style={{ width: getProgressWidth(stepStatus, steps) }}
                     />
                     {isRejected ? (
                       <div className="timeline-step rejected">
@@ -178,17 +227,17 @@ function TrackOrder() {
                         <div className="timeline-label">Rejected</div>
                       </div>
                     ) : (
-                      STATUS_STEPS.map((step) => (
+                      steps.map((step) => (
                         <div
-                          className={`timeline-step ${getStepClass(step, order.orderStatus)}`}
+                          className={`timeline-step ${getStepClass(step, stepStatus, steps)}`}
                           key={step}
                         >
                           <div className="timeline-dot">
-                            {getStepClass(step, order.orderStatus) === "completed"
+                            {getStepClass(step, stepStatus, steps) === "completed"
                               ? "✓"
                               : STEP_ICONS[step]}
                           </div>
-                          <div className="timeline-label">{step}</div>
+                          <div className="timeline-label">{labelOf(step)}</div>
                         </div>
                       ))
                     )}
@@ -249,8 +298,16 @@ function TrackOrder() {
                   </div>
                 )}
 
+                {/* Collection point — pickup orders carry no delivery address */}
+                {pickup && (
+                  <div className="track-address">
+                    <h4>Collect From</h4>
+                    <p>{order.pickupAddress || order.pharmacistId?.pharmacyName || "The pharmacy counter"}</p>
+                  </div>
+                )}
+
                 {/* Delivery Address */}
-                {order.deliveryAddress?.street && (
+                {!pickup && order.deliveryAddress?.street && (
                   <div className="track-address">
                     <h4>Delivery Address</h4>
                     <p>
