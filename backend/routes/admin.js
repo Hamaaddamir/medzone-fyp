@@ -4,6 +4,7 @@ import Shift from '../models/Shift.js';
 import { notifyUser } from '../utils/notify.js';
 import { protect, authorize } from '../middleware/auth.js';
 import { uploadDocuments } from '../middleware/upload.js';
+import { asString } from '../utils/sanitize.js';
 import {
     sendAccountWarning,
     sendAccountSuspended,
@@ -126,12 +127,20 @@ router.put('/pharmacists/:id/approve', protect, authorize('admin'), async (req, 
 // @access  Private/Admin
 router.delete('/pharmacists/:id/reject', protect, authorize('admin'), async (req, res) => {
     try {
-        const pharmacist = await User.findById(req.params.id);
+        // Scoped to an UNAPPROVED pharmacist. The lookup used to be a bare
+        // findById followed by deleteOne, so this endpoint would happily hard-delete
+        // another admin, a customer, or an already-approved pharmacy — orphaning
+        // that account's orders, medicines and shifts in the process.
+        const pharmacist = await User.findOne({
+            _id: req.params.id,
+            role: 'pharmacist',
+            isApproved: false,
+        });
 
         if (!pharmacist) {
             return res.status(404).json({
                 success: false,
-                message: 'Pharmacist not found',
+                message: 'No pending pharmacist application found for this id',
             });
         }
 
@@ -717,7 +726,10 @@ router.put(
 // @access  Private/Admin
 router.get('/shifts', protect, authorize('admin'), async (req, res) => {
     try {
-        const { date, cashierId } = req.query;
+        // Coerced to strings so a bracketed query param cannot arrive as a Mongo
+        // operator object (see utils/sanitize.js).
+        const date = asString(req.query.date);
+        const cashierId = asString(req.query.cashierId);
 
         const cashiers = await User.find({ role: 'cashier' }).select('name parentId');
         const managers = await User.find({ role: 'pharmacist' }).select('name branchName pharmacyName');

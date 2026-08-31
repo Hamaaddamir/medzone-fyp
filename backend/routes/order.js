@@ -7,8 +7,16 @@ import { requireSubscription } from '../middleware/subscriptionGate.js';
 import { uploadPrescription } from '../middleware/upload.js';
 import { getIO } from '../socket.js';
 import { sendOrderConfirmation, sendOrderStatusUpdate } from '../utils/email.js';
-import { REVENUE_STATUSES, validateTransition, resolvePickupAddress } from '../utils/orderFlow.js';
-import { notifyUser, notifyUsers, notifyBranch } from '../utils/notify.js';
+import {
+    REVENUE_STATUSES,
+    isValidQuantity,
+    resolvePickupAddress,
+    restoreOrderStock,
+    validateTransition,
+} from '../utils/orderFlow.js';
+import { assertUsablePrescription } from '../utils/prescriptions.js';
+import { asString } from '../utils/sanitize.js';
+import { notifyUser, notifyBranch } from '../utils/notify.js';
 
 const router = express.Router();
 
@@ -108,6 +116,15 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
         if (!rawItems || rawItems.length === 0) {
             return res.status(400).json({ success: false, message: 'No medicines in order' });
         }
+        if (rawItems.some((item) => !item.medicineId)) {
+            return res.status(400).json({ success: false, message: 'Every item must reference a medicine' });
+        }
+        // A negative quantity satisfies the `$gte` guard below and then `$inc`s the
+        // shelf count upward; a fractional one leaves stock at 4.5 units. Reject
+        // both before any deduction is written, not after via schema validation.
+        if (!rawItems.every((item) => isValidQuantity(Number(item.quantity)))) {
+            return res.status(400).json({ success: false, message: 'Each quantity must be a whole number between 1 and 1000' });
+        }
 
         let totalAmount = 0;
         const resolvedItems = [];
@@ -122,7 +139,8 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
             }
         };
 
-        for (const item of rawItems) {
+        for (const rawItem of rawItems) {
+            const item = { medicineId: rawItem.medicineId, quantity: Number(rawItem.quantity) };
             // Atomic check-and-deduct: the $gte guard means concurrent requests
             // for the same medicine can never both succeed and drive stock negative
             // (mirrors the pattern already used in cashier.js's POS sale route).
@@ -155,9 +173,17 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
             totalAmount += updated.price * item.quantity;
         }
 
-        if (needsPrescription && !prescriptionUrl) {
-            await restoreDeducted();
-            return res.status(400).json({ success: false, message: 'A prescription upload is required for one or more items in this order' });
+        // A truthy check used to be the whole gate here, so the literal string "x"
+        // was enough to order a prescription-only medicine. The helper confirms the
+        // URL is a real upload on disk that no other customer has already claimed.
+        let verifiedPrescriptionUrl = '';
+        if (needsPrescription) {
+            const check = await assertUsablePrescription(prescriptionUrl, req.user.id);
+            if (!check.ok) {
+                await restoreDeducted();
+                return res.status(400).json({ success: false, message: check.message });
+            }
+            verifiedPrescriptionUrl = check.url;
         }
 
         const distinctPharmacists = new Set(resolvedItems.map(i => i.pharmacistId.toString()));
@@ -180,13 +206,18 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
                 items: resolvedItems.map(({ pharmacistId: _drop, ...rest }) => rest),
                 totalAmount,
                 paymentStatus: paymentMethod === 'COD' ? 'COD' : 'Pending',
+                // Previously omitted, so every COD order fell through to the schema
+                // default of 'online' and the COD/online revenue split in
+                // GET /pharmacy/revenue and ceo/branch/:id/revenue was structurally
+                // wrong — codRevenue could only ever report zero.
+                paymentMethod: paymentMethod === 'COD' ? 'cod' : 'online',
                 orderType,
                 // A pickup order has no delivery address — the customer collects it.
                 deliveryAddress: orderType === 'pickup' ? undefined : deliveryAddress,
                 pickupAddress,
                 contactNumber,
-                prescriptionUrl: prescriptionUrl || '',
-                hasPrescription: !!prescriptionUrl,
+                prescriptionUrl: verifiedPrescriptionUrl,
+                hasPrescription: !!verifiedPrescriptionUrl,
             });
         } catch (createError) {
             await restoreDeducted();
@@ -633,7 +664,12 @@ router.use(checkApproval);
  */
 router.get('/', async (req, res) => {
     try {
-        const { status, paymentStatus } = req.query;
+        // Coerced to strings: Express parses `?status[$ne]=Rejected` into an
+        // object, which would be spliced into the query as an operator. The
+        // pharmacistId scope limits the damage, but the filter is still not the
+        // one the caller was allowed to ask for.
+        const status = asString(req.query.status);
+        const paymentStatus = asString(req.query.paymentStatus);
         const query = { pharmacistId: req.user.id };
         if (status) query.orderStatus = status;
         if (paymentStatus) query.paymentStatus = paymentStatus;
@@ -777,6 +813,11 @@ router.put('/:id/reject', requireSubscription, async (req, res) => {
         if (!transition.ok)
             return res.status(400).json({ success: false, message: transition.message });
 
+        // Stock was deducted when the order was placed; rejecting it has to put the
+        // units back or they are lost from inventory for good. Safe against a double
+        // reject because validateTransition refuses to move an already-terminal order.
+        await restoreOrderStock(order);
+
         order.orderStatus = 'Rejected';
         await order.save();
 
@@ -882,6 +923,10 @@ router.put('/:id/status', requireSubscription, async (req, res) => {
         const transition = validateTransition(order, status);
         if (!transition.ok)
             return res.status(400).json({ success: false, message: transition.message });
+
+        // Same reasoning as PUT /:id/reject — a rejection reached through this route
+        // has to return the reserved stock too.
+        if (status === 'Rejected') await restoreOrderStock(order);
 
         order.orderStatus = status;
         await order.save();

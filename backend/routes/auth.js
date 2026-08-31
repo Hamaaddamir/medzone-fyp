@@ -4,6 +4,7 @@ import { sendTokenResponse } from '../utils/jwt.js';
 import { protect } from '../middleware/auth.js';
 import { authRateLimit } from '../middleware/rateLimit.js';
 import { uploadDocuments } from '../middleware/upload.js';
+import { areStrings } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -97,6 +98,14 @@ router.post('/signup', authRateLimit({ windowMs: 15 * 60 * 1000, max: 20 }), (re
 
         if (!name || !email || !password) {
             console.log('❌ Signup failed: Missing required fields');
+            return res.status(400).json({ success: false, message: 'Please provide name, email, and password' });
+        }
+
+        // Reject an operator object before it reaches the lookup below. Sending
+        // `email: { $regex: "^admin" }` made the duplicate-email response answer
+        // "does any account start with this prefix?", which is enough to recover
+        // every registered address one character at a time.
+        if (!areStrings(req.body, ['name', 'email', 'password'])) {
             return res.status(400).json({ success: false, message: 'Please provide name, email, and password' });
         }
 
@@ -225,7 +234,11 @@ router.post('/login', authRateLimit(), async (req, res) => {
         const { email, password } = req.body;
         console.log('🔐 Login attempt:', email);
 
-        if (!email || !password) {
+        // The `areStrings` guard stops an operator object (e.g. `{ $ne: null }`)
+        // being used as the lookup key. It is not an authentication bypass on its
+        // own — the password comparison still has to pass — but it does turn the
+        // response into an oracle about which accounts exist.
+        if (!email || !password || !areStrings(req.body, ['email', 'password'])) {
             return res.status(400).json({ success: false, message: 'Please provide email and password' });
         }
 
@@ -303,7 +316,11 @@ router.post('/admin-login', authRateLimit(), async (req, res) => {
         const { email, password } = req.body;
         console.log('🔐 Admin login attempt:', email);
 
-        if (!email || !password) {
+        // The `areStrings` guard stops an operator object (e.g. `{ $ne: null }`)
+        // being used as the lookup key. It is not an authentication bypass on its
+        // own — the password comparison still has to pass — but it does turn the
+        // response into an oracle about which accounts exist.
+        if (!email || !password || !areStrings(req.body, ['email', 'password'])) {
             return res.status(400).json({ success: false, message: 'Please provide email and password' });
         }
 

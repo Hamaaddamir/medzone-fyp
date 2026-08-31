@@ -52,6 +52,11 @@ export const useSocket = () => {
 
 export const SocketProvider = ({ children }) => {
     const { user, isAuthenticated } = useAuth();
+    // The connect effect keys off this rather than the whole `user` object: every
+    // refreshUser() produces a fresh object reference, which was tearing down and
+    // reconnecting the socket — dropping every listener and re-running the initial
+    // notification poll — on each focus event.
+    const userId = user?._id ? String(user._id) : null;
     const [onlineUsers, setOnlineUsers] = useState([]);
     const [unreadNotifCount, setUnreadNotifCount] = useState(0);
     const [newMessageFlag, setNewMessageFlag] = useState(null);
@@ -66,7 +71,7 @@ export const SocketProvider = ({ children }) => {
 
     // Connect socket when authenticated
     useEffect(() => {
-        if (isAuthenticated && user) {
+        if (isAuthenticated && userId) {
             const socket = connectSocket();
             setSocket(socket);
 
@@ -178,7 +183,10 @@ export const SocketProvider = ({ children }) => {
                 setSocket(null);
             };
         }
-    }, [isAuthenticated, user]);
+        // A signed-out render still has to reset the socket handle.
+        setSocket(null);
+        return undefined;
+    }, [isAuthenticated, userId]);
 
     const refreshUnreadCount = async () => {
         try {

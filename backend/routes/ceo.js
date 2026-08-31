@@ -5,6 +5,7 @@ import Medicine from '../models/Medicine.js';
 import Shift from '../models/Shift.js';
 import { protect, ceoOnly } from '../middleware/auth.js';
 import { REVENUE_STATUSES } from '../utils/orderFlow.js';
+import { asString } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -578,7 +579,10 @@ router.get('/expiry-alerts', protect, ceoOnly, async (req, res) => {
  */
 router.get('/shifts', protect, ceoOnly, async (req, res) => {
     try {
-        const { date, cashierId } = req.query;
+        // Coerced to strings so a bracketed query param cannot arrive as a Mongo
+        // operator object (see utils/sanitize.js).
+        const date = asString(req.query.date);
+        const cashierId = asString(req.query.cashierId);
 
         // All managers (branches) under this CEO, then all cashiers under those managers
         const managers = await User.find({ parentId: req.user.id, role: 'pharmacist' });

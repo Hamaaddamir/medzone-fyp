@@ -8,7 +8,11 @@ import path from 'path';
 import fs from 'fs';
 import swaggerUi from 'swagger-ui-express';
 import connectDB from './config/db.js';
+import BranchRequest from './models/BranchRequest.js';
+import Conversation from './models/Conversation.js';
+import Message from './models/Message.js';
 import Order from './models/Order.js';
+import User from './models/User.js';
 import { protect } from './middleware/auth.js';
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
@@ -85,56 +89,138 @@ app.use(express.urlencoded({ extended: true }));
 // (protect reads req.cookies.token).
 app.use(cookieParser());
 
-// Prescription files are private: only the customer who uploaded one, the
-// pharmacist who received the order, or an admin may view it. This route is
-// registered BEFORE the generic /uploads static mount below so it intercepts
-// /uploads/prescriptions/* requests first; everything else under /uploads
-// (medicine images, chat images, verification documents) stays publicly
-// static, unchanged.
-const PRESCRIPTIONS_DIR = path.resolve('uploads', 'prescriptions');
-const PRESCRIPTION_CONTENT_TYPES = {
+// ─── Private uploads ───────────────────────────────────────────────────────
+// Three of the four upload folders hold material that is nobody else's business:
+// prescriptions, chat images, and pharmacist verification documents (CNIC scans,
+// licenses, degrees). All three are guarded below and registered BEFORE the
+// generic /uploads static mount, so those requests are intercepted first.
+// Only /uploads/medicines stays public — those are catalogue photos.
+//
+// Filenames are predictable (`<original-name>-<timestamp>.jpg`), so "nobody will
+// guess the URL" was never protection.
+
+const UPLOAD_CONTENT_TYPES = {
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
     '.png': 'image/png',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
     '.pdf': 'application/pdf',
 };
-app.get('/uploads/prescriptions/:filename', protect, async (req, res) => {
+
+// Filenames come from multer (see middleware/upload.js) and never contain path
+// separators, but reject anything unexpected outright.
+const SAFE_UPLOAD_FILENAME = /^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|gif|pdf)$/i;
+
+/**
+ * Stream a file out of one upload folder after an authorisation check has passed.
+ * Resolves the path and refuses anything that escapes the intended directory.
+ */
+const streamUpload = (res, dir, filename) => {
+    const filePath = path.resolve(dir, filename);
+    if (path.dirname(filePath) !== dir || !fs.existsSync(filePath)) {
+        return res.status(404).json({ success: false, message: 'File not found' });
+    }
+
+    const ext = path.extname(filename).toLowerCase();
+    const contentType = UPLOAD_CONTENT_TYPES[ext] || 'application/octet-stream';
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `${ext === '.pdf' ? 'attachment' : 'inline'}; filename="${filename}"`);
+    return fs.createReadStream(filePath).pipe(res);
+};
+
+/** Shared entry point: validate the filename, then hand off to a checker. */
+const guardedUpload = (dir, authorize) => async (req, res) => {
     try {
         const { filename } = req.params;
-        // Filenames come from multer (see middleware/upload.js) and never
-        // contain path separators, but reject anything unexpected outright.
-        if (!/^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|pdf)$/i.test(filename)) {
+        if (!SAFE_UPLOAD_FILENAME.test(filename)) {
             return res.status(400).json({ success: false, message: 'Invalid filename' });
         }
 
-        const order = await Order.findOne({ prescriptionUrl: { $regex: `${filename}$` } });
-        if (!order) {
-            return res.status(404).json({ success: false, message: 'Prescription not found' });
+        const verdict = await authorize(req, filename);
+        if (!verdict.ok) {
+            return res.status(verdict.status).json({ success: false, message: verdict.message });
         }
+
+        return streamUpload(res, dir, filename);
+    } catch (error) {
+        return res.status(500).json({ success: false, message: 'Failed to load file' });
+    }
+};
+
+const PRESCRIPTIONS_DIR = path.resolve('uploads', 'prescriptions');
+const CHAT_DIR = path.resolve('uploads', 'chat');
+const DOCUMENTS_DIR = path.resolve('uploads', 'documents');
+
+// Prescriptions: the customer who uploaded it, the pharmacist who received the
+// order, or an admin.
+app.get(
+    '/uploads/prescriptions/:filename',
+    protect,
+    guardedUpload(PRESCRIPTIONS_DIR, async (req, filename) => {
+        const order = await Order.findOne({ prescriptionUrl: `/uploads/prescriptions/${filename}` });
+        if (!order) return { ok: false, status: 404, message: 'Prescription not found' };
 
         const userId = req.user.id;
         const isOwner = order.customerId?.toString() === userId;
         const isReceivingPharmacist = req.user.role === 'pharmacist' && order.pharmacistId?.toString() === userId;
         const isAdmin = req.user.role === 'admin';
-        if (!isOwner && !isReceivingPharmacist && !isAdmin) {
-            return res.status(403).json({ success: false, message: 'Not authorized to view this prescription' });
-        }
+        return isOwner || isReceivingPharmacist || isAdmin
+            ? { ok: true }
+            : { ok: false, status: 403, message: 'Not authorized to view this prescription' };
+    })
+);
 
-        const filePath = path.join(PRESCRIPTIONS_DIR, filename);
-        if (!fs.existsSync(filePath)) {
-            return res.status(404).json({ success: false, message: 'Prescription file not found' });
-        }
+// Chat images: only the two participants of the conversation the image was sent
+// in. A message retracted with "delete for everyone" has its file removed from
+// disk already, so it 404s here naturally.
+app.get(
+    '/uploads/chat/:filename',
+    protect,
+    guardedUpload(CHAT_DIR, async (req, filename) => {
+        const message = await Message.findOne({ imageUrl: `/uploads/chat/${filename}` }).select('conversationId');
+        if (!message) return { ok: false, status: 404, message: 'Image not found' };
 
-        const ext = path.extname(filename).toLowerCase();
-        const contentType = PRESCRIPTION_CONTENT_TYPES[ext] || 'application/octet-stream';
-        const disposition = ext === '.pdf' ? 'attachment' : 'inline';
-        res.setHeader('Content-Type', contentType);
-        res.setHeader('Content-Disposition', `${disposition}; filename="${filename}"`);
-        fs.createReadStream(filePath).pipe(res);
-    } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to load prescription', error: error.message });
-    }
-});
+        const conversation = await Conversation.findById(message.conversationId).select('participants');
+        const isParticipant = conversation?.participants.some((p) => p.toString() === req.user.id);
+        return isParticipant
+            ? { ok: true }
+            : { ok: false, status: 403, message: 'Not authorized to view this image' };
+    })
+);
+
+// Verification documents: the account they belong to, or an admin. These are
+// CNIC scans, pharmacy licenses and degree certificates — the most sensitive
+// files the platform stores, and until now the most openly served.
+app.get(
+    '/uploads/documents/:filename',
+    protect,
+    guardedUpload(DOCUMENTS_DIR, async (req, filename) => {
+        if (req.user.role === 'admin') return { ok: true };
+
+        const url = `/uploads/documents/${filename}`;
+        const ownsIt = await User.exists({
+            _id: req.user.id,
+            $or: [
+                { 'documents.license': url },
+                { 'documents.cnicFront': url },
+                { 'documents.cnicBack': url },
+                { 'documents.pharmacyPhoto': url },
+                { 'documents.degree': url },
+            ],
+        });
+        // A CEO's branch request holds its manager's documents in an array rather
+        // than on a User, so that ownership has to be checked separately.
+        const inOwnBranchRequest =
+            !ownsIt && req.user.role === 'ceo'
+                ? await BranchRequest.exists({ ceoId: req.user.id, managerDocuments: url })
+                : false;
+
+        return ownsIt || inOwnBranchRequest
+            ? { ok: true }
+            : { ok: false, status: 403, message: 'Not authorized to view this document' };
+    })
+);
 
 app.use('/uploads', express.static(path.resolve('uploads')));
 

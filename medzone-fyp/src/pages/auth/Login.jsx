@@ -1,5 +1,5 @@
 ﻿import React, { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { flushSync } from "react-dom";  // <-- FIXED: was "react", now "react-dom"
 import api from "../../services/api";
 import { useAuth } from "../../context/AuthContext.jsx";
@@ -18,6 +18,11 @@ export default function Login() {
   const [fieldErrors, setFieldErrors] = useState({ email: "", password: "" });
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // Set by AuthContext when it detects that another tab signed in as a different
+  // account, so the person knows why this tab dropped them rather than assuming
+  // it logged them out at random.
+  const switchedAccount = searchParams.get("switched") === "1";
 
   React.useEffect(() => {
     setEmail("");
@@ -113,6 +118,25 @@ export default function Login() {
         </div>
         <h2>Welcome Back</h2>
         <p className="auth-subtitle">Login to your MeDZone account</p>
+
+        {switchedAccount && !error && !blockInfo && (
+          <div
+            style={{
+              background: "#fffbeb",
+              border: "1px solid #fcd34d",
+              color: "#92400e",
+              borderRadius: "10px",
+              padding: "12px 14px",
+              fontSize: "0.88rem",
+              lineHeight: 1.5,
+              marginBottom: "16px",
+            }}
+          >
+            You signed in as a different account in another tab. Sessions are shared
+            across tabs in one browser, so this tab was signed out. Log in again to
+            continue here.
+          </div>
+        )}
 
         {error && <div className="error-message">{error}</div>}
 

@@ -13,15 +13,15 @@ const PharmacistLayout = () => {
     const { locked } = useSubscriptionLock();
     const { locked: resubmitLocked } = useResubmitLock();
 
-    // Refresh subscription status on mount and whenever the tab regains focus
-    // (e.g. returning from a Stripe checkout tab) so the lock banner clears
-    // without requiring a hard page reload.
+    // Refresh subscription status on mount so the lock banner clears after a
+    // Stripe checkout without a hard reload. The focus listener that used to live
+    // here is now in AuthContext: it also has to detect a sign-in from another
+    // tab, and two of them meant two /auth/me calls per focus. It leaked too —
+    // refreshUser had a new identity on every render, so each render registered a
+    // fresh listener while removing an already-detached one.
     useEffect(() => {
         refreshUser();
-        window.addEventListener("focus", refreshUser);
-        return () => window.removeEventListener("focus", refreshUser);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [refreshUser]);
 
     // Show verification status banner for pharmacists
     const showBanner = user && user.role === "pharmacist" && !user.isApproved;

@@ -6,6 +6,7 @@ import { protect, authorize, ceoOnly } from '../middleware/auth.js';
 import { uploadDocuments } from '../middleware/upload.js';
 import { sendManagerCredentials, sendResubmitRequest } from '../utils/email.js';
 import { notifyUser } from '../utils/notify.js';
+import { asString } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -102,7 +103,8 @@ router.get('/my', protect, ceoOnly, async (req, res) => {
 router.get('/', protect, authorize('admin'), async (req, res) => {
     try {
         const filter = {};
-        if (req.query.status) filter.status = req.query.status;
+        const status = asString(req.query.status);
+        if (status) filter.status = status;
 
         const requests = await BranchRequest.find(filter)
             .populate('ceoId', 'name email')

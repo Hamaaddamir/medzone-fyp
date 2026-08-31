@@ -1,28 +1,88 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { useAuth } from "./AuthContext";
 
 const CartContext = createContext(null);
 
-const STORAGE_KEY = "medzone_cart";
+// Carts are stored per account. A single shared "medzone_cart" key meant that
+// logging out and signing in as someone else handed the new person the previous
+// one's basket — including the medicine names, which for a pharmacy is a privacy
+// leak, not just a stale-state bug.
+const STORAGE_PREFIX = "medzone_cart";
+const GUEST_KEY = `${STORAGE_PREFIX}:guest`;
+const keyFor = (userId) => (userId ? `${STORAGE_PREFIX}:${userId}` : GUEST_KEY);
 
-const loadCartsFromStorage = () => {
+// One-time move of the old shared key onto the guest cart, so an in-progress
+// basket survives this change instead of silently emptying, and the un-namespaced
+// key stops lingering in storage where a later account could pick it up.
+const migrateLegacyCart = () => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const legacy = localStorage.getItem(STORAGE_PREFIX);
+    if (legacy === null) return;
+    if (localStorage.getItem(GUEST_KEY) === null) localStorage.setItem(GUEST_KEY, legacy);
+    localStorage.removeItem(STORAGE_PREFIX);
+  } catch {
+    // Storage unavailable — nothing to migrate from.
+  }
+};
+migrateLegacyCart();
+
+const readCarts = (storageKey) => {
+  try {
+    const raw = localStorage.getItem(storageKey);
     return raw ? JSON.parse(raw) : {};
   } catch {
     return {};
   }
 };
 
+const writeCarts = (storageKey, value) => {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(value));
+  } catch {
+    // Ignore storage write failures (private browsing, quota, etc.)
+  }
+};
+
+const removeCarts = (storageKey) => {
+  try {
+    localStorage.removeItem(storageKey);
+  } catch {
+    // Ignore — nothing we can do, and nothing depends on it succeeding.
+  }
+};
+
 export const CartProvider = ({ children }) => {
-  const [carts, setCarts] = useState(() => loadCartsFromStorage());
+  const { user } = useAuth();
+  const userId = user?._id ? String(user._id) : null;
+  const storageKey = keyFor(userId);
+
+  const [carts, setCarts] = useState(() => readCarts(keyFor(null)));
+  // Which account's cart `carts` currently holds. Tracked as state rather than a
+  // ref because it is genuinely render-relevant — it is the thing being compared
+  // to decide what to render — and React's "adjust state during render" pattern
+  // is built on state for exactly this case.
+  const [loadedKey, setLoadedKey] = useState(() => keyFor(null));
+
+  // Swap the in-memory cart whenever the signed-in account changes, including to
+  // and from the guest cart. Doing it during render rather than in an effect
+  // avoids a frame in which one account is shown another's basket.
+  if (loadedKey !== storageKey) {
+    const incoming = readCarts(storageKey);
+    const guestCart = readCarts(GUEST_KEY);
+
+    // Carry a basket built while browsing signed-out into the account that just
+    // signed in, but never over the top of one they already have.
+    const adoptGuestCart =
+      !!userId && Object.keys(incoming).length === 0 && Object.keys(guestCart).length > 0;
+    if (adoptGuestCart) removeCarts(GUEST_KEY);
+
+    setLoadedKey(storageKey);
+    setCarts(adoptGuestCart ? guestCart : incoming);
+  }
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(carts));
-    } catch {
-      // Ignore storage write failures (private browsing, quota, etc.)
-    }
-  }, [carts]);
+    writeCarts(storageKey, carts);
+  }, [carts, storageKey]);
 
   // Cart is per-pharmacy by design (no cross-pharmacy cart), so at most one
   // key is ever populated at a time — this is "the" active cart the header

@@ -13,15 +13,12 @@ const CeoLayout = () => {
   const managerChat = useDirectoryChatUnread();
   const { locked: resubmitLocked } = useResubmitLock();
 
-  // Refresh subscription status on mount and whenever the tab regains focus
-  // (e.g. returning from a Stripe checkout tab) so the lock banner clears
-  // without requiring a hard page reload.
+  // Refresh subscription status on mount so the lock banner clears after a Stripe
+  // checkout without a hard reload. The focus listener that used to live here now
+  // lives in AuthContext — see the note in PharmacistLayout for why.
   useEffect(() => {
     refreshUser();
-    window.addEventListener("focus", refreshUser);
-    return () => window.removeEventListener("focus", refreshUser);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [refreshUser]);
 
   const links = [
     { to: "/ceo/dashboard", icon: "bi bi-speedometer2", label: "Dashboard" },

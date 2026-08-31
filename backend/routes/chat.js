@@ -166,6 +166,39 @@ router.get('/team', async (req, res) => {
     }
 });
 
+/**
+ * Whether two accounts are allowed to hold a conversation at all.
+ *
+ * Membership of an existing thread was always checked, but thread CREATION was
+ * not: any authenticated account could open one with any other user id, which let
+ * a customer start (and then spam) a thread with another customer, with a cashier
+ * at an unrelated pharmacy, or with an admin. These are the only pairs the product
+ * actually has, mirroring the directories in GET /chat/team and /chat/ceo-managers.
+ */
+const canConverse = (a, b) => {
+    const pair = (roleA, roleB) =>
+        (a.role === roleA && b.role === roleB) || (a.role === roleB && b.role === roleA);
+
+    // A customer may message any approved pharmacy, and vice versa.
+    if (pair('user', 'pharmacist')) return true;
+
+    // A branch manager and one of their own cashiers.
+    if (pair('pharmacist', 'cashier')) {
+        const cashier = a.role === 'cashier' ? a : b;
+        const manager = a.role === 'cashier' ? b : a;
+        return String(cashier.parentId || '') === String(manager._id);
+    }
+
+    // A CEO and one of their own branch managers.
+    if (pair('ceo', 'pharmacist')) {
+        const manager = a.role === 'pharmacist' ? a : b;
+        const ceo = a.role === 'pharmacist' ? b : a;
+        return String(manager.parentId || '') === String(ceo._id);
+    }
+
+    return false;
+};
+
 // @route   POST /api/chat/conversations
 // @desc    Create or get existing conversation
 // @access  Private
@@ -184,9 +217,16 @@ router.post('/conversations', async (req, res) => {
             return res.status(400).json({ success: false, message: 'You cannot start a conversation with yourself' });
         }
 
-        const participant = await User.findById(participantId).select('_id role isApproved');
+        const participant = await User.findById(participantId).select('_id role isApproved parentId');
         if (!participant || (participant.role === 'pharmacist' && !participant.isApproved)) {
             return res.status(404).json({ success: false, message: 'Conversation participant not found' });
+        }
+
+        if (!canConverse(req.user, participant)) {
+            return res.status(403).json({
+                success: false,
+                message: 'You are not allowed to start a conversation with this user',
+            });
         }
 
         // Check if conversation already exists

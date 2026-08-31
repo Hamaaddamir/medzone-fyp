@@ -42,3 +42,15 @@ MedZone is a full-stack pharmacy platform that connects customers, pharmacists, 
 ## Setup
 
 Configure each service with its own local `.env` file. These files are intentionally excluded from version control. Install dependencies in the relevant frontend/backend directories, then run their development scripts.
+
+## Security Audit and Diagnostic Fixes
+
+The latest security audit and diagnostic pass addressed critical issues across authentication, uploads, and order processing:
+
+- Restricted prescription, chat-image, and verification-document downloads to authorized users instead of serving sensitive uploads publicly.
+- Added strict filename and path checks for protected uploads to prevent invalid file access.
+- Added input type validation to block MongoDB operator-injection payloads in authentication and filtering flows.
+- Validated prescription uploads against their expected path, presence on disk, and ownership before allowing prescription-only orders.
+- Strengthened role and ownership checks throughout branch, cashier, CEO, chat, medicine, payment, and order workflows.
+- Switched the authentication cookie to a browser-session cookie so it is cleared when the browser closes, while keeping token expiry server-configurable.
+- Updated the environment template to document the cookie/session behavior without exposing any real credentials.

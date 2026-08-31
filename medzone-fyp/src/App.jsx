@@ -111,7 +111,7 @@ function NotFound() {
         fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
       }}
     >
-      <div style={{ fontSize: "3rem", marginBottom: "12px" }}>ðŸ”</div>
+      <div style={{ fontSize: "3rem", marginBottom: "12px" }}>🔍</div>
       <h1 style={{ fontSize: "1.6rem", fontWeight: 700, color: "#111827", margin: "0 0 8px" }}>
         Page Not Found
       </h1>
@@ -206,11 +206,14 @@ function AppContent() {
   const location = useLocation();
   const { isAuthenticated, loading } = useAuth();
 
+  // PharmaBot is a customer feature — symptom advice, OTC suggestions and
+  // prescription scanning. It has no place on a staff screen, so every staff
+  // area is listed here. /cashier was missing, which is why the bubble showed up
+  // over the till.
   const hideChatPages = ["/login", "/signup", "/login-admin", "/admin-login", "/payment-success", "/payment-cancelled"];
+  const staffAreas = ["/pharmacist", "/admin", "/ceo", "/cashier"];
   const hideChatWidget = hideChatPages.includes(location.pathname) ||
-    location.pathname.startsWith("/pharmacist") ||
-    location.pathname.startsWith("/admin") ||
-    location.pathname.startsWith("/ceo");
+    staffAreas.some((area) => location.pathname.startsWith(area));
 
   if (loading) {
     return (
@@ -226,7 +229,7 @@ function AppContent() {
       <Routes>
         <Route path="/" element={<Navigate to="/medzone" replace />} />
 
-        {/* User pages â€” wrapped in UserLayout for Header + UserNav */}
+        {/* User pages — wrapped in UserLayout for Header + UserNav */}
         <Route element={<UserLayout />}>
           <Route path="/medzone" element={<Home />} />
           <Route path="/medzone/medicines" element={<Medicines />} />
@@ -246,7 +249,7 @@ function AppContent() {
         <Route path="/payment-success" element={<PaymentSuccess />} />
         <Route path="/payment-cancelled" element={<PaymentCancelled />} />
 
-        {/* FIXED: Login/Signup pages are always reachable â€” no auth redirect */}
+        {/* FIXED: Login/Signup pages are always reachable — no auth redirect */}
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/login-admin" element={<AdminLogin />} />
@@ -303,7 +306,7 @@ function AppContent() {
           <Route index element={<Navigate to="dashboard" replace />} />
         </Route>
 
-        {/* 404 â€” Page not found */}
+        {/* 404 — Page not found */}
         <Route path="*" element={<NotFound />} />
       </Routes>
       </Suspense>

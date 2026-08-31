@@ -1,3 +1,4 @@
+import Medicine from '../models/Medicine.js';
 import User from '../models/User.js';
 
 // Once an order reaches a terminal state it cannot be transitioned again —
@@ -21,14 +22,27 @@ export const PICKUP_NEXT = {
     ready_for_pickup: ['picked_up'],
 };
 
+// The delivery flow, deliberately looser than PICKUP_NEXT: a manager may dispatch
+// straight from Confirmed, skipping the cashier hand-off, which is an established
+// part of the workflow. What this DOES close is the jump out of Pending — an
+// unaccepted order could previously be marked Delivered in one call, which both
+// skipped the accept step and booked revenue for an order nobody had looked at.
+export const ONLINE_NEXT = {
+    Pending: ['Confirmed', 'Rejected'],
+    Confirmed: ['Assigned', 'Preparing', 'Ready', 'Dispatched', 'Rejected'],
+    Assigned: ['Preparing', 'Ready', 'Dispatched', 'Rejected'],
+    Preparing: ['Ready', 'Dispatched', 'Rejected'],
+    Ready: ['Dispatched', 'Delivered', 'Rejected'],
+    Dispatched: ['Delivered', 'Rejected'],
+};
+
 /**
  * Gate an order status change.
  *
- * Pickup orders are validated against the PICKUP_NEXT graph. Online and walk-in
- * orders deliberately pass straight through once the terminal check clears —
- * their existing flow is permissive on purpose (a manager can dispatch straight
- * from Confirmed, skipping the cashier), and enforcing a linear graph on them
- * would break that established workflow.
+ * Pickup orders are validated against the strict PICKUP_NEXT graph; online orders
+ * against the looser ONLINE_NEXT one. Walk-ins pass straight through — they are
+ * created already at 'Delivered', so the terminal check above is the only rule
+ * that can ever apply to them.
  *
  * @returns {{ok: true} | {ok: false, message: string}}
  */
@@ -40,16 +54,54 @@ export function validateTransition(order, next) {
         };
     }
 
-    if (order.orderType !== 'pickup') return { ok: true };
+    if (order.orderType === 'walkin') return { ok: true };
 
-    const allowed = PICKUP_NEXT[order.orderStatus] || [];
+    const isPickup = order.orderType === 'pickup';
+    const graph = isPickup ? PICKUP_NEXT : ONLINE_NEXT;
+    const allowed = graph[order.orderStatus] || [];
     if (!allowed.includes(next)) {
         return {
             ok: false,
-            message: `Invalid transition for a pickup order: ${order.orderStatus} → ${next}`,
+            message: `Invalid transition for a ${isPickup ? 'pickup' : 'delivery'} order: ${order.orderStatus} → ${next}`,
         };
     }
     return { ok: true };
+}
+
+/**
+ * Return an order's reserved stock to the shelf.
+ *
+ * Stock is deducted the moment an order is created (see routes/order.js and the
+ * Stripe checkout in routes/payments.js), so an order that never completes has to
+ * give it back or the units are lost from inventory permanently.
+ *
+ * Callers MUST have already established that the order is leaving a live state for
+ * a terminal one — `validateTransition` refuses to move an order that is already
+ * terminal, which is what stops a double-reject from crediting the stock twice.
+ */
+export async function restoreOrderStock(order) {
+    const items = order.items?.length ? order.items : order.medicines;
+    if (!items?.length) return;
+
+    for (const item of items) {
+        if (!item.medicineId || !(item.quantity > 0)) continue;
+        await Medicine.findByIdAndUpdate(item.medicineId, {
+            $inc: { stockQuantity: item.quantity },
+        });
+    }
+}
+
+/**
+ * Whether a value is a usable order quantity.
+ *
+ * Guards the `$gte` stock check in every order-creating route: a negative quantity
+ * satisfies `stockQuantity: { $gte: -5 }` trivially and then `$inc`s the shelf
+ * count UPWARD, and a fractional one leaves stock at 4.5 units. Today only the
+ * Order schema's `min: 1` catches these, and only after the deduction has already
+ * been written.
+ */
+export function isValidQuantity(value) {
+    return Number.isInteger(value) && value > 0 && value <= 1000;
 }
 
 /**

@@ -5,6 +5,7 @@ import { protect, authorize, checkApproval } from '../middleware/auth.js';
 import { requireSubscription } from '../middleware/subscriptionGate.js';
 import { uploadMedicineImage } from '../middleware/upload.js';
 import { customerExpiryCutoff } from '../utils/expiryChecker.js';
+import { asString } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -86,9 +87,12 @@ router.get('/search', async (req, res) => {
             ];
         }
 
-        // Category filter
-        if (category) {
-            query.category = category;
+        // Category filter. Coerced to a string because Express parses
+        // `?category[$ne]=Vitamins` into an object, which went straight into the
+        // query as an operator and inverted the filter.
+        const categoryName = asString(category);
+        if (categoryName) {
+            query.category = categoryName;
         }
 
         // Stock filter

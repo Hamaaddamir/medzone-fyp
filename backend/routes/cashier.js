@@ -6,6 +6,7 @@ import Shift from '../models/Shift.js';
 import { protect, cashierOnly } from '../middleware/auth.js';
 import { getIO } from '../socket.js';
 import { notifyUser, notifyBranch } from '../utils/notify.js';
+import { isValidQuantity } from '../utils/orderFlow.js';
 
 const router = express.Router();
 
@@ -82,10 +83,18 @@ router.get('/medicines', protect, cashierOnly, async (req, res) => {
  */
 router.post('/sale', protect, cashierOnly, async (req, res) => {
     try {
-        const { items, paymentMethod, totalAmount } = req.body;
+        const { items, paymentMethod } = req.body;
 
         if (!Array.isArray(items) || items.length === 0) {
             return res.status(400).json({ success: false, message: 'No items in sale' });
+        }
+        if (items.some((i) => !i.medicineId)) {
+            return res.status(400).json({ success: false, message: 'Every item must reference a medicine' });
+        }
+        // A negative quantity would satisfy the `$gte` guard below trivially and
+        // then `$inc` the shelf count UPWARD, inventing stock out of nothing.
+        if (!items.every((i) => isValidQuantity(Number(i.quantity)))) {
+            return res.status(400).json({ success: false, message: 'Each quantity must be a whole number between 1 and 1000' });
         }
 
         const cashier = await User.findById(req.user.id);
@@ -104,6 +113,12 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
         // Atomically deduct stock for each item with a $gte guard (never read-then-write).
         // Tracks what's been deducted so it can be restored if a later item in the
         // same sale fails — the whole sale is rejected, not just the failing item.
+        //
+        // The returned document is also the only source of the line price. Taking
+        // `unitPrice`/`totalAmount` from the request body let a cashier ring up a
+        // Rs 5000 basket as Rs 50 and keep the difference, and every downstream
+        // number — shift totals, branch revenue, top-employee rankings — inherited
+        // that figure with no way to detect it.
         const updatedMedicines = [];
         const deductedItems = [];
         const restoreDeducted = async () => {
@@ -113,7 +128,8 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
         };
 
         for (const item of items) {
-            const { medicineId, quantity } = item;
+            const { medicineId } = item;
+            const quantity = Number(item.quantity);
             const updated = await Medicine.findOneAndUpdate(
                 { _id: medicineId, pharmacistId: managerId, stockQuantity: { $gte: quantity } },
                 { $inc: { stockQuantity: -quantity } },
@@ -131,6 +147,17 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
             updatedMedicines.push(updated);
         }
 
+        // Priced entirely from the documents just read, in the same order as `items`.
+        const saleLines = updatedMedicines.map((med, idx) => ({
+            medicineId: med._id,
+            name: med.name,
+            quantity: Number(items[idx].quantity),
+            unitPrice: med.price,
+            totalPrice: med.price * Number(items[idx].quantity),
+            requiresPrescription: !!med.prescriptionRequired,
+        }));
+        const totalAmount = saleLines.reduce((sum, line) => sum + line.totalPrice, 0);
+
         // All stock deductions succeeded → create the walk-in order.
         // No prescription upload is required for cashier/walk-in sales — the
         // pharmacy staff verifies the physical prescription in person.
@@ -143,19 +170,9 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
                 pharmacistId: managerId,
                 customerId: null, // walk-in has no registered customer
                 customerName: 'Walk-in Customer',
-                items: items.map((i) => {
-                    const info = medicineInfoMap.get(i.medicineId?.toString());
-                    return {
-                        medicineId: i.medicineId,
-                        name: info?.name || '',
-                        quantity: i.quantity,
-                        unitPrice: i.unitPrice,
-                        totalPrice: i.unitPrice * i.quantity,
-                        requiresPrescription: info?.prescriptionRequired || false,
-                    };
-                }),
+                items: saleLines,
                 totalAmount,
-                paymentMethod,
+                paymentMethod: paymentMethod === 'card' ? 'card' : 'cash',
                 paymentStatus: 'Paid',
                 orderStatus: 'Delivered',
                 deliveryAddress: 'Walk-in sale',
@@ -178,7 +195,16 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
             });
         });
 
-        res.status(201).json({ success: true, orderId: order._id, message: 'Sale completed' });
+        // `totalAmount` and `items` are echoed back as the authoritative record:
+        // the till screen prices its receipt from its own cart, and this is what
+        // lets it notice a disagreement rather than printing a stale figure.
+        res.status(201).json({
+            success: true,
+            orderId: order._id,
+            totalAmount,
+            items: saleLines,
+            message: 'Sale completed',
+        });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to complete sale', error: error.message });
     }

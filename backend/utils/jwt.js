@@ -21,10 +21,16 @@ export const sendTokenResponse = (user, statusCode, res) => {
     // Create token
     const token = generateToken(user._id);
 
+    // Deliberately a SESSION cookie: no `expires`/`maxAge`, so the browser drops it
+    // when the browser closes. It previously carried a 7-day expiry, which is why
+    // closing the browser without logging out left the next visitor signed in as
+    // the previous user.
+    //
+    // Note this bounds the cookie's lifetime, not the token's. The JWT itself is
+    // stateless and stays valid for JWT_EXPIRE (7d) if it is ever captured, and a
+    // backend restart cannot revoke one — invalidating live sessions would need a
+    // `tokenVersion` on User that `protect` compares against the token's claim.
     const options = {
-        expires: new Date(
-            Date.now() + process.env.COOKIE_EXPIRE * 24 * 60 * 60 * 1000
-        ),
         httpOnly: true, // Prevent XSS attacks
         secure: process.env.NODE_ENV === 'production', // HTTPS only in production
         sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax', // Lax for development
