@@ -4,11 +4,25 @@ import path from 'path';
 import Conversation from '../models/Conversation.js';
 import Message from '../models/Message.js';
 import User from '../models/User.js';
+import Order from '../models/Order.js';
 import { protect } from '../middleware/auth.js';
 import { uploadChatImage } from '../middleware/upload.js';
 import { getIO, getOnlineUsers } from '../socket.js';
+import { canConverse, assertSendable, LIVE_ORDER_STATUSES } from '../utils/chatGuard.js';
 
 const router = express.Router();
+
+// Ordinary person-to-person threads only.
+//
+// Order-scoped threads live in the same collection but belong to one delivery, and
+// they are reached from the order UI rather than from a chat list. Every generic
+// lookup therefore has to exclude them — without this, a *closed* delivery thread
+// could be handed back as the general thread for that pair.
+//
+// `$exists` rather than `scope: 'direct'` on purpose: `scope` has a schema default,
+// which Mongoose applies on write, so every conversation written before this batch
+// has no `scope` field at all and would fail an equality match.
+const DIRECT_ONLY = { orderId: { $exists: false } };
 
 // All routes require authentication
 router.use(protect);
@@ -20,6 +34,7 @@ router.get('/conversations', async (req, res) => {
     try {
         const conversations = await Conversation.find({
             participants: req.user.id,
+            ...DIRECT_ONLY,
         })
             .populate('participants', 'name role pharmacyName email')
             .sort({ lastMessageAt: -1 });
@@ -56,7 +71,11 @@ router.get('/conversations', async (req, res) => {
 // people into that directory, attaching each one's existing conversation,
 // unread count and last message.
 const buildDirectory = async (userId, people) => {
-    const conversations = await Conversation.find({ participants: userId });
+    // DIRECT_ONLY matters here: this resolves a person to "the first conversation
+    // of mine containing them", which would happily return an order thread — and
+    // then show its preview and unread count against a directory row whose
+    // conversation the client cannot post to.
+    const conversations = await Conversation.find({ participants: userId, ...DIRECT_ONLY });
 
     const data = await Promise.all(
         people.map(async (person) => {
@@ -166,45 +185,71 @@ router.get('/team', async (req, res) => {
     }
 });
 
-/**
- * Whether two accounts are allowed to hold a conversation at all.
- *
- * Membership of an existing thread was always checked, but thread CREATION was
- * not: any authenticated account could open one with any other user id, which let
- * a customer start (and then spam) a thread with another customer, with a cashier
- * at an unrelated pharmacy, or with an admin. These are the only pairs the product
- * actually has, mirroring the directories in GET /chat/team and /chat/ceo-managers.
- */
-const canConverse = (a, b) => {
-    const pair = (roleA, roleB) =>
-        (a.role === roleA && b.role === roleB) || (a.role === roleB && b.role === roleA);
+// `canConverse` now lives in utils/chatGuard.js. It had to move: it was defined
+// here, which meant socket.js could not import it, which is precisely why the rule
+// was only ever enforced when a thread was created and never when a message was
+// sent. See the note on assertSendable there.
 
-    // A customer may message any approved pharmacy, and vice versa.
-    if (pair('user', 'pharmacist')) return true;
 
-    // A branch manager and one of their own cashiers.
-    if (pair('pharmacist', 'cashier')) {
-        const cashier = a.role === 'cashier' ? a : b;
-        const manager = a.role === 'cashier' ? b : a;
-        return String(cashier.parentId || '') === String(manager._id);
+// @route   GET /api/chat/rider-contacts
+// @desc    Who a rider may message right now: the admin team, plus the customer
+//          and pharmacy manager of any delivery they are currently holding
+// @access  Private/Rider
+//
+// Scoped the same way canConverse() is, so the directory can never offer a thread
+// that POST /conversations would then refuse. A finished delivery drops out of the
+// list, which is deliberate: a rider has no standing reason to keep messaging a
+// customer once the order is done.
+router.get('/rider-contacts', async (req, res) => {
+    try {
+        if (req.user.role !== 'rider') {
+            return res.status(403).json({ success: false, message: 'Riders only' });
+        }
+
+        const admins = await User.find({ role: 'admin' }).select(DIRECTORY_FIELDS);
+
+        const liveOrders = await Order.find({
+            riderId: req.user.id,
+            orderStatus: { $in: LIVE_ORDER_STATUSES },
+        }).select('customerId pharmacistId');
+
+        const customerIds = liveOrders.map((o) => o.customerId).filter(Boolean);
+        const customers = customerIds.length
+            ? await User.find({ _id: { $in: customerIds }, role: 'user' }).select(DIRECTORY_FIELDS)
+            : [];
+
+        // The manager who packed the order. A rider stuck at the counter needs
+        // them more urgently than they need the admin team.
+        const managerIds = liveOrders.map((o) => o.pharmacistId).filter(Boolean);
+        const managers = managerIds.length
+            ? await User.find({ _id: { $in: managerIds }, role: 'pharmacist' }).select(DIRECTORY_FIELDS)
+            : [];
+
+        res.json({
+            success: true,
+            ...(await buildDirectory(req.user.id, [...admins, ...managers, ...customers])),
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: 'Failed to fetch rider contacts',
+            error: error.message,
+        });
     }
+});
 
-    // A CEO and one of their own branch managers.
-    if (pair('ceo', 'pharmacist')) {
-        const manager = a.role === 'pharmacist' ? a : b;
-        const ceo = a.role === 'pharmacist' ? b : a;
-        return String(manager.parentId || '') === String(ceo._id);
-    }
-
-    return false;
-};
+const POPULATED_PARTICIPANTS = 'name role pharmacyName email';
 
 // @route   POST /api/chat/conversations
-// @desc    Create or get existing conversation
+// @desc    Create or get a conversation — person-scoped, or scoped to one delivery
 // @access  Private
+//
+// With an `orderId` the thread belongs to that delivery: it is found by
+// (orderId, scope) rather than by participant pair, so the same rider and customer
+// can have a separate thread per order and each one closes with its own delivery.
 router.post('/conversations', async (req, res) => {
     try {
-        const { participantId } = req.body;
+        const { participantId, orderId } = req.body;
 
         if (!participantId) {
             return res.status(400).json({
@@ -222,17 +267,55 @@ router.post('/conversations', async (req, res) => {
             return res.status(404).json({ success: false, message: 'Conversation participant not found' });
         }
 
-        if (!canConverse(req.user, participant)) {
+        if (!(await canConverse(req.user, participant, orderId))) {
             return res.status(403).json({
                 success: false,
-                message: 'You are not allowed to start a conversation with this user',
+                message: orderId
+                    ? 'This delivery is not active, so its chat is not available.'
+                    : 'You are not allowed to start a conversation with this user',
             });
+        }
+
+        if (orderId) {
+            // canConverse has already confirmed the order links these two and is
+            // live, so the only thing left to decide is which of the order's two
+            // threads this is.
+            const riderIsMe = req.user.role === 'rider';
+            const otherRole = riderIsMe ? participant.role : req.user.role;
+            const scope = otherRole === 'pharmacist' ? 'order_manager' : 'order_customer';
+
+            let thread = await Conversation.findOne({ orderId, scope })
+                .populate('participants', POPULATED_PARTICIPANTS);
+
+            if (!thread) {
+                try {
+                    const created = await Conversation.create({
+                        participants: [req.user.id, participantId],
+                        orderId,
+                        scope,
+                    });
+                    thread = await Conversation.findById(created._id)
+                        .populate('participants', POPULATED_PARTICIPANTS);
+                } catch (error) {
+                    // The unique (orderId, scope) index refused a concurrent
+                    // create — read back the winner rather than failing.
+                    if (error?.code !== 11000) throw error;
+                    thread = await Conversation.findOne({ orderId, scope })
+                        .populate('participants', POPULATED_PARTICIPANTS);
+                }
+            }
+
+            if (!thread) {
+                return res.status(500).json({ success: false, message: 'Failed to open the delivery chat' });
+            }
+            return res.json({ success: true, data: thread });
         }
 
         // Check if conversation already exists
         let conversation = await Conversation.findOne({
             participants: { $all: [req.user.id, participantId] },
-        }).populate('participants', 'name role pharmacyName email');
+            ...DIRECT_ONLY,
+        }).populate('participants', POPULATED_PARTICIPANTS);
 
         if (conversation) {
             return res.json({ success: true, data: conversation });
@@ -245,7 +328,7 @@ router.post('/conversations', async (req, res) => {
 
         conversation = await Conversation.findById(conversation._id).populate(
             'participants',
-            'name role pharmacyName email'
+            POPULATED_PARTICIPANTS
         );
 
         res.status(201).json({ success: true, data: conversation });
@@ -337,6 +420,27 @@ router.put('/messages/read/:conversationId', async (req, res) => {
     }
 });
 
+const CHAT_UPLOAD_DIR = path.resolve('uploads', 'chat');
+
+// Removes the backing file for an image message. Resolves the stored URL against
+// the chat upload directory and refuses anything that escapes it, so a crafted
+// imageUrl (e.g. "../../.env") can never delete a file outside that folder.
+//
+// Declared above the image route rather than beside the delete routes because
+// multer writes the file before any handler runs, so a rejected send has an upload
+// to clean up too. A `const` arrow is not hoisted.
+const deleteChatImage = async (imageUrl) => {
+    if (!imageUrl) return;
+    const filename = path.basename(imageUrl);
+    const target = path.resolve(CHAT_UPLOAD_DIR, filename);
+    if (path.dirname(target) !== CHAT_UPLOAD_DIR) return;
+    try {
+        await fs.unlink(target);
+    } catch {
+        // Already gone, or never written — nothing to clean up.
+    }
+};
+
 // @route   POST /api/chat/messages/image
 // @desc    Upload and send image message
 // @access  Private
@@ -358,26 +462,15 @@ router.post('/messages/image', uploadChatImage.single('image'), async (req, res)
             });
         }
 
-        const conversation = await Conversation.findById(conversationId);
-        if (!conversation) {
-            return res.status(404).json({
-                success: false,
-                message: 'Conversation not found',
-            });
-        }
-
-        const requesterIsParticipant = conversation.participants.some(
-            (p) => p.toString() === req.user.id
-        );
-        const receiverIsParticipant = conversation.participants.some(
-            (p) => p.toString() === receiverId
-        );
-
-        if (!requesterIsParticipant || !receiverIsParticipant) {
-            return res.status(403).json({
-                success: false,
-                message: 'Not authorized to send image in this conversation',
-            });
+        // Same guard the socket send uses, so an image cannot be posted into a
+        // thread a text message would be refused from — a closed delivery chat
+        // included.
+        const gate = await assertSendable(conversationId, req.user.id, receiverId);
+        if (!gate.ok) {
+            // multer already wrote the upload, so a refusal has to take the file
+            // with it or every blocked attempt leaves a stray image on disk.
+            await deleteChatImage(`/uploads/chat/${req.file.filename}`);
+            return res.status(403).json({ success: false, message: gate.message });
         }
 
         const imageUrl = `/uploads/chat/${req.file.filename}`;
@@ -424,23 +517,6 @@ router.post('/messages/image', uploadChatImage.single('image'), async (req, res)
 
 // How long a sender may still retract a message for everyone.
 const DELETE_FOR_EVERYONE_WINDOW_MS = 60 * 60 * 1000;
-
-const CHAT_UPLOAD_DIR = path.resolve('uploads', 'chat');
-
-// Removes the backing file for an image message. Resolves the stored URL against
-// the chat upload directory and refuses anything that escapes it, so a crafted
-// imageUrl (e.g. "../../.env") can never delete a file outside that folder.
-const deleteChatImage = async (imageUrl) => {
-    if (!imageUrl) return;
-    const filename = path.basename(imageUrl);
-    const target = path.resolve(CHAT_UPLOAD_DIR, filename);
-    if (path.dirname(target) !== CHAT_UPLOAD_DIR) return;
-    try {
-        await fs.unlink(target);
-    } catch {
-        // Already gone, or never written — nothing to clean up.
-    }
-};
 
 // Loads a message and confirms the requester is part of its conversation.
 const loadParticipantMessage = async (messageId, userId) => {

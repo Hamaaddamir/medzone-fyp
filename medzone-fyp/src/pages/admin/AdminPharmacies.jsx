@@ -34,10 +34,14 @@ function AdminPharmacies() {
         setLoading(true);
         setError('');
         try {
-            // Fetch all users and filter pharmacists client-side
+            // Fetch all users and filter pharmacists client-side. A "pharmacy"
+            // account is either an independent pharmacist signup or a CEO
+            // (large-scale) signup — both go through this same approval queue.
+            // Filtering on role === 'pharmacist' alone silently hid every pending
+            // (and approved) CEO from this page entirely.
             const res = await api.get('/auth/users');
             const allUsers = res.data?.data || [];
-            const pharmacists = allUsers.filter(u => u.role === 'pharmacist');
+            const pharmacists = allUsers.filter(u => u.role === 'pharmacist' || u.role === 'ceo');
 
             setPendingPharmacists(pharmacists.filter(p => !p.isApproved));
             setAllPharmacists(pharmacists);

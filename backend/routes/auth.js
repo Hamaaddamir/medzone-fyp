@@ -131,7 +131,13 @@ router.post('/signup', authRateLimit({ windowMs: 15 * 60 * 1000, max: 20 }), (re
             userData.businessScale = 'large';
         }
 
-        if (userData.role === 'pharmacist') {
+        // CEOs (businessScale === 'large') go through this same verification
+        // path as pharmacists — same required fields, same uploaded documents.
+        // This used to check `=== 'pharmacist'` only, so a CEO signup silently
+        // dropped pharmacyName/licenseNumber/cnic/address/documents on the floor
+        // even though the frontend collected and uploaded all of it: the admin
+        // pharmacy-records view then showed "No documents on file" for every CEO.
+        if (userData.role === 'pharmacist' || userData.role === 'ceo') {
             if (!pharmacyName || !licenseNumber) {
                 return res.status(400).json({ success: false, message: 'Pharmacists must provide pharmacy name and license number' });
             }
@@ -160,6 +166,20 @@ router.post('/signup', authRateLimit({ windowMs: 15 * 60 * 1000, max: 20 }), (re
 
         const user = await User.create(userData);
         console.log('✅ User created:', { id: user._id, email: user.email, role: user.role, isApproved: user.isApproved });
+
+        // Pharmacist/CEO signups require admin approval — deliberately no token,
+        // the same pattern routes/rider.js uses for rider signup. Signing them in
+        // would only produce a session that gets a 403 on the very next login
+        // attempt (see the isApproved gate below) and lets them sit on the
+        // dashboard in the meantime looking authenticated.
+        if (user.role === 'pharmacist' || user.role === 'ceo') {
+            return res.status(201).json({
+                success: true,
+                pendingApproval: true,
+                message: 'Your request is under review.',
+            });
+        }
+
         sendTokenResponse(user, 201, res);
     } catch (error) {
         console.error('Signup error:', error);
@@ -276,6 +296,22 @@ router.post('/login', authRateLimit(), async (req, res) => {
                 error: 'Your account has been suspended.',
                 reason: user.suspensionReason || '',
                 code: 'ACCOUNT_SUSPENDED',
+            });
+        }
+
+        // A pharmacist/CEO whose application is still pending never gets a token
+        // — mirrors the rider signup flow, which never issues one either.
+        // resubmitRequired is an explicit exemption: that account still needs to
+        // log in to reach the document re-upload screen (ResubmitGate), so it is
+        // not treated as blocked here even though isApproved is also false.
+        const needsApproval = user.role === 'pharmacist' || user.role === 'ceo';
+        if (needsApproval && !user.isApproved && !user.resubmitRequired) {
+            console.log('❌ Login blocked: account pending approval -', email);
+            return res.status(403).json({
+                success: false,
+                message: 'Your account is pending admin approval.',
+                error: 'Your account is pending admin approval.',
+                code: 'ACCOUNT_PENDING_APPROVAL',
             });
         }
 
@@ -447,6 +483,17 @@ router.get('/me', protect, async (req, res) => {
                 subscriptionEndDate: user.subscriptionEndDate,
                 isSubscribed: user.isSubscribed,
                 paymentHistory: user.paymentHistory || [],
+                // Rider fields. Kept in sync with sendTokenResponse's whitelist in
+                // utils/jwt.js — AuthContext seeds from that on login and re-hydrates
+                // from here on refresh, so a field missing from either one blinks out
+                // on a page reload. Undefined for every other role.
+                zone: user.zone || '',
+                vehicleType: user.vehicleType,
+                riderStatus: user.riderStatus,
+                rating: user.rating,
+                totalDeliveries: user.totalDeliveries,
+                totalEarnings: user.totalEarnings,
+                fraudFlags: user.fraudFlags || [],
             },
         });
     } catch (error) {

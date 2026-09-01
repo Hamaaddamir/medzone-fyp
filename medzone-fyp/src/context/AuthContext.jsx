@@ -25,6 +25,14 @@ const openAuthChannel = () => {
   }
 };
 
+// A pharmacist/CEO whose application is pending must not be treated as
+// authenticated just because a stale cookie still resolves via /auth/me —
+// mirrors the login-route gate in routes/auth.js. resubmitRequired is the one
+// exception: that account still needs a session to reach the document
+// re-upload screen (ResubmitGate), so it is not locked out here.
+const isPendingApproval = (u) =>
+  !!u && (u.role === "pharmacist" || u.role === "ceo") && !u.isApproved && !u.resubmitRequired;
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -53,14 +61,34 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  // A pending pharmacist/CEO must never be left looking authenticated just
+  // because their cookie still resolves — drop the session, clear the cookie,
+  // and send them to the page that actually explains their state.
+  const sendToPendingApproval = useCallback(() => {
+    sessionUserId.current = null;
+    setUser(null);
+    api.post("/auth/logout").catch(() => {});
+    if (!window.location.pathname.startsWith("/pending-approval")) {
+      window.location.href = "/pending-approval";
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     api.get("/auth/me")
-      .then((response) => active && rememberSession(response.data.user || null))
+      .then((response) => {
+        if (!active) return;
+        const fresh = response.data.user || null;
+        if (isPendingApproval(fresh)) {
+          sendToPendingApproval();
+        } else {
+          rememberSession(fresh);
+        }
+      })
       .catch(() => active && rememberSession(null))
       .finally(() => active && setLoading(false));
     return () => { active = false; };
-  }, [rememberSession]);
+  }, [rememberSession, sendToPendingApproval]);
 
   // Re-fetches the current user from the backend (e.g. after a Stripe
   // subscription payment so isSubscribed/subscriptionExpiry aren't stale).
@@ -78,11 +106,29 @@ export function AuthProvider({ children }) {
         evictStaleSession();
         return;
       }
+
+      // An admin approved/rejected/flagged this account since the last check —
+      // re-evaluate the pending-approval gate rather than blindly re-adopting it.
+      if (isPendingApproval(fresh)) {
+        sendToPendingApproval();
+        return;
+      }
+
       rememberSession(fresh);
-    } catch {
-      // Ignore — keep existing user state on a transient failure
+    } catch (err) {
+      // An admin banned or suspended this account mid-session. The api.js
+      // interceptor already redirects to /login for this code, but that
+      // navigation is not instant — clear local state now so nothing here
+      // keeps rendering as the now-blocked account in the meantime.
+      const code = err.response?.data?.code;
+      if (code === "ACCOUNT_BANNED" || code === "ACCOUNT_SUSPENDED") {
+        sessionUserId.current = null;
+        setUser(null);
+        return;
+      }
+      // Otherwise ignore — keep existing user state on a transient failure
     }
-  }, [evictStaleSession, rememberSession]);
+  }, [evictStaleSession, rememberSession, sendToPendingApproval]);
 
   // Listen for sign-ins and sign-outs in sibling tabs, and re-check on focus as a
   // fallback for browsers where BroadcastChannel is unavailable or the message

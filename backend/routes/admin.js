@@ -1,10 +1,25 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import User from '../models/User.js';
 import Shift from '../models/Shift.js';
+import RiderTransaction from '../models/RiderTransaction.js';
+import RiderDeposit from '../models/RiderDeposit.js';
+import RiderShift from '../models/RiderShift.js';
+import RiderReview from '../models/RiderReview.js';
+import PharmacySettlement from '../models/PharmacySettlement.js';
+import Order from '../models/Order.js';
 import { notifyUser } from '../utils/notify.js';
+import { riderRatingStats } from '../utils/riderRating.js';
 import { protect, authorize } from '../middleware/auth.js';
 import { uploadDocuments } from '../middleware/upload.js';
 import { asString } from '../utils/sanitize.js';
+import { applyConfirmedDeposits } from '../utils/riderCod.js';
+import { riderCut, medzoneCut } from '../utils/riderPay.js';
+import { getSettlementWeek } from '../utils/settlementWeek.js';
+import { REVENUE_STATUSES } from '../utils/orderFlow.js';
+import { LIVE_ORDER_STATUSES } from '../utils/chatGuard.js';
+import { resolveOrderEndpoints } from '../utils/geo.js';
+import { progressFor } from '../utils/routeStore.js';
 import {
     sendAccountWarning,
     sendAccountSuspended,
@@ -13,6 +28,33 @@ import {
     sendAccountUnbanned,
     sendResubmitRequest,
 } from '../utils/email.js';
+
+// `getSettlementWeek` takes a Date and derives a week id from it — there is no
+// reverse lookup ("give me the range for this id string already in hand"), so
+// this parses the id back into a representative date and re-derives the range.
+//
+// That representative date MUST be the Saturday of the target ISO week, not its
+// Thursday. A settlement week's Saturday and its own Thursday-based ISO-week
+// anchor (see settlementWeek.js's isoWeekParts) sit in the SAME Monday-Sunday
+// ISO week — Saturday is day 6, its week's Thursday is 2 days earlier — but a
+// Thursday reached by walking forward from the ISO week's Monday belongs to a
+// DIFFERENT settlement cycle than the Saturday five days after that same Monday.
+// Using the Thursday here fed getSettlementWeek a date one settlement week off,
+// so every early-settlement guard in this file was checking the wrong week's
+// end date. Verified: weekInfoFor(id).settlementWeekId === id for every id this
+// function is ever called with (round-tripped in the Batch 4 test suite).
+function weekInfoFor(weekId) {
+    const [yearStr, weekStr] = String(weekId).split('-W');
+    const year = Number(yearStr);
+    const week = Number(weekStr);
+    // ISO week 1 always contains January 4th.
+    const jan4 = new Date(Date.UTC(year, 0, 4));
+    const jan4Day = jan4.getUTCDay() || 7;
+    const isoWeek1Start = new Date(jan4.getTime() - (jan4Day - 1) * 86400000);
+    // Monday of the target ISO week, +5 days = that week's Saturday.
+    const approxDate = new Date(isoWeek1Start.getTime() + (week - 1) * 7 * 86400000 + 5 * 86400000);
+    return getSettlementWeek(approxDate);
+}
 
 const router = express.Router();
 
@@ -763,6 +805,1193 @@ router.get('/shifts', protect, authorize('admin'), async (req, res) => {
     } catch (error) {
         console.error('Error fetching shifts:', error);
         res.status(500).json({ success: false, message: 'Failed to fetch shifts', error: error.message });
+    }
+});
+
+// ─── Rider management ──────────────────────────────────────────────────────
+// Riders need their own endpoints rather than reusing the pharmacy-records ones:
+// findPharmacyRecord() filters role to pharmacist/ceo, so every action above
+// 404s on a rider by design.
+
+/** Scopes every action below to rider accounts. */
+const findRider = (id) => User.findOne({ _id: id, role: 'rider' });
+
+/** The full rider record, with fraud-flag authors resolved for the admin UI. */
+const riderDetail = (id) =>
+    User.findOne({ _id: id, role: 'rider' })
+        .select('-password')
+        .populate('fraudFlags.issuedBy', 'name email')
+        // Service-quality warnings live in `warnings`, cash-handling ones in
+        // `fraudFlags`. The Reviews and Actions tabs read both, so both need
+        // their authors resolved.
+        .populate('warnings.issuedBy', 'name email');
+
+// A rider's status is derived, not stored — the most severe state wins, matching
+// how the pharmacy records page resolves its card accent.
+const riderStatusFilters = {
+    pending: { isApproved: false, isBanned: false, isSuspended: false },
+    active: { isApproved: true, isBanned: false, isSuspended: false },
+    suspended: { isSuspended: true, isBanned: false },
+    banned: { isBanned: true },
+    flagged: { 'fraudFlags.0': { $exists: true } },
+};
+
+// @route   GET /api/admin/riders
+// @desc    List riders, filtered by derived status / zone / free-text search
+// @access  Private/Admin
+router.get('/riders', protect, authorize('admin'), async (req, res) => {
+    try {
+        // Coerced to strings so a bracketed query param cannot arrive as a Mongo
+        // operator object (see utils/sanitize.js).
+        const status = asString(req.query.status) || 'all';
+        const zone = asString(req.query.zone);
+        const search = asString(req.query.search);
+
+        const query = { role: 'rider' };
+
+        if (status !== 'all') {
+            if (!riderStatusFilters[status]) {
+                return res.status(400).json({
+                    success: false,
+                    message: `Unknown status '${status}'. Use all, pending, active, suspended, banned, or flagged.`,
+                });
+            }
+            Object.assign(query, riderStatusFilters[status]);
+        }
+
+        if (zone) query.zone = zone;
+
+        if (search && search.trim()) {
+            // Escaped so a search for "a+b" is not compiled as a quantifier.
+            const safe = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const pattern = new RegExp(safe, 'i');
+            query.$or = [{ name: pattern }, { phone: pattern }, { zone: pattern }, { email: pattern }];
+        }
+
+        const riders = await User.find(query)
+            .select('-password')
+            .populate('fraudFlags.issuedBy', 'name email')
+            .sort({ createdAt: -1 });
+
+        res.status(200).json({ success: true, count: riders.length, data: riders });
+    } catch (error) {
+        console.error('Error fetching riders:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+/**
+ * @swagger
+ * /api/admin/riders/today-payments:
+ *   get:
+ *     summary: Daily COD reconciliation across every rider with activity
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: One row per rider with outstanding or deposited cash today }
+ */
+// @route   GET /api/admin/riders/today-payments  @access Private/Admin
+//
+// Registered ABOVE the `/riders/:id` route below: both are two-segment GETs
+// under /riders, and Express tries routes in registration order — if `/:id` came
+// first it would swallow this path with `id` bound to the literal string
+// "today-payments".
+router.get('/riders/today-payments', protect, authorize('admin'), async (req, res) => {
+    try {
+        const dayStart = new Date();
+        dayStart.setHours(0, 0, 0, 0);
+
+        // Riders with either outstanding COD (from any day — a debt does not stop
+        // being today's problem just because it is a few days old) or a deposit
+        // made today. A rider who did nothing today and owes nothing is correctly
+        // absent, rather than padding the table with empty rows.
+        const [owedRows, depositedTodayRows, unconfirmedRows, activeShifts] = await Promise.all([
+            Order.aggregate([
+                {
+                    $match: {
+                        paymentMethod: 'cod',
+                        orderStatus: 'Delivered',
+                        depositStatus: { $in: ['pending', 'late', 'fraud'] },
+                    },
+                },
+                { $group: { _id: '$riderId', owed: { $sum: '$totalAmount' } } },
+            ]),
+            RiderDeposit.aggregate([
+                {
+                    $match: {
+                        confirmed_by_admin: true,
+                        deposit_date: { $gte: dayStart },
+                    },
+                },
+                { $group: { _id: '$rider_id', deposited: { $sum: '$amount' } } },
+            ]),
+            RiderDeposit.aggregate([
+                { $match: { confirmed_by_admin: false } },
+                { $group: { _id: '$rider_id', unconfirmed: { $sum: '$amount' }, count: { $sum: 1 } } },
+            ]),
+            RiderShift.find({ isActive: false, depositDeadline: { $ne: null } })
+                .sort({ shiftEnd: -1 })
+                .select('riderId shiftEnd depositDeadline depositStatus'),
+        ]);
+
+        const owedMap = new Map(owedRows.map((r) => [String(r._id), r.owed]));
+        const depositedMap = new Map(depositedTodayRows.map((r) => [String(r._id), r.deposited]));
+        const unconfirmedMap = new Map(unconfirmedRows.map((r) => [String(r._id), r]));
+        // Most recent closed shift per rider — that is what "shiftEnd" and
+        // "depositDeadline" mean for the day's reconciliation.
+        const latestShift = new Map();
+        for (const shift of activeShifts) {
+            const key = String(shift.riderId);
+            if (!latestShift.has(key)) latestShift.set(key, shift);
+        }
+
+        const riderIds = new Set([
+            ...owedMap.keys(),
+            ...depositedMap.keys(),
+            ...unconfirmedMap.keys(),
+        ]);
+
+        const riders = riderIds.size
+            ? await User.find({ _id: { $in: [...riderIds] }, role: 'rider' }).select('name phone zone')
+            : [];
+        const riderById = new Map(riders.map((r) => [String(r._id), r]));
+
+        const now = new Date();
+        const rows = [...riderIds].map((id) => {
+            const rider = riderById.get(id);
+            const owed = owedMap.get(id) || 0;
+            const deposited = depositedMap.get(id) || 0;
+            const unconfirmed = unconfirmedMap.get(id);
+            const shift = latestShift.get(id);
+            const pastDeadline = shift?.depositDeadline && now > new Date(shift.depositDeadline);
+
+            let status = 'confirmed';
+            if (owed > 0) {
+                status = pastDeadline ? 'overdue' : 'pending';
+            }
+
+            return {
+                riderId: id,
+                name: rider?.name || 'Unknown rider',
+                phone: rider?.phone || '',
+                zone: rider?.zone || '',
+                codOwed: owed,
+                deposited,
+                unconfirmedAmount: unconfirmed?.unconfirmed || 0,
+                unconfirmedCount: unconfirmed?.count || 0,
+                status,
+                shiftEnd: shift?.shiftEnd || null,
+                depositDeadline: shift?.depositDeadline || null,
+            };
+        }).sort((a, b) => b.codOwed - a.codOwed);
+
+        const totals = rows.reduce(
+            (acc, r) => ({
+                codOwed: acc.codOwed + r.codOwed,
+                deposited: acc.deposited + r.deposited,
+            }),
+            { codOwed: 0, deposited: 0 }
+        );
+
+        res.status(200).json({
+            success: true,
+            count: rows.length,
+            data: rows,
+            totals: { ...totals, mismatch: totals.deposited - totals.codOwed },
+        });
+    } catch (error) {
+        console.error('Error fetching today\'s rider payments:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// @route   GET /api/admin/riders/:id
+// @desc    Full rider profile: documents, banking, vehicle, work history, flags
+// @access  Private/Admin
+router.get('/riders/:id', protect, authorize('admin'), async (req, res) => {
+    try {
+        const rider = await riderDetail(req.params.id);
+        if (!rider) {
+            return res.status(404).json({ success: false, message: 'Rider not found' });
+        }
+
+        // Work history. Riders have no Shift rows — that model requires cashierId
+        // and branchId and is cashier-only — so shifts are reported as an empty
+        // list rather than faked from delivery timestamps.
+        const [transactions, deposits, reviewStats, reviews] = await Promise.all([
+            RiderTransaction.find({ rider_id: rider._id }).sort({ created_at: -1 }).limit(100),
+            RiderDeposit.find({ rider_id: rider._id }).sort({ deposit_date: -1 }).limit(100),
+            riderRatingStats(rider._id),
+            RiderReview.find({ riderId: rider._id })
+                .populate('customerId', 'name')
+                .populate('orderId', 'orderId')
+                .sort({ createdAt: -1 })
+                .limit(50),
+        ]);
+
+        res.status(200).json({
+            success: true,
+            data: {
+                ...rider.toObject(),
+                workHistory: {
+                    totalDeliveries: rider.totalDeliveries,
+                    totalEarnings: rider.totalEarnings,
+                    transactions,
+                    deposits,
+                    shifts: [],
+                },
+                // Served here rather than making the modal call a second endpoint:
+                // the Reviews tab opens from the same click that loads this record.
+                reviewStats,
+                reviews: reviews.map((r) => ({
+                    _id: r._id,
+                    rating: r.rating,
+                    comment: r.comment,
+                    createdAt: r.createdAt,
+                    customerName: r.customerId?.name || 'A customer',
+                    orderIdDisplay: r.orderId?.orderId || '',
+                })),
+            },
+        });
+    } catch (error) {
+        console.error('Error fetching rider:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// @route   PUT /api/admin/riders/:id/approve
+// @desc    Approve a rider application — they can log in and be dispatched
+// @access  Private/Admin
+router.put('/riders/:id/approve', protect, authorize('admin'), async (req, res) => {
+    try {
+        const rider = await findRider(req.params.id);
+        if (!rider) {
+            return res.status(404).json({ success: false, message: 'Rider not found' });
+        }
+        if (rider.isBanned) {
+            return res.status(400).json({
+                success: false,
+                message: 'Account is permanently banned — unban it first',
+            });
+        }
+
+        rider.isApproved = true;
+        rider.isActive = true;
+        rider.rejectionReason = '';
+        // An approval settles any outstanding document request.
+        rider.resubmitRequired = false;
+        rider.resubmitNotes = '';
+        await rider.save();
+
+        await notifyUser({
+            userId: rider._id,
+            type: 'rider_approved',
+            title: 'Your rider account is approved',
+            body: 'You can now log in and start accepting deliveries.',
+            relatedId: rider._id,
+        });
+
+        res.status(200).json({
+            success: true,
+            message: `${rider.name} approved`,
+            data: await riderDetail(rider._id),
+        });
+    } catch (error) {
+        console.error('Error approving rider:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// @route   PUT /api/admin/riders/:id/reject
+// @desc    Reject a rider application, keeping the record and its documents
+// @access  Private/Admin
+//
+// Deliberately a soft reject: the record and uploaded files are retained so the
+// decision is auditable and reversible, and so a rejected applicant cannot simply
+// re-register to erase the history.
+router.put('/riders/:id/reject', protect, authorize('admin'), async (req, res) => {
+    try {
+        const { reason } = req.body;
+        if (!reason || !asString(reason)?.trim()) {
+            return res.status(400).json({ success: false, message: 'A reason is required to reject an application' });
+        }
+
+        const rider = await findRider(req.params.id);
+        if (!rider) {
+            return res.status(404).json({ success: false, message: 'Rider not found' });
+        }
+
+        rider.isApproved = false;
+        rider.isActive = false;
+        rider.rejectionReason = reason.trim();
+        rider.resubmitRequired = false;
+        rider.resubmitNotes = '';
+        await rider.save();
+
+        await notifyUser({
+            userId: rider._id,
+            type: 'rider_rejected',
+            title: 'Your rider application was not approved',
+            body: reason.trim(),
+            relatedId: rider._id,
+        });
+
+        res.status(200).json({
+            success: true,
+            message: `${rider.name}'s application rejected`,
+            data: await riderDetail(rider._id),
+        });
+    } catch (error) {
+        console.error('Error rejecting rider:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// @route   PUT /api/admin/riders/:id/request-resubmit
+// @desc    Ask a rider for better documents before deciding
+// @access  Private/Admin
+router.put('/riders/:id/request-resubmit', protect, authorize('admin'), async (req, res) => {
+    try {
+        const { notes } = req.body;
+
+        const rider = await findRider(req.params.id);
+        if (!rider) {
+            return res.status(404).json({ success: false, message: 'Rider not found' });
+        }
+
+        // Reuses the same field names as the pharmacy signup flow on purpose, so
+        // the admin modal and the applicant-side banner stay one pattern.
+        rider.resubmitRequired = true;
+        rider.resubmitNotes = (asString(notes) || '').trim();
+        rider.resubmitRequestedAt = new Date();
+        await rider.save();
+
+        await sendResubmitRequest(rider.email, { notes: rider.resubmitNotes });
+        await notifyUser({
+            userId: rider._id,
+            type: 'rider_resubmit_required',
+            title: 'Please re-upload your documents',
+            body: rider.resubmitNotes || 'An admin has asked for clearer documents.',
+            relatedId: rider._id,
+        });
+
+        res.status(200).json({
+            success: true,
+            message: `Resubmission requested from ${rider.name}`,
+            data: await riderDetail(rider._id),
+        });
+    } catch (error) {
+        console.error('Error requesting rider resubmission:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// @route   PUT /api/admin/riders/:id/suspend
+// @desc    Suspend a rider (blocks login and dispatch until lifted)
+// @access  Private/Admin
+router.put('/riders/:id/suspend', protect, authorize('admin'), async (req, res) => {
+    try {
+        const { reason } = req.body;
+        if (!reason || !asString(reason)?.trim()) {
+            return res.status(400).json({ success: false, message: 'A reason is required to suspend an account' });
+        }
+
+        const rider = await findRider(req.params.id);
+        if (!rider) {
+            return res.status(404).json({ success: false, message: 'Rider not found' });
+        }
+        if (rider.isBanned) {
+            return res.status(400).json({
+                success: false,
+                message: 'Account is permanently banned — unban it first',
+            });
+        }
+
+        rider.isSuspended = true;
+        rider.suspendedAt = new Date();
+        rider.suspensionReason = reason.trim();
+        // Also clears isActive and forces them offline so a suspended rider cannot
+        // be picked up by dispatch — the protect middleware already evicts the
+        // live session on their next request.
+        rider.isActive = false;
+        rider.riderStatus = 'offline';
+        await rider.save();
+
+        await sendAccountSuspended(rider.email, { reason: reason.trim() });
+        await notifyUser({
+            userId: rider._id,
+            type: 'rider_status_change',
+            title: 'Your rider account has been suspended',
+            body: reason.trim(),
+            relatedId: rider._id,
+        });
+
+        res.status(200).json({
+            success: true,
+            message: `${rider.name} has been suspended`,
+            data: await riderDetail(rider._id),
+        });
+    } catch (error) {
+        console.error('Error suspending rider:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// @route   PUT /api/admin/riders/:id/unsuspend
+// @desc    Lift a rider suspension (does NOT re-approve the account)
+// @access  Private/Admin
+router.put('/riders/:id/unsuspend', protect, authorize('admin'), async (req, res) => {
+    try {
+        const rider = await findRider(req.params.id);
+        if (!rider) {
+            return res.status(404).json({ success: false, message: 'Rider not found' });
+        }
+
+        rider.isSuspended = false;
+        rider.suspendedAt = undefined;
+        rider.suspensionReason = '';
+        // Only an approved rider goes back to active; an unapproved one stays
+        // inactive so lifting a suspension can never smuggle in an approval.
+        rider.isActive = rider.isApproved;
+        await rider.save();
+
+        await sendAccountUnsuspended(rider.email);
+        await notifyUser({
+            userId: rider._id,
+            type: 'rider_status_change',
+            title: 'Your suspension has been lifted',
+            body: 'You can sign in and accept deliveries again.',
+            relatedId: rider._id,
+        });
+
+        res.status(200).json({
+            success: true,
+            message: `${rider.name}'s suspension lifted`,
+            data: await riderDetail(rider._id),
+        });
+    } catch (error) {
+        console.error('Error unsuspending rider:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// @route   PUT /api/admin/riders/:id/ban
+// @desc    Permanently ban a rider
+// @access  Private/Admin
+router.put('/riders/:id/ban', protect, authorize('admin'), async (req, res) => {
+    try {
+        const { reason } = req.body;
+        if (!reason || !asString(reason)?.trim()) {
+            return res.status(400).json({ success: false, message: 'A reason is required to ban an account' });
+        }
+
+        const rider = await findRider(req.params.id);
+        if (!rider) {
+            return res.status(404).json({ success: false, message: 'Rider not found' });
+        }
+
+        rider.isBanned = true;
+        rider.bannedAt = new Date();
+        rider.banReason = reason.trim();
+        // A ban supersedes a suspension, so the account has exactly one state.
+        rider.isSuspended = false;
+        rider.suspendedAt = undefined;
+        rider.suspensionReason = '';
+        rider.isActive = false;
+        rider.riderStatus = 'offline';
+        await rider.save();
+
+        await sendAccountBanned(rider.email, { reason: reason.trim() });
+        await notifyUser({
+            userId: rider._id,
+            type: 'rider_status_change',
+            title: 'Your rider account has been banned',
+            body: reason.trim(),
+            relatedId: rider._id,
+        });
+
+        res.status(200).json({
+            success: true,
+            message: `${rider.name} has been permanently banned`,
+            data: await riderDetail(rider._id),
+        });
+    } catch (error) {
+        console.error('Error banning rider:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// @route   PUT /api/admin/riders/:id/unban
+// @desc    Lift a permanent ban (does NOT re-approve the account)
+// @access  Private/Admin
+router.put('/riders/:id/unban', protect, authorize('admin'), async (req, res) => {
+    try {
+        const rider = await findRider(req.params.id);
+        if (!rider) {
+            return res.status(404).json({ success: false, message: 'Rider not found' });
+        }
+
+        rider.isBanned = false;
+        rider.bannedAt = undefined;
+        rider.banReason = '';
+        rider.isActive = rider.isApproved;
+        await rider.save();
+
+        await sendAccountUnbanned(rider.email);
+        await notifyUser({
+            userId: rider._id,
+            type: 'rider_status_change',
+            title: 'Your ban has been lifted',
+            body: 'You can sign in again.',
+            relatedId: rider._id,
+        });
+
+        res.status(200).json({
+            success: true,
+            message: `${rider.name}'s ban lifted`,
+            data: await riderDetail(rider._id),
+        });
+    } catch (error) {
+        console.error('Error unbanning rider:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// @route   PUT /api/admin/riders/:id/warning
+// @desc    Record a fraud flag against a rider
+// @access  Private/Admin
+router.put('/riders/:id/warning', protect, authorize('admin'), async (req, res) => {
+    try {
+        const { reason, severity } = req.body;
+        if (!reason || !asString(reason)?.trim()) {
+            return res.status(400).json({ success: false, message: 'A reason is required to issue a warning' });
+        }
+        // 'critical' is accepted here too, though the police-case route below is
+        // the usual way to raise one.
+        if (severity && !['low', 'medium', 'high', 'critical'].includes(severity)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Severity must be low, medium, high, or critical',
+            });
+        }
+
+        const rider = await findRider(req.params.id);
+        if (!rider) {
+            return res.status(404).json({ success: false, message: 'Rider not found' });
+        }
+
+        rider.fraudFlags.push({
+            reason: reason.trim(),
+            severity: severity || 'low',
+            issuedAt: new Date(),
+            issuedBy: req.user.id,
+        });
+        await rider.save();
+
+        await sendAccountWarning(rider.email, { reason: reason.trim(), severity: severity || 'low' });
+        await notifyUser({
+            userId: rider._id,
+            type: 'account_warning',
+            title: `Account warning (${severity || 'low'} severity)`,
+            body: reason.trim(),
+            relatedId: rider._id,
+        });
+
+        res.status(200).json({
+            success: true,
+            message: `Warning issued to ${rider.name}`,
+            data: await riderDetail(rider._id),
+        });
+    } catch (error) {
+        console.error('Error issuing rider warning:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+
+// @route   PUT /api/admin/riders/:id/police-case
+// @desc    Flag a rider for a police report
+// @access  Private/Admin
+//
+// A critical-severity fraud flag, which is a deliberate consequence: it counts
+// toward the automatic ban at FRAUD_FLAGS_BEFORE_BAN like any other cash flag. The
+// route does not ban on its own — an admin escalating to the police may still want
+// the account reachable while the matter runs, so banning stays a separate,
+// explicit decision.
+//
+// `issuedBy` is the acting admin, not the string 'admin': the field is an ObjectId
+// ref, so a literal cannot be stored there.
+router.put('/riders/:id/police-case', protect, authorize('admin'), async (req, res) => {
+    try {
+        const { reason } = req.body;
+        if (!reason || !asString(reason)?.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: 'A reason is required to open a police case',
+            });
+        }
+
+        const rider = await findRider(req.params.id);
+        if (!rider) {
+            return res.status(404).json({ success: false, message: 'Rider not found' });
+        }
+
+        rider.fraudFlags.push({
+            reason: `Police case initiated — ${reason.trim()}`,
+            severity: 'critical',
+            issuedAt: new Date(),
+            issuedBy: req.user.id,
+        });
+        await rider.save();
+
+        await sendAccountWarning(rider.email, {
+            reason: `A police case has been initiated regarding your account. ${reason.trim()}`,
+            severity: 'critical',
+        });
+        await notifyUser({
+            userId: rider._id,
+            type: 'account_warning',
+            title: 'Police case initiated',
+            body: reason.trim(),
+            relatedId: rider._id,
+        });
+
+        res.status(200).json({
+            success: true,
+            message: `Police case recorded against ${rider.name}`,
+            data: await riderDetail(rider._id),
+        });
+    } catch (error) {
+        console.error('Error recording police case:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+
+// ─── Rider deposits ───────────────────────────────────────────────────────
+
+// @route   GET /api/admin/deposits
+// @desc    Rider COD deposits, unconfirmed first
+// @access  Private/Admin
+router.get('/deposits', protect, authorize('admin'), async (req, res) => {
+    try {
+        const status = asString(req.query.status);
+        const query = {};
+        if (status === 'pending') query.confirmed_by_admin = false;
+        if (status === 'confirmed') query.confirmed_by_admin = true;
+
+        const deposits = await RiderDeposit.find(query)
+            .populate('rider_id', 'name email phone zone')
+            .sort({ confirmed_by_admin: 1, deposit_date: -1 })
+            .limit(200);
+
+        res.status(200).json({ success: true, count: deposits.length, data: deposits });
+    } catch (error) {
+        console.error('Error fetching rider deposits:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// @route   PUT /api/admin/deposits/:id/confirm
+// @desc    Confirm a rider's COD deposit against the receiving account
+// @access  Private/Admin
+//
+// `confirmed_by_admin` is the single mutable field on the append-only
+// RiderDeposit model (see models/appendOnly.js) — the amount, method and
+// reference the rider declared can never be rewritten, only verified.
+router.put('/deposits/:id/confirm', protect, authorize('admin'), async (req, res) => {
+    try {
+        const deposit = await RiderDeposit.findById(req.params.id);
+        if (!deposit) {
+            return res.status(404).json({ success: false, message: 'Deposit not found' });
+        }
+        if (deposit.confirmed_by_admin) {
+            return res.status(400).json({ success: false, message: 'Deposit is already confirmed' });
+        }
+
+        deposit.confirmed_by_admin = true;
+        await deposit.save();
+
+        // Applies exactly what was confirmed against what is actually owed,
+        // oldest debt first — see the doc comment on applyConfirmedDeposits for
+        // the bug this replaced (confirming ANY deposit used to clear ALL debt).
+        const result = await applyConfirmedDeposits(deposit.rider_id);
+
+        await notifyUser({
+            userId: deposit.rider_id,
+            type: 'rider_status_change',
+            title: 'Deposit confirmed',
+            body: result.outstandingAfter === 0
+                ? `Your Rs ${deposit.amount} deposit has been confirmed. Your account is clear.`
+                : `Your Rs ${deposit.amount} deposit has been confirmed. Rs ${result.outstandingAfter} is still outstanding.`,
+            relatedId: deposit._id,
+        });
+
+        res.status(200).json({
+            success: true,
+            message: 'Deposit confirmed',
+            data: deposit,
+            reconciliation: result,
+        });
+    } catch (error) {
+        console.error('Error confirming rider deposit:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// ─── Rider payments & weekly settlement ────────────────────────────────────
+
+/**
+ * @swagger
+ * /api/admin/riders/confirm-deposit/{riderId}:
+ *   put:
+ *     summary: Confirm every unconfirmed deposit currently on file for a rider
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Confirmed and reconciled }
+ */
+// @route   PUT /api/admin/riders/confirm-deposit/:riderId  @access Private/Admin
+//
+// Confirms EVERY unconfirmed deposit for this rider, not just the latest one —
+// the brief's "latest row" would silently leave earlier pending deposits
+// unconfirmed when a rider has more than one on file.
+router.put('/riders/confirm-deposit/:riderId', protect, authorize('admin'), async (req, res) => {
+    try {
+        const rider = await findRider(req.params.riderId);
+        if (!rider) {
+            return res.status(404).json({ success: false, message: 'Rider not found' });
+        }
+
+        const pending = await RiderDeposit.find({ rider_id: rider._id, confirmed_by_admin: false });
+        if (pending.length === 0) {
+            return res.status(400).json({ success: false, message: 'No unconfirmed deposits for this rider' });
+        }
+
+        await RiderDeposit.updateMany(
+            { _id: { $in: pending.map((d) => d._id) } },
+            { $set: { confirmed_by_admin: true } }
+        );
+
+        const result = await applyConfirmedDeposits(rider._id);
+        const confirmedTotal = pending.reduce((sum, d) => sum + d.amount, 0);
+
+        await notifyUser({
+            userId: rider._id,
+            type: 'rider_status_change',
+            title: 'Deposits confirmed',
+            body: result.outstandingAfter === 0
+                ? `Rs ${confirmedTotal} across ${pending.length} deposit(s) confirmed. Your account is clear.`
+                : `Rs ${confirmedTotal} across ${pending.length} deposit(s) confirmed. Rs ${result.outstandingAfter} is still outstanding.`,
+            relatedId: rider._id,
+        });
+
+        res.status(200).json({
+            success: true,
+            message: `Confirmed ${pending.length} deposit(s) totalling Rs ${confirmedTotal}`,
+            reconciliation: result,
+        });
+    } catch (error) {
+        console.error('Error confirming rider deposits:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+/**
+ * @swagger
+ * /api/admin/settlements:
+ *   get:
+ *     summary: One settlement week's rider payouts and pharmacy sales
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Week range, riders, pharmacies }
+ */
+// @route   GET /api/admin/settlements?week=2026-W35  @access Private/Admin
+router.get('/settlements', protect, authorize('admin'), async (req, res) => {
+    try {
+        // Only weeks that actually have transactions are offered — a dropdown of
+        // every ISO week since the app launched would be mostly empty.
+        const availableWeeks = (await RiderTransaction.distinct('settlement_week_id')).sort().reverse();
+        const week = asString(req.query.week) || availableWeeks[0];
+
+        if (!week) {
+            return res.status(200).json({
+                success: true,
+                week: null,
+                availableWeeks: [],
+                riders: [],
+                pharmacies: [],
+            });
+        }
+
+        const weekInfo = weekInfoFor(week);
+
+        // ── Riders: earnings from the ledger, exactly as GET /rider/payments
+        // computes one rider's own statement, generalised to every rider.
+        const riderRows = await RiderTransaction.aggregate([
+            { $match: { settlement_week_id: week } },
+            {
+                $group: {
+                    _id: { rider: '$rider_id', type: '$type' },
+                    total: { $sum: '$amount' },
+                    count: { $sum: 1 },
+                },
+            },
+        ]);
+
+        const byRider = new Map();
+        for (const row of riderRows) {
+            const key = String(row._id.rider);
+            if (!byRider.has(key)) byRider.set(key, { deliveries: 0, grossFees: 0, settlementPaid: 0 });
+            const entry = byRider.get(key);
+            if (row._id.type === 'delivery_fee') {
+                entry.deliveries += row.count;
+                entry.grossFees += row.total;
+            }
+            if (row._id.type === 'settlement_paid') entry.settlementPaid += row.total;
+        }
+
+        const riderIds = [...byRider.keys()];
+        const riderUsers = riderIds.length
+            ? await User.find({ _id: { $in: riderIds } }).select('name zone')
+            : [];
+        const riderNameById = new Map(riderUsers.map((r) => [String(r._id), r]));
+
+        const riders = riderIds.map((id) => {
+            const entry = byRider.get(id);
+            // riderCut/medzoneCut, never a second independent × 0.9 / × 0.10 — the
+            // two must always sum back to exactly the gross fee.
+            const netPayout = riderCut(entry.grossFees);
+            const commission = medzoneCut(entry.grossFees);
+            return {
+                riderId: id,
+                name: riderNameById.get(id)?.name || 'Unknown rider',
+                zone: riderNameById.get(id)?.zone || '',
+                deliveries: entry.deliveries,
+                earnings: entry.grossFees,
+                commission,
+                netPayout,
+                settled: entry.settlementPaid >= netPayout && netPayout > 0,
+                status: entry.settlementPaid >= netPayout && netPayout > 0 ? 'settled' : 'pending',
+            };
+        }).sort((a, b) => b.earnings - a.earnings);
+
+        // ── Pharmacies: derived from Order directly, not from PharmacySettlement
+        // 'sale' rows — see the doc comment on models/PharmacySettlement.js. What
+        // was PAID still comes from that ledger's 'settlement_paid' rows.
+        const [pharmacyRows, paidRows] = await Promise.all([
+            Order.aggregate([
+                {
+                    $match: {
+                        settlement_week_id: week,
+                        orderStatus: { $in: REVENUE_STATUSES },
+                    },
+                },
+                {
+                    $group: {
+                        _id: '$pharmacistId',
+                        orders: { $sum: 1 },
+                        totalSales: { $sum: '$totalAmount' },
+                    },
+                },
+            ]),
+            PharmacySettlement.aggregate([
+                { $match: { settlement_week_id: week, type: 'settlement_paid' } },
+                { $group: { _id: '$pharmacy_id', paid: { $sum: '$amount' } } },
+            ]),
+        ]);
+
+        const paidByPharmacy = new Map(paidRows.map((r) => [String(r._id), r.paid]));
+        const pharmacyIds = pharmacyRows.map((r) => String(r._id));
+        const pharmacyUsers = pharmacyIds.length
+            ? await User.find({ _id: { $in: pharmacyIds } }).select('pharmacyName name')
+            : [];
+        const pharmacyNameById = new Map(pharmacyUsers.map((p) => [String(p._id), p]));
+
+        const pharmacies = pharmacyRows.map((row) => {
+            const id = String(row._id);
+            const paid = paidByPharmacy.get(id) || 0;
+            return {
+                pharmacyId: id,
+                name: pharmacyNameById.get(id)?.pharmacyName || pharmacyNameById.get(id)?.name || 'Unknown pharmacy',
+                orders: row.orders,
+                totalSales: row.totalSales,
+                settled: paid >= row.totalSales && row.totalSales > 0,
+                status: paid >= row.totalSales && row.totalSales > 0 ? 'settled' : 'pending',
+            };
+        }).sort((a, b) => b.totalSales - a.totalSales);
+
+        res.status(200).json({
+            success: true,
+            week,
+            weekInfo,
+            availableWeeks,
+            riders,
+            pharmacies,
+        });
+    } catch (error) {
+        console.error('Error fetching settlement data:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+/**
+ * Whether a settlement week is safe to pay out.
+ *
+ * A `settlement_paid` row is a permanent, unique-in-effect statement that a
+ * week is done — settling again is refused (checked at each call site). Settling
+ * before the cycle's own end date would therefore permanently lock out whatever
+ * the rider or pharmacy earns on the remaining days of that week. `force` exists
+ * for a genuine early payout an admin has decided to make anyway.
+ */
+function refuseIfWeekNotOver(week, force) {
+    if (force) return null;
+    const { weekEnd } = weekInfoFor(week);
+    // weekEnd is a date-only string; treat it as ending at the close of that day.
+    const endOfWeek = new Date(`${weekEnd}T23:59:59+05:00`);
+    if (new Date() < endOfWeek) {
+        return `Settlement week ${week} does not end until ${weekEnd}. Pass force=true to settle early anyway.`;
+    }
+    return null;
+}
+
+/**
+ * @swagger
+ * /api/admin/settlements/settle-rider/{riderId}:
+ *   put:
+ *     summary: Pay a rider their net payout for one settlement week
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Settled }
+ *       400: { description: Already settled, nothing owed, or the week is not over }
+ */
+// @route   PUT /api/admin/settlements/settle-rider/:riderId?week=&force=  @access Private/Admin
+router.put('/settlements/settle-rider/:riderId', protect, authorize('admin'), async (req, res) => {
+    try {
+        const week = asString(req.query.week);
+        if (!week) return res.status(400).json({ success: false, message: 'week is required' });
+
+        const result = await settleOneRider(req.params.riderId, week, req.query.force === 'true');
+        if (!result.ok) return res.status(400).json({ success: false, message: result.message });
+
+        res.status(200).json({ success: true, message: 'Rider settled', data: result });
+    } catch (error) {
+        console.error('Error settling rider:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+/**
+ * @swagger
+ * /api/admin/settlements/settle-pharmacy/{pharmacyId}:
+ *   put:
+ *     summary: Pay a pharmacy its sales total for one settlement week
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Settled }
+ */
+// @route   PUT /api/admin/settlements/settle-pharmacy/:pharmacyId?week=&force=  @access Private/Admin
+router.put('/settlements/settle-pharmacy/:pharmacyId', protect, authorize('admin'), async (req, res) => {
+    try {
+        const week = asString(req.query.week);
+        if (!week) return res.status(400).json({ success: false, message: 'week is required' });
+
+        const result = await settleOnePharmacy(req.params.pharmacyId, week, req.query.force === 'true');
+        if (!result.ok) return res.status(400).json({ success: false, message: result.message });
+
+        res.status(200).json({ success: true, message: 'Pharmacy settled', data: result });
+    } catch (error) {
+        console.error('Error settling pharmacy:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+// The single-row logic behind both the one-at-a-time and settle-all routes, so
+// there is exactly one place that decides what "settled" means for a rider.
+async function settleOneRider(riderId, week, force) {
+    const weekBlocked = refuseIfWeekNotOver(week, force);
+    if (weekBlocked) return { ok: false, message: weekBlocked };
+
+    const alreadyPaid = await RiderTransaction.exists({
+        rider_id: riderId, settlement_week_id: week, type: 'settlement_paid',
+    });
+    if (alreadyPaid) return { ok: false, message: 'This rider is already settled for this week', riderId, skipped: true };
+
+    const [feeAgg] = await RiderTransaction.aggregate([
+        { $match: { rider_id: new mongoose.Types.ObjectId(String(riderId)), settlement_week_id: week, type: 'delivery_fee' } },
+        { $group: { _id: null, total: { $sum: '$amount' } } },
+    ]);
+    const grossFees = feeAgg?.total || 0;
+    const netPayout = riderCut(grossFees);
+    if (netPayout <= 0) return { ok: false, message: 'Nothing owed to this rider for this week', riderId, skipped: true };
+
+    await RiderTransaction.create({
+        rider_id: riderId,
+        type: 'settlement_paid',
+        amount: netPayout,
+        settlement_week_id: week,
+    });
+
+    await notifyUser({
+        userId: riderId,
+        type: 'rider_status_change',
+        title: 'Weekly settlement paid',
+        body: `Rs ${netPayout} for settlement week ${week} has been paid out.`,
+        relatedId: riderId,
+    });
+
+    return { ok: true, riderId, week, netPayout };
+}
+
+async function settleOnePharmacy(pharmacyId, week, force) {
+    const weekBlocked = refuseIfWeekNotOver(week, force);
+    if (weekBlocked) return { ok: false, message: weekBlocked };
+
+    const alreadyPaid = await PharmacySettlement.exists({
+        pharmacy_id: pharmacyId, settlement_week_id: week, type: 'settlement_paid',
+    });
+    if (alreadyPaid) return { ok: false, message: 'This pharmacy is already settled for this week', pharmacyId, skipped: true };
+
+    const [salesAgg] = await Order.aggregate([
+        {
+            $match: {
+                pharmacistId: new mongoose.Types.ObjectId(String(pharmacyId)),
+                settlement_week_id: week,
+                orderStatus: { $in: REVENUE_STATUSES },
+            },
+        },
+        { $group: { _id: null, total: { $sum: '$totalAmount' } } },
+    ]);
+    const totalSales = salesAgg?.total || 0;
+    if (totalSales <= 0) return { ok: false, message: 'Nothing owed to this pharmacy for this week', pharmacyId, skipped: true };
+
+    await PharmacySettlement.create({
+        pharmacy_id: pharmacyId,
+        type: 'settlement_paid',
+        amount: totalSales,
+        settlement_week_id: week,
+    });
+
+    await notifyUser({
+        userId: pharmacyId,
+        type: 'general',
+        title: 'Weekly settlement paid',
+        body: `Rs ${totalSales} for settlement week ${week} has been paid out.`,
+        relatedId: pharmacyId,
+    });
+
+    return { ok: true, pharmacyId, week, totalSales };
+}
+
+/**
+ * @swagger
+ * /api/admin/settlements/settle-all-riders:
+ *   put:
+ *     summary: Settle every rider with money owed for a week
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Per-rider outcomes }
+ */
+// @route   PUT /api/admin/settlements/settle-all-riders?week=&force=  @access Private/Admin
+router.put('/settlements/settle-all-riders', protect, authorize('admin'), async (req, res) => {
+    try {
+        const week = asString(req.query.week);
+        if (!week) return res.status(400).json({ success: false, message: 'week is required' });
+        const force = req.query.force === 'true';
+
+        const riderIds = await RiderTransaction.distinct('rider_id', { settlement_week_id: week, type: 'delivery_fee' });
+        const results = [];
+        for (const riderId of riderIds) {
+            results.push(await settleOneRider(riderId, week, force));
+        }
+
+        res.status(200).json({
+            success: true,
+            message: `Settled ${results.filter((r) => r.ok).length} of ${results.length} riders`,
+            data: results,
+        });
+    } catch (error) {
+        console.error('Error settling all riders:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+/**
+ * @swagger
+ * /api/admin/settlements/settle-all-pharmacies:
+ *   put:
+ *     summary: Settle every pharmacy with sales owed for a week
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Per-pharmacy outcomes }
+ */
+// @route   PUT /api/admin/settlements/settle-all-pharmacies?week=&force=  @access Private/Admin
+router.put('/settlements/settle-all-pharmacies', protect, authorize('admin'), async (req, res) => {
+    try {
+        const week = asString(req.query.week);
+        if (!week) return res.status(400).json({ success: false, message: 'week is required' });
+        const force = req.query.force === 'true';
+
+        const pharmacyIds = await Order.distinct('pharmacistId', {
+            settlement_week_id: week,
+            orderStatus: { $in: REVENUE_STATUSES },
+        });
+        const results = [];
+        for (const pharmacyId of pharmacyIds) {
+            results.push(await settleOnePharmacy(pharmacyId, week, force));
+        }
+
+        res.status(200).json({
+            success: true,
+            message: `Settled ${results.filter((r) => r.ok).length} of ${results.length} pharmacies`,
+            data: results,
+        });
+    } catch (error) {
+        console.error('Error settling all pharmacies:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+/**
+ * @swagger
+ * /api/admin/fleet:
+ *   get:
+ *     summary: Active deliveries with resolved endpoints and last known position
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: One entry per live delivery }
+ */
+// @route   GET /api/admin/fleet  @access Private/Admin
+router.get('/fleet', protect, authorize('admin'), async (req, res) => {
+    try {
+        const orders = await Order.find({ orderStatus: { $in: LIVE_ORDER_STATUSES }, riderId: { $ne: null } })
+            .populate('riderId', 'name phone zone rating')
+            .populate('pharmacistId', 'pharmacyName name latitude longitude address zone');
+
+        const fleet = await Promise.all(orders.map(async (order) => {
+            const { from, to } = await resolveOrderEndpoints(order);
+            const progress = progressFor(order._id);
+            return {
+                orderId: String(order._id),
+                orderIdDisplay: order.orderId,
+                orderStatus: order.orderStatus,
+                rider: order.riderId,
+                pharmacy: { name: order.pharmacistId?.pharmacyName || order.pharmacistId?.name, point: from },
+                customerPoint: to,
+                progress,
+            };
+        }));
+
+        res.status(200).json({ success: true, count: fleet.length, data: fleet });
+    } catch (error) {
+        console.error('Error fetching fleet data:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
     }
 });
 

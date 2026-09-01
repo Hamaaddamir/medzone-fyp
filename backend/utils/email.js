@@ -108,6 +108,12 @@ export const sendOrderStatusUpdate = async (userEmail, orderId, newStatus) => {
         Delivered: '#10b981',
         Rejected: '#ef4444',
     };
+    // Relabelled for the reader, not the stored value: 'Dispatched' already means
+    // "the rider has it and is on the road" everywhere else in the app.
+    const statusLabels = {
+        Dispatched: 'Out for Delivery',
+    };
+    const displayStatus = statusLabels[newStatus] || newStatus;
 
     const html = `
         <div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:auto;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden;">
@@ -119,7 +125,7 @@ export const sendOrderStatusUpdate = async (userEmail, orderId, newStatus) => {
                 <p>Dear Customer,</p>
                 <p>Your order <strong>${orderId}</strong> has been updated.</p>
                 <div style="display:inline-block;background:${statusColors[newStatus] || '#6b7280'};color:#fff;padding:10px 24px;border-radius:20px;font-size:18px;font-weight:bold;margin:16px 0;">
-                    ${newStatus}
+                    ${displayStatus}
                 </div>
                 <p>Thank you for shopping with MeDZone!</p>
                 <p style="margin-top:24px;color:#6b7280;font-size:13px;">This is an automated email from MeDZone. Please do not reply.</p>

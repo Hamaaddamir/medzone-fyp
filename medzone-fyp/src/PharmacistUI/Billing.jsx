@@ -341,7 +341,7 @@ const Billing = () => {
     }
 
     const isActive = billingInfo?.subscriptionStatus === 'active';
-    const planName = billingInfo?.subscriptionPlan === 'premium' ? 'Annual' : 'Basic Monthly';
+    const planName = billingInfo?.subscriptionPlan === 'yearly' ? 'Annual' : 'Basic Monthly';
     const expiryDate = billingInfo?.subscriptionExpiry || billingInfo?.expiryDate;
 
     // Build payment history — prefer server data, else derive from active subscription
@@ -351,7 +351,7 @@ const Billing = () => {
             ? [{
                 date: new Date().toISOString(),
                 description: `${planName} Subscription`,
-                amount: billingInfo?.subscriptionPlan === 'premium' ? 25000 : 1000,
+                amount: billingInfo?.subscriptionPlan === 'yearly' ? 25000 : 1000,
                 status: 'COMPLETED',
             }]
             : []);

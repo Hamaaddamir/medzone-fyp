@@ -1,15 +1,15 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../context/AuthContext.jsx"; // ✅ Fixed .jsx
 import { useCart } from "../../context/CartContext.jsx";
 import MedicineSearch from "./medicinesearch";
 import UserDropdown from "./UserDropdown";
+import CartDropdown from "./CartDropdown";
 import "./header.css";
 
 function Header() {
   const { user, isAuthenticated } = useAuth();
-  const { activePharmacyId, activeCart, getCartItemCount, getCartTotal, removeFromCart } = useCart();
-  const navigate = useNavigate();
+  const { activePharmacyId, getCartItemCount } = useCart();
   const [showDropdown, setShowDropdown] = useState(false);
   const dropdownRef = useRef(null);
   const togglerRef = useRef(null);
@@ -124,72 +124,10 @@ function Header() {
             {showCartDropdown && (
               <div
                 ref={cartDropdownRef}
-                style={{
-                  position: "absolute",
-                  top: "calc(100% + 8px)",
-                  right: 0,
-                  background: "#fff",
-                  color: "#111827",
-                  borderRadius: "12px",
-                  boxShadow: "0 12px 32px rgba(0,0,0,0.2)",
-                  width: "320px",
-                  maxWidth: "90vw",
-                  maxHeight: "70vh",
-                  overflowY: "auto",
-                  padding: "16px",
-                  zIndex: 1000,
-                }}
+                className="cart-dropdown-wrapper"
+                onClick={() => setShowCartDropdown(false)}
               >
-                <h4 style={{ margin: "0 0 12px", fontSize: "1rem", fontWeight: 800 }}>
-                  {activeCart ? activeCart.pharmacyName : "Your Cart"}
-                </h4>
-                {!activeCart || activeCart.items.length === 0 ? (
-                  <p style={{ color: "#9ca3af", fontSize: "0.9rem", margin: 0 }}>Your cart is empty.</p>
-                ) : (
-                  <>
-                    {activeCart.items.map((item) => (
-                      <div
-                        key={item.medicineId}
-                        style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: "1px solid #f3f4f6", fontSize: "0.85rem" }}
-                      >
-                        <div>
-                          <div style={{ fontWeight: 600 }}>{item.name}</div>
-                          <div style={{ color: "#6b7280" }}>
-                            {item.quantity} × Rs. {item.price} = Rs. {item.quantity * item.price}
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => removeFromCart(activePharmacyId, item.medicineId)}
-                          style={{ background: "none", border: "none", color: "#dc2626", cursor: "pointer", fontWeight: 700 }}
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ))}
-                    <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, margin: "12px 0" }}>
-                      <span>Total</span>
-                      <span>Rs. {getCartTotal(activePharmacyId)}</span>
-                    </div>
-                    <button
-                      onClick={() => {
-                        setShowCartDropdown(false);
-                        navigate(`/checkout/${activePharmacyId}`);
-                      }}
-                      style={{
-                        width: "100%",
-                        background: "linear-gradient(135deg,#059669,#10b981)",
-                        color: "#fff",
-                        border: "none",
-                        borderRadius: "8px",
-                        padding: "10px",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Checkout
-                    </button>
-                  </>
-                )}
+                <CartDropdown onClose={() => setShowCartDropdown(false)} />
               </div>
             )}
           </div>

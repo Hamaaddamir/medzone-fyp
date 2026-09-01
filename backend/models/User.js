@@ -27,7 +27,7 @@ const userSchema = new mongoose.Schema(
         },
         role: {
             type: String,
-            enum: ['user', 'pharmacist', 'admin', 'ceo', 'cashier'],
+            enum: ['user', 'pharmacist', 'admin', 'ceo', 'cashier', 'rider'],
             default: 'user',
         },
         isApproved: {
@@ -68,13 +68,23 @@ const userSchema = new mongoose.Schema(
                 return this.role === 'pharmacist' && !this.parentId;
             },
         },
-        // Verification documents uploaded by pharmacists during signup
+        // Verification documents uploaded during signup.
+        //
+        // Shared by pharmacists and riders rather than split into two subdocs:
+        // `license`, `cnicFront` and `cnicBack` mean the same thing for both, and
+        // reusing them means the guarded /uploads/documents/:filename route in
+        // server.js, the admin document viewer and mediaUrl() all keep working
+        // with no per-role branching. The rider-only fields are marked below.
         documents: {
             license: { type: String, default: null },
             cnicFront: { type: String, default: null },
             cnicBack: { type: String, default: null },
             pharmacyPhoto: { type: String, default: null },
             degree: { type: String, default: null },
+            // Rider-only.
+            bikeRegistration: { type: String, default: null },
+            guarantorCnic: { type: String, default: null },
+            riderPhoto: { type: String, default: null },
         },
         // Reason provided by admin when rejecting a pharmacist application
         rejectionReason: {
@@ -82,8 +92,10 @@ const userSchema = new mongoose.Schema(
             default: '',
         },
         // ─── Admin enforcement: warning → suspension → permanent ban ────────
-        // Applies to approved pharmacies (pharmacist / ceo). A ban overrides a
-        // suspension; neither ever changes isApproved.
+        // Applies to approved pharmacies (pharmacist / ceo) and, since the rider
+        // review system, to riders' SERVICE QUALITY. Riders' cash-handling record
+        // stays in the separate `fraudFlags` array below — see the note there.
+        // A ban overrides a suspension; neither ever changes isApproved.
         warnings: [{
             reason: {
                 type: String,
@@ -113,6 +125,13 @@ const userSchema = new mongoose.Schema(
         suspensionReason: {
             type: String,
             default: '',
+        },
+        // When set, the suspension is time-limited and the 10-minute sweep in
+        // utils/depositChecker.js lifts it once this passes. Left unset by the
+        // admin routes, which suspend indefinitely until a human unsuspends —
+        // only the automated rating policy issues a timed one.
+        suspendedUntil: {
+            type: Date,
         },
         isBanned: {
             type: Boolean,
@@ -160,10 +179,13 @@ const userSchema = new mongoose.Schema(
             type: String,
             default: '11:00 PM',
         },
-        // Subscription fields for pharmacists
+        // Subscription fields for pharmacists/CEOs. subscriptionPlan is the plan
+        // TYPE (monthly/yearly billing period) — kept distinct from
+        // subscriptionStatus below, which is the lifecycle state that
+        // middleware/subscriptionGate.js actually gates paid features on.
         subscriptionPlan: {
             type: String,
-            enum: ['free', 'basic', 'premium'],
+            enum: ['free', 'monthly', 'yearly'],
             default: 'free',
         },
         subscriptionStatus: {
@@ -200,7 +222,7 @@ const userSchema = new mongoose.Schema(
                 },
                 plan: {
                     type: String,
-                    enum: ['basic', 'premium'],
+                    enum: ['monthly', 'yearly'],
                     required: true,
                 },
                 status: {
@@ -226,11 +248,110 @@ const userSchema = new mongoose.Schema(
         }, // Cashier → Manager(pharmacist)._id, Manager → CEO._id
         isActive: {
             type: Boolean,
-            default: true,
+            // A cashier is active the moment their manager creates them, so this
+            // has to stay true by default for every existing role. A rider is the
+            // exception: they self-register and must not be dispatchable until an
+            // admin approves them, so they start inactive and /approve turns this on.
+            default: function () {
+                return this.role !== 'rider';
+            },
         }, // manager can deactivate a cashier
         branchName: {
             type: String,
         }, // e.g. "D-Watson Gulberg Branch"
+
+        // ─── Rider fields (role: 'rider') ───────────────────────────────────
+        // Personal details reuse `name`, `email`, `password`, `phone` and
+        // `address` above; documents live in the shared `documents` subdoc.
+
+        // Riders handle other people's cash, so a guarantor is required at signup.
+        guarantorPhone: {
+            type: String,
+            default: '',
+        },
+        // Payout destinations. At least one is required at signup — enforced in
+        // routes/rider.js rather than here, because "one of these three" is not
+        // expressible as a per-field `required`.
+        bankAccount: {
+            type: String,
+            default: '',
+        },
+        jazzCash: {
+            type: String,
+            default: '',
+        },
+        easyPaisa: {
+            type: String,
+            default: '',
+        },
+        vehicleType: {
+            type: String,
+            enum: ['bike', 'scooter', 'car'],
+        },
+        zone: {
+            type: String,
+            default: '',
+        }, // delivery area, e.g. 'DHA', 'Gulberg', 'Model Town'
+        riderStatus: {
+            type: String,
+            enum: ['offline', 'online', 'on-delivery'],
+            default: 'offline',
+        },
+        // Deliberately separate from `warnings` above. A fraud flag is about cash
+        // handling — an unremitted COD deposit, a suspicious return — and feeds
+        // the rider's risk profile, whereas `warnings` is generic account
+        // enforcement and, for a rider, service quality. Merging them would make
+        // "how many times has this rider been caught short on cash?" unanswerable,
+        // and would let three bad reviews trip the 3-flag automatic ban.
+        fraudFlags: [{
+            reason: {
+                type: String,
+                required: true,
+            },
+            severity: {
+                type: String,
+                // 'critical' is reserved for a police case — the only flag a human
+                // admin raises knowing it will also count toward the automatic ban.
+                enum: ['low', 'medium', 'high', 'critical'],
+                default: 'low',
+            },
+            issuedAt: {
+                type: Date,
+                default: Date.now,
+            },
+            issuedBy: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: 'User',
+            },
+        }],
+        // A cache of the RiderReview aggregate, not an independent counter. Both
+        // fields are recomputed from scratch by utils/riderRating.js on every
+        // review write or deletion, so an admin removing a bogus review restores
+        // the average exactly — which an incremental running total cannot do.
+        rating: {
+            type: Number,
+            default: 0,
+            min: 0,
+            max: 5,
+        },
+        totalReviews: {
+            type: Number,
+            default: 0,
+        },
+        // When the automated low-rating policy last warned this rider. Enforces
+        // the cooldown that stops one bad stretch from producing a warning per
+        // review — three of which would suspend them within minutes.
+        ratingWarnedAt: {
+            type: Date,
+        },
+        totalDeliveries: {
+            type: Number,
+            default: 0,
+        },
+        totalEarnings: {
+            type: Number,
+            default: 0,
+        },
     },
     {
         timestamps: true,
@@ -239,6 +360,13 @@ const userSchema = new mongoose.Schema(
 
 // Fast lookup for cashiers by their manager/branch (parentId, role)
 userSchema.index({ parentId: 1, role: 1 });
+
+// Drives the admin Riders list, which always filters by role and usually by zone.
+// NOTE: `phone` deliberately has NO unique index. Every pre-existing user row has
+// phone: '' (the schema default), so building one would fail instantly on
+// duplicates. Rider phone uniqueness is enforced in routes/rider.js, scoped to
+// role: 'rider'.
+userSchema.index({ role: 1, zone: 1 });
 
 // Hash password before saving
 userSchema.pre('save', async function (next) {

@@ -1,0 +1,57 @@
+/* ============================================================
+   RiderTrackingMap — .rtm-* prefix, admin fleet view
+   ============================================================ */
+
+.rtm-map-wrap {
+    margin-top: 16px;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid #e5e7eb;
+}
+
+.rtm-map {
+    height: 70vh;
+    min-height: 420px;
+    width: 100%;
+}
+
+.rtm-pin {
+    background: transparent;
+    border: none;
+}
+
+.rtm-pin-dot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    font-size: 15px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    border: 2px solid #fff;
+}
+
+.rtm-popup {
+    font-size: 0.85rem;
+    line-height: 1.6;
+    min-width: 160px;
+}
+
+.rtm-popup-title {
+    font-weight: 800;
+    color: #111827;
+    margin-bottom: 3px;
+}
+
+.rtm-popup-link {
+    display: inline-block;
+    margin-top: 6px;
+    color: #059669;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.rtm-popup-link:hover {
+    text-decoration: underline;
+}

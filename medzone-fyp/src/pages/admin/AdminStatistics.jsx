@@ -29,25 +29,39 @@ function AdminStatistics() {
         } catch {
             // Fallback: calculate everything from existing endpoints
             try {
-                const res = await api.get('/auth/users');
-                const allUsers = res.data?.data || [];
+                const [usersRes, branchRequestsRes] = await Promise.allSettled([
+                    api.get('/auth/users'),
+                    api.get('/branch-requests'),
+                ]);
+                const allUsers = usersRes.status === 'fulfilled' ? (usersRes.value.data?.data || []) : [];
+                const branchRequests = branchRequestsRes.status === 'fulfilled' ? (branchRequestsRes.value.data?.data || []) : [];
 
-                const pharmacists = allUsers.filter(u => u.role === 'pharmacist');
+                // A "pharmacy" account is either an independent pharmacist signup or
+                // a CEO (large-scale) signup — both go through the same admin
+                // approval queue. Filtering on role === 'pharmacist' alone silently
+                // dropped every pending (and approved) CEO from this page.
+                const pharmacists = allUsers.filter(u => u.role === 'pharmacist' || u.role === 'ceo');
                 const normalUsers = allUsers.filter(u => u.role === 'user');
                 const pending = pharmacists.filter(p => !p.isApproved);
                 const approved = pharmacists.filter(p => p.isApproved);
 
+                // A branch request (a CEO asking to open a new branch + manager) is
+                // a separate queue entirely (backend/models/BranchRequest.js) and
+                // never becomes a User until an admin approves it, so it was
+                // invisible here regardless of the User filter above.
+                const pendingBranchRequests = branchRequests.filter(r => ['pending', 'resubmit_required'].includes(r.status));
+
                 setStats({
                     totalUsers: normalUsers.length,
                     totalPharmacists: pharmacists.length,
-                    pendingApprovals: pending.length,
+                    pendingApprovals: pending.length + pendingBranchRequests.length,
                     approvedPharmacists: approved.length,
                     totalRevenue: 0, // TODO: wire up orders endpoint later
                     activeSubscriptions: approved.length,
                     subscriptionBreakdown: {
                         free: approved.filter(p => !p.subscriptionPlan || p.subscriptionPlan === 'free').length,
-                        basic: approved.filter(p => p.subscriptionPlan === 'basic').length,
-                        premium: approved.filter(p => p.subscriptionPlan === 'premium').length
+                        monthly: approved.filter(p => p.subscriptionPlan === 'monthly').length,
+                        yearly: approved.filter(p => p.subscriptionPlan === 'yearly').length
                     },
                     recentActivity: approved
                         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
@@ -149,12 +163,12 @@ function AdminStatistics() {
                             <span className="plan-count">{stats?.subscriptionBreakdown?.free || 0}</span>
                         </div>
                         <div className="subscription-item">
-                            <span className="plan-name">Basic Plan</span>
-                            <span className="plan-count">{stats?.subscriptionBreakdown?.basic || 0}</span>
+                            <span className="plan-name">Monthly Plan</span>
+                            <span className="plan-count">{stats?.subscriptionBreakdown?.monthly || 0}</span>
                         </div>
                         <div className="subscription-item">
-                            <span className="plan-name">Premium Plan</span>
-                            <span className="plan-count">{stats?.subscriptionBreakdown?.premium || 0}</span>
+                            <span className="plan-name">Yearly Plan</span>
+                            <span className="plan-count">{stats?.subscriptionBreakdown?.yearly || 0}</span>
                         </div>
                     </div>
                 </div>

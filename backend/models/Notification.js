@@ -30,6 +30,31 @@ const notificationSchema = new mongoose.Schema(
                 // Admin enforcement, so a warning reaches the notification bell
                 // and not just the dashboard banner + email.
                 'account_warning',
+                // Rider onboarding decisions. These must be listed here or
+                // notifyUser() swallows the validation error and the rider is
+                // never told — it reports failure as a boolean, not a throw.
+                // A rider fraud flag reuses 'account_warning' above.
+                'rider_approved',
+                'rider_rejected',
+                'rider_resubmit_required',
+                'rider_status_change',
+                // Delivery workflow. 'delivery_otp' goes to the customer and
+                // 'return_otp' to the pharmacy manager — the rider is never sent
+                // either, since obtaining the code from the other party is the
+                // whole point of it.
+                'rider_order_offer',
+                'rider_offer_expired',
+                'delivery_otp',
+                'return_otp',
+                'order_returned',
+                // Deposit deadline escalation.
+                'rider_deposit_due',
+                'rider_deposit_overdue',
+                'rider_issue_reported',
+                // Reviews and the phone-sharing consent prompt. A service-quality
+                // warning reuses 'account_warning' above, as the fraud flag does.
+                'rider_review_received',
+                'rider_contact_request',
             ],
             required: true,
         },

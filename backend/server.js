@@ -28,8 +28,10 @@ import cashierRoutes from './routes/cashier.js';
 import employeesRoutes from './routes/employees.js';
 import ceoRoutes from './routes/ceo.js';
 import branchRequestsRoutes from './routes/branchRequests.js';
+import riderRoutes from './routes/rider.js';
 import { initSocket } from './socket.js';
 import { startExpiryChecker } from './utils/expiryChecker.js';
+import { startDepositChecker } from './utils/depositChecker.js';
 import swaggerSpec from './swagger.js';
 
 // Load env vars
@@ -38,7 +40,13 @@ dotenv.config();
 // Connect to database, then schedule the nightly expiry sweep. connectDB()
 // exits the process on failure, so the cron only ever starts against a live
 // connection — and only once, since this module is evaluated a single time.
-connectDB().then(() => startExpiryChecker());
+connectDB().then(() => {
+    startExpiryChecker();
+    // Reclaims expired rider offers and escalates overdue COD deposits. Both are
+    // reconciliations driven by stored timestamps, so starting late or restarting
+    // mid-cycle loses nothing.
+    startDepositChecker();
+});
 
 const app = express();
 
@@ -190,8 +198,9 @@ app.get(
 );
 
 // Verification documents: the account they belong to, or an admin. These are
-// CNIC scans, pharmacy licenses and degree certificates — the most sensitive
-// files the platform stores, and until now the most openly served.
+// CNIC scans, pharmacy licenses, degree certificates and rider/guarantor CNICs —
+// the most sensitive files the platform stores, and until now the most openly
+// served. Rider documents share this folder precisely so they inherit this guard.
 app.get(
     '/uploads/documents/:filename',
     protect,
@@ -207,6 +216,11 @@ app.get(
                 { 'documents.cnicBack': url },
                 { 'documents.pharmacyPhoto': url },
                 { 'documents.degree': url },
+                // Rider-only slots. Without these a rider gets a 403 on their own
+                // uploads (admins pass via the role check above).
+                { 'documents.bikeRegistration': url },
+                { 'documents.guarantorCnic': url },
+                { 'documents.riderPhoto': url },
             ],
         });
         // A CEO's branch request holds its manager's documents in an array rather
@@ -293,6 +307,7 @@ app.use('/api/cashier', cashierRoutes);
 app.use('/api/employees', employeesRoutes);
 app.use('/api/ceo', ceoRoutes);
 app.use('/api/branch-requests', branchRequestsRoutes);
+app.use('/api/rider', riderRoutes);
 
 // ✅ Health check endpoint
 app.get('/', (req, res) => {

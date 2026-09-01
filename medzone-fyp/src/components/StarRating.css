@@ -1,0 +1,52 @@
+/* ============================================================
+   StarRating — shared five-star display / input
+   ============================================================
+   These rules already existed in pages/medzone/user-pharmacies.css, where the
+   component used to live. They are repeated here (identically) so the component
+   works on pages that do not load that sheet — the rider profile, the admin rider
+   modal, the customer review popup. Identical declarations mean load order does
+   not matter and PharmacyDetail renders exactly as before.
+
+   The one addition is `.star-icon.interactive:focus-visible`: the promoted
+   component is keyboard-operable, which the original was not, so the focused star
+   needs to be visible.
+   ============================================================ */
+
+.review-stars {
+    display: inline-flex;
+    gap: 2px;
+    align-items: center;
+}
+
+.star-icon {
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.star-icon.filled {
+    color: #fbbf24;
+}
+
+.star-icon.empty {
+    color: #d1d5db;
+}
+
+.star-icon.interactive {
+    cursor: pointer;
+    transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.star-icon.interactive:hover {
+    transform: scale(1.2);
+}
+
+.star-icon.interactive:focus-visible {
+    outline: 2px solid #10b981;
+    outline-offset: 2px;
+    border-radius: 3px;
+}
+
+.star-icon.large {
+    font-size: 1.6rem;
+    padding: 2px;
+}

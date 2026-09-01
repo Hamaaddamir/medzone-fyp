@@ -13,21 +13,28 @@ const PaymentSuccess = () => {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
 
-  const isPharmacist = user?.role === 'pharmacist';
-  const isAdmin = user?.role === 'admin';
-  const isCeo = user?.role === 'ceo';
+  // The backend stamps ?role= onto both success_url and cancel_url, so the
+  // role is known even on a fresh page load before AuthContext's /auth/me
+  // round-trip resolves. Auth context is still the source of truth once it
+  // loads — the query param only covers that brief gap.
+  const role = user?.role || searchParams.get('role') || 'user';
+  const isPharmacist = role === 'pharmacist';
+  const isAdmin = role === 'admin';
+  const isCeo = role === 'ceo';
+  const isCashier = role === 'cashier';
 
   const getHomePath = () => {
     if (isPharmacist) return '/pharmacist/dashboard';
     if (isCeo) return '/ceo/dashboard';
     if (isAdmin) return '/admin/dashboard';
+    if (isCashier) return '/cashier';
     // The customer home is registered at '/medzone' in App.jsx — there is no
     // '/medzone/home' route, so that path falls through to the '*' NotFound.
     return '/medzone';
   };
 
   const getPrimaryLabel = () => {
-    if (isPharmacist || isCeo || isAdmin) return 'Go to Dashboard';
+    if (isPharmacist || isCeo || isAdmin || isCashier) return 'Go to Dashboard';
     return 'Go to Home';
   };
 
@@ -74,8 +81,21 @@ const PaymentSuccess = () => {
 
   const isPaid = status?.status === 'paid' || status?.status === 'complete' || status?.status === 'no_payment_required';
 
-  // Show Track Order button ONLY for customer medicine orders (not pharmacist)
-  const showTrackOrder = status?.mode === 'payment' && !isPharmacist;
+  // A subscription extension/upgrade is now a one-time charge (mode:
+  // 'payment'), same as a medicine order — so `mode` alone can no longer
+  // distinguish them. orderType (from the session's own metadata) can.
+  const isSubscriptionPurchase = status?.orderType === 'subscription';
+  const showTrackOrder = status?.orderType === 'medicine';
+
+  const subscriptionHeading = {
+    extension: 'Subscription Extended!',
+    upgrade: 'Plan Upgraded!',
+  }[status?.checkoutKind] || 'Subscription Activated!';
+
+  const subscriptionSubtext = {
+    extension: 'Your current plan has been extended.',
+    upgrade: 'Your plan has been upgraded.',
+  }[status?.checkoutKind] || 'Your pharmacy subscription is now active.';
 
   // Format expiry date for pharmacist subscription summary
   const formatExpiry = (dateStr) => {
@@ -88,8 +108,8 @@ const PaymentSuccess = () => {
   // Format plan name for display
   const formatPlanName = (plan) => {
     if (!plan) return '—';
-    if (plan === 'premium') return 'Annual';
-    if (plan === 'basic') return 'Basic Monthly';
+    if (plan === 'yearly') return 'Annual';
+    if (plan === 'monthly') return 'Monthly';
     return plan.charAt(0).toUpperCase() + plan.slice(1);
   };
 
@@ -109,17 +129,15 @@ const PaymentSuccess = () => {
           <>
             <div style={{ fontSize: '56px', marginBottom: '16px' }}>✅</div>
             <h2 style={{ margin: '0 0 8px', color: '#059669' }}>
-              {isPharmacist ? 'Subscription Activated!' : 'Payment Successful!'}
+              {isSubscriptionPurchase ? subscriptionHeading : 'Payment Successful!'}
             </h2>
             <p style={{ color: '#6b7280', marginBottom: '24px' }}>
-              {isPharmacist
-                ? 'Your pharmacy subscription is now active.'
-                : status?.mode === 'subscription'
-                  ? 'Your subscription has been activated.'
-                  : 'Thank you for your purchase! Your order is being processed.'}
+              {isSubscriptionPurchase
+                ? subscriptionSubtext
+                : 'Thank you for your purchase! Your order is being processed.'}
             </p>
             <div style={{ background: '#f3f4f6', borderRadius: '8px', padding: '16px', marginBottom: '24px', textAlign: 'left' }}>
-              {isPharmacist ? (
+              {isSubscriptionPurchase ? (
                 <>
                   <p style={{ margin: '0 0 8px', fontSize: '0.9rem', color: '#374151' }}>
                     <strong>Subscription Summary</strong>

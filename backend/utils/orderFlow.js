@@ -4,11 +4,16 @@ import User from '../models/User.js';
 // Once an order reaches a terminal state it cannot be transitioned again —
 // prevents e.g. a Delivered order being moved back to Pending, a Rejected order
 // being reopened, or a collected pickup order being marked picked up twice.
-export const TERMINAL_ORDER_STATUSES = ['Delivered', 'Rejected', 'picked_up'];
+// 'Returned' is terminal too: the customer refused the order, the medicines went
+// back on the shelf and the rider owes nothing for it. Reopening one would either
+// re-charge the customer or re-credit the stock.
+export const TERMINAL_ORDER_STATUSES = ['Delivered', 'Rejected', 'picked_up', 'Returned'];
 
 // Statuses that count as realised revenue. Pickup orders finish at 'picked_up'
 // rather than 'Delivered', so every revenue query must consider both or pickup
 // sales silently vanish from the CEO dashboard and the pharmacist's Billing page.
+//
+// 'Returned' is deliberately absent — a refused delivery earns nobody anything.
 export const REVENUE_STATUSES = ['Delivered', 'picked_up'];
 
 // The pickup flow is strictly ordered:
@@ -22,18 +27,23 @@ export const PICKUP_NEXT = {
     ready_for_pickup: ['picked_up'],
 };
 
-// The delivery flow, deliberately looser than PICKUP_NEXT: a manager may dispatch
-// straight from Confirmed, skipping the cashier hand-off, which is an established
-// part of the workflow. What this DOES close is the jump out of Pending — an
-// unaccepted order could previously be marked Delivered in one call, which both
-// skipped the accept step and booked revenue for an order nobody had looked at.
+// The delivery flow. 'Dispatched' is reachable ONLY from 'Ready' — a manager
+// used to be able to dispatch straight from Confirmed/Assigned/Preparing,
+// skipping the cashier's own prepare/ready hand-off entirely, so an order
+// could be marked dispatched (and a rider sent) before the cashier had even
+// started preparing it. What was already closed, and stays closed: the jump
+// out of Pending — an unaccepted order could previously be marked Delivered
+// in one call, which both skipped the accept step and booked revenue for an
+// order nobody had looked at.
 export const ONLINE_NEXT = {
     Pending: ['Confirmed', 'Rejected'],
-    Confirmed: ['Assigned', 'Preparing', 'Ready', 'Dispatched', 'Rejected'],
-    Assigned: ['Preparing', 'Ready', 'Dispatched', 'Rejected'],
-    Preparing: ['Ready', 'Dispatched', 'Rejected'],
+    Confirmed: ['Assigned', 'Preparing', 'Ready', 'Rejected'],
+    Assigned: ['Preparing', 'Ready', 'Rejected'],
+    Preparing: ['Ready', 'Rejected'],
     Ready: ['Dispatched', 'Delivered', 'Rejected'],
-    Dispatched: ['Delivered', 'Rejected'],
+    // A dispatched order can come back: the customer refuses it at the door and
+    // the rider carries it to the pharmacy, where the return OTP closes it out.
+    Dispatched: ['Delivered', 'Rejected', 'Returned'],
 };
 
 /**
@@ -60,6 +70,14 @@ export function validateTransition(order, next) {
     const graph = isPickup ? PICKUP_NEXT : ONLINE_NEXT;
     const allowed = graph[order.orderStatus] || [];
     if (!allowed.includes(next)) {
+        // Dispatching before the cashier has marked the order Ready is the
+        // specific gap this graph exists to close — worth its own message
+        // rather than the generic one below, so both the manager's Dispatch
+        // button and the rider's own pickup-confirmation route (which reuses
+        // this same validator) surface exactly why.
+        if (next === 'Dispatched' && !isPickup && order.orderStatus !== 'Ready') {
+            return { ok: false, message: 'Order must be marked Ready by cashier before dispatching' };
+        }
         return {
             ok: false,
             message: `Invalid transition for a ${isPickup ? 'pickup' : 'delivery'} order: ${order.orderStatus} → ${next}`,

@@ -58,16 +58,120 @@ router.get('/plans', (req, res) => {
 });
 
 // ─── ROLE-BASED PLANS ─────────────────────────────────────────────────────────
-// Defines plans shown to pharmacists/basic users vs CEOs.
+// Defines plans shown to pharmacists/basic users vs CEOs. Price IDs are pinned
+// directly (rather than read from env vars that may not be configured in every
+// environment) since these are the exact Stripe Price objects this app bills.
 const ROLE_PLANS = {
     pharmacist: [
-        { id: 'basic_monthly', name: 'Basic Monthly', price: 2500, stripePriceId: process.env.STRIPE_PRICE_BASIC, period: 'month' },
-        { id: 'basic_annual', name: 'Basic Annual', price: 25000, stripePriceId: process.env.STRIPE_PRICE_ANNUAL, period: 'year' }
+        { id: 'basic_monthly', name: 'Basic Monthly', price: 2500, stripePriceId: 'price_1U1pFNKEdjlpKLMj1LHRyDl6', period: 'month' },
+        { id: 'basic_annual', name: 'Basic Annual', price: 25000, stripePriceId: 'price_1U1pJcKEdjlpKLMjr35Fw9W3', period: 'year' }
     ],
     ceo: [
-        { id: 'enterprise_monthly', name: 'Enterprise Monthly', price: 4000, stripePriceId: process.env.ENTERPRISE_MONTHLY_PRICE_ID, period: 'month' },
-        { id: 'enterprise_annual', name: 'Enterprise Annual', price: 40000, stripePriceId: process.env.ENTERPRISE_ANNUAL_PRICE_ID, period: 'year' }
+        { id: 'enterprise_monthly', name: 'Enterprise Monthly', price: 4000, stripePriceId: 'price_1U8l12KEdjlpKLMjBS7WAWZj', period: 'month' },
+        { id: 'enterprise_annual', name: 'Enterprise Annual', price: 40000, stripePriceId: 'price_1U8lEkKEdjlpKLMjpKuzrkp0', period: 'year' }
     ]
+};
+
+// Adds one billing period ('year' or 'month', where a "month" is a flat 30
+// days) to a date, without mutating the date passed in.
+const addPeriod = (date, period) => {
+    const result = new Date(date);
+    if (period === 'year') result.setFullYear(result.getFullYear() + 1);
+    else result.setDate(result.getDate() + 30);
+    return result;
+};
+
+// Applies a completed subscription Checkout Session to the buyer's User doc.
+// Idempotent — safe to call from both the Stripe webhook (the normal path)
+// and GET /session-status (a fallback for setups where the webhook can't
+// reach this server, e.g. local dev without the Stripe CLI forwarding).
+//
+// A brand-new subscription (checkoutKind 'new') is a real recurring Stripe
+// subscription (mode: 'subscription'), identified by session.subscription.
+// An extension/upgrade is a one-time top-up (mode: 'payment') with no
+// subscription object at all, so it's identified by this session's id already
+// being recorded in paymentHistory instead.
+//
+// Reads metadata.checkoutKind ('new' | 'extension' | 'upgrade') stamped by
+// POST /create-subscription to decide what date the new expiry is computed
+// FROM — an extension/upgrade must extend the previous expiry, never reset to
+// "now".
+const applySubscriptionCheckout = async (session) => {
+    const userId = session.metadata?.userId;
+    if (!userId) return;
+
+    const user = await User.findById(userId);
+    if (!user) return;
+
+    const meta = session.metadata || {};
+    const checkoutKind = meta.checkoutKind || 'new';
+
+    const alreadyApplied = checkoutKind === 'new'
+        ? (session.subscription && user.subscriptionId === session.subscription)
+        : user.paymentHistory.some((p) => p.transactionId === session.id);
+    if (alreadyApplied) return;
+
+    const period = meta.planPeriod === 'year' ? 'year' : 'month';
+    const planPeriod = period === 'year' ? 'yearly' : 'monthly';
+    const previousSubscriptionId = user.subscriptionId;
+    const previousExpiry = user.subscriptionExpiry;
+
+    let base = new Date();
+    if (checkoutKind === 'extension' && previousExpiry) {
+        base = new Date(previousExpiry);
+    } else if (checkoutKind === 'upgrade' && previousExpiry) {
+        base = new Date(previousExpiry);
+        base.setDate(base.getDate() + 1);
+    }
+    const expiry = addPeriod(base, period);
+
+    user.isSubscribed = true;
+    user.subscriptionStatus = 'active';
+    user.subscriptionPlan = planPeriod;
+    if (checkoutKind === 'new') {
+        user.subscriptionId = session.subscription || user.subscriptionId;
+    } else {
+        // A one-time top-up creates no Stripe subscription — the previous one
+        // (if any) is cancelled below, so nothing should be left on file that
+        // Stripe would otherwise keep auto-billing on its own schedule.
+        user.subscriptionId = '';
+    }
+    if (checkoutKind === 'new' || !user.subscriptionStartDate) {
+        user.subscriptionStartDate = new Date();
+    }
+    user.subscriptionExpiry = expiry;
+    user.subscriptionEndDate = expiry;
+
+    // mode: 'payment' charges the full price immediately, so amount_total is
+    // the real amount paid — this is exactly what closed the "shows Rs 0"
+    // symptom of the old trial_end approach.
+    const amountPaid = session.amount_total ? session.amount_total / 100 : 0;
+    if (amountPaid > 0) {
+        user.paymentHistory.push({
+            amount: amountPaid,
+            plan: planPeriod,
+            status: 'completed',
+            paymentDate: new Date(),
+            transactionId: session.id,
+        });
+    }
+
+    await user.save();
+
+    // An extension/upgrade is a one-time top-up, not a new recurring
+    // subscription — cancel whatever Stripe subscription the user had before,
+    // so Stripe's own billing engine doesn't ALSO charge them again on its
+    // original schedule on top of what they just paid manually.
+    // customer.subscription.deleted guards against this cancellation stomping
+    // the just-activated status back down (user.subscriptionId is now '',
+    // which never matches the id of the subscription being cancelled).
+    if ((checkoutKind === 'extension' || checkoutKind === 'upgrade') && previousSubscriptionId) {
+        try {
+            await stripe.subscriptions.cancel(previousSubscriptionId);
+        } catch (cancelErr) {
+            console.error(`Failed to cancel superseded subscription ${previousSubscriptionId}:`, cancelErr.message);
+        }
+    }
 };
 
 // GET /api/payments/plans-by-role
@@ -293,9 +397,18 @@ router.post('/create-checkout-session', protect, async (req, res) => {
 
 // POST /api/payments/create-subscription
 // Creates a Stripe Checkout Session for a subscription (protected)
+//
+// Upgrade/downgrade/extension rules (checked here, BEFORE any Stripe session is
+// created, so a blocked or unconfirmed request never reaches Stripe at all):
+//   - yearly → monthly is never allowed (DOWNGRADE_NOT_ALLOWED).
+//   - monthly → monthly, or yearly → yearly, while the current one is still
+//     active requires the caller to confirm first (CONFIRM_EXTENSION), then
+//     extends from the CURRENT expiry rather than from today.
+//   - monthly → yearly is an upgrade: the yearly period starts the day after
+//     the current monthly plan would have expired.
 router.post('/create-subscription', protect, async (req, res) => {
     try {
-        const { planId } = req.body;
+        const { planId, confirmExtension } = req.body;
 
         // Resolve the correct Stripe Price ID based on the user's role and selected
         // plan. A raw `priceId` from the body is deliberately NOT accepted any more:
@@ -316,11 +429,49 @@ router.post('/create-subscription', protect, async (req, res) => {
         if (!priceId) {
             return res.status(500).json({ success: false, message: 'This plan is not configured for payment yet' });
         }
+        const newPeriod = rolePlan.period; // 'month' | 'year'
 
         // Get the user
         const user = await User.findById(req.user.id);
         if (!user) {
             return res.status(404).json({ success: false, message: 'User not found' });
+        }
+
+        const now = new Date();
+        const hasActivePlan =
+            user.isSubscribed === true &&
+            user.subscriptionStatus === 'active' &&
+            !!user.subscriptionExpiry &&
+            new Date(user.subscriptionExpiry) > now &&
+            (user.subscriptionPlan === 'monthly' || user.subscriptionPlan === 'yearly');
+        const currentPeriod = hasActivePlan ? (user.subscriptionPlan === 'yearly' ? 'year' : 'month') : null;
+
+        // checkoutKind travels in the Stripe session metadata so the webhook
+        // knows how to compute the new expiry once payment is confirmed.
+        let checkoutKind = 'new';
+
+        if (currentPeriod === 'year' && newPeriod === 'month') {
+            return res.status(400).json({
+                success: false,
+                code: 'DOWNGRADE_NOT_ALLOWED',
+                message: 'Downgrade not allowed. Contact support.',
+            });
+        }
+
+        if (currentPeriod && currentPeriod === newPeriod) {
+            if (!confirmExtension) {
+                const planLabel = currentPeriod === 'year' ? 'yearly' : 'monthly';
+                return res.status(409).json({
+                    success: false,
+                    code: 'CONFIRM_EXTENSION',
+                    message: `You already have ${planLabel} active until ${new Date(user.subscriptionExpiry).toDateString()}. Continue to extend?`,
+                    plan: user.subscriptionPlan,
+                    currentExpiry: user.subscriptionExpiry,
+                });
+            }
+            checkoutKind = 'extension';
+        } else if (currentPeriod === 'month' && newPeriod === 'year') {
+            checkoutKind = 'upgrade';
         }
 
         // Create a Stripe customer if not already created
@@ -336,29 +487,50 @@ router.post('/create-subscription', protect, async (req, res) => {
             await user.save();
         }
 
-        // Determine which plan was selected from the resolved priceId (legacy PLANS lookup)
-        const selectedPlan = PLANS.find(p => p.priceId === priceId);
-        const planIdForMetadata = planId || (selectedPlan ? (selectedPlan.id === 'annual' ? 'premium' : 'basic') : 'basic');
+        // An extension or upgrade is a one-time top-up charged in full right
+        // now, NOT a new recurring subscription. `subscription_data.trial_end`
+        // was tried here before to delay a subscription's first invoice to the
+        // right date — but a Stripe trial means the customer isn't charged
+        // until the trial ends, so every "extension"/"upgrade" checkout was
+        // actually just giving them a free trial instead of billing them.
+        // `mode: 'payment'` charges the card immediately for exactly the plan
+        // price. A brand-new subscription still uses `mode: 'subscription'`
+        // with the real recurring Price so Stripe keeps auto-renewing it.
+        const isTopUp = checkoutKind === 'extension' || checkoutKind === 'upgrade';
 
-        // Create a subscription Checkout Session
-        const session = await stripe.checkout.sessions.create({
+        const sessionParams = {
             payment_method_types: ['card'],
-            mode: 'subscription',
+            mode: isTopUp ? 'payment' : 'subscription',
             customer: customerId,
-            line_items: [
-                {
-                    price: priceId,
-                    quantity: 1,
-                },
-            ],
-            success_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-success?session_id={CHECKOUT_SESSION_ID}`,
-            cancel_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-cancelled`,
+            line_items: isTopUp
+                ? [
+                    {
+                        price_data: {
+                            currency: 'pkr',
+                            product_data: { name: rolePlan.name },
+                            unit_amount: Math.round(rolePlan.price * 100),
+                        },
+                        quantity: 1,
+                    },
+                ]
+                : [
+                    {
+                        price: priceId,
+                        quantity: 1,
+                    },
+                ],
+            success_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-success?session_id={CHECKOUT_SESSION_ID}&role=${req.user.role}`,
+            cancel_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-cancelled?role=${req.user.role}`,
             metadata: {
                 userId: user._id.toString(),
                 orderType: 'subscription',
-                planId: planIdForMetadata,
+                planId,
+                planPeriod: newPeriod,
+                checkoutKind,
             },
-        });
+        };
+
+        const session = await stripe.checkout.sessions.create(sessionParams);
 
         res.status(201).json({
             success: true,
@@ -391,6 +563,20 @@ router.get('/session-status', protect, async (req, res) => {
             return res.status(403).json({ success: false, message: 'Not authorized to view this payment' });
         }
 
+        // Fallback path for the "verify subscription" step: normally the Stripe
+        // webhook has already applied this by the time the frontend polls here,
+        // but if it hasn't reached this server yet (e.g. local dev without the
+        // Stripe CLI forwarding), the success page would otherwise show a stale
+        // plan/expiry. applySubscriptionCheckout() is idempotent, so calling it
+        // again once the webhook does land is a no-op.
+        if (session.metadata?.orderType === 'subscription' && session.status === 'complete') {
+            try {
+                await applySubscriptionCheckout(session);
+            } catch (applyErr) {
+                console.error('Fallback subscription apply failed:', applyErr.message);
+            }
+        }
+
         res.json({
             success: true,
             status: session.payment_status,
@@ -398,6 +584,14 @@ router.get('/session-status', protect, async (req, res) => {
             amount_total: session.amount_total,
             currency: session.currency,
             mode: session.mode,
+            // orderType distinguishes a subscription checkout from a medicine
+            // order — both can now be mode: 'payment' (an extension/upgrade is
+            // a one-time top-up), so `mode` alone can no longer tell them apart.
+            orderType: session.metadata?.orderType || null,
+            // 'new' | 'extension' | 'upgrade' — lets the success page show
+            // "Subscription Extended" / "Plan Upgraded" instead of a generic
+            // "Activated" message.
+            checkoutKind: session.metadata?.checkoutKind || null,
         });
     } catch (error) {
         console.error('Session status error:', error);
@@ -449,44 +643,7 @@ export const webhookHandler = async (req, res) => {
 
             // Activate subscription if it's a subscription checkout
             if (orderType === 'subscription' && userId) {
-                const user = await User.findById(userId);
-                if (user) {
-                    user.isSubscribed = true;
-                    user.subscriptionStatus = 'active';
-                    const planTag = session.metadata?.planId || 'basic';
-                    user.subscriptionPlan = (planTag === 'premium' || planTag.includes('annual')) ? 'premium' : 'basic';
-                    user.subscriptionId = session.subscription || user.subscriptionId;
-                    user.subscriptionStartDate = new Date();
-                    // Set expiry based on plan type (annual → 1 year, monthly → 30 days)
-                    const now = new Date();
-                    const isAnnual = planTag === 'premium' || planTag.includes('annual');
-                    let expiry;
-                    if (isAnnual) {
-                        // Annual plan - 365 days (1 year)
-                        expiry = new Date(now.setFullYear(now.getFullYear() + 1));
-                    } else {
-                        // Monthly plan - 30 days
-                        expiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-                    }
-                    user.subscriptionExpiry = expiry;
-                    user.subscriptionEndDate = expiry;
-
-                    // Record the payment in paymentHistory
-                    const amountPaid = session.amount_total ? session.amount_total / 100 : 0;
-                    if (amountPaid > 0) {
-                        user.paymentHistory.push({
-                            amount: amountPaid,
-                            plan: (planTag === 'premium' || planTag.includes('annual')) ? 'premium' : 'basic',
-                            status: 'completed',
-                            paymentDate: new Date(),
-                            transactionId: session.id,
-                        });
-                        console.log(`💳 Payment recorded for user ${userId}: Rs ${amountPaid} (${user.subscriptionPlan})`);
-                    }
-
-                    await user.save();
-                    console.log(`✅ Subscription activated for user ${userId} (plan: ${user.subscriptionPlan})`);
-                }
+                await applySubscriptionCheckout(session);
             }
             break;
         }
@@ -514,40 +671,40 @@ export const webhookHandler = async (req, res) => {
             const customerId = invoice.customer;
             const subscriptionId = invoice.subscription;
 
-            // Renew the subscription for the customer
             const user = await User.findOne({ stripeCustomerId: customerId });
             if (user) {
                 user.isSubscribed = true;
                 user.subscriptionStatus = 'active';
                 user.subscriptionId = subscriptionId || user.subscriptionId;
-                // Extend expiry based on plan type
-                const now = new Date();
-                let expiry;
-                if (user.subscriptionPlan === 'premium') {
-                    // Annual plan - extend by 1 year
-                    expiry = new Date(now.setFullYear(now.getFullYear() + 1));
-                } else {
-                    // Monthly plan - extend by 30 days
-                    expiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-                }
-                user.subscriptionExpiry = expiry;
-                user.subscriptionEndDate = expiry;
 
-                // Record the renewal payment in paymentHistory
+                // The FIRST invoice of a subscription ('subscription_create') fires
+                // whether or not it was trial-delayed — including the delayed
+                // extension/upgrade trials create-subscription sets up above.
+                // checkout.session.completed already computed that expiry correctly
+                // from the PREVIOUS plan's expiry, not "now"; only a genuine renewal
+                // cycle should push expiry forward again here.
+                if (invoice.billing_reason === 'subscription_cycle') {
+                    const period = user.subscriptionPlan === 'yearly' ? 'year' : 'month';
+                    const expiry = addPeriod(new Date(), period);
+                    user.subscriptionExpiry = expiry;
+                    user.subscriptionEndDate = expiry;
+                }
+
+                // Record the payment in paymentHistory. For a trial-delayed
+                // extension/upgrade, this IS the moment the actual charge happens
+                // (checkout.session.completed logged Rs 0 for those).
                 const amountPaid = invoice.amount_paid ? invoice.amount_paid / 100 : 0;
                 if (amountPaid > 0) {
                     user.paymentHistory.push({
                         amount: amountPaid,
-                        plan: user.subscriptionPlan || 'basic',
+                        plan: user.subscriptionPlan === 'yearly' ? 'yearly' : 'monthly',
                         status: 'completed',
                         paymentDate: new Date(),
                         transactionId: invoice.id,
                     });
-                    console.log(`💳 Renewal payment recorded for user ${user._id}: Rs ${amountPaid}`);
                 }
 
                 await user.save();
-                console.log(`✅ Subscription renewed for user ${user._id}`);
             }
             break;
         }
@@ -556,11 +713,12 @@ export const webhookHandler = async (req, res) => {
             const customerId = invoice.customer;
 
             const user = await User.findOne({ stripeCustomerId: customerId });
-            if (user) {
+            // Same guard as customer.subscription.deleted above: only a failed
+            // invoice on the subscription currently on file should affect status.
+            if (user && (!invoice.subscription || user.subscriptionId === invoice.subscription)) {
                 user.subscriptionStatus = 'past_due';
                 user.isSubscribed = false;
                 await user.save();
-                console.log(`⚠️ Subscription past due for user ${user._id}`);
             }
             break;
         }
@@ -569,11 +727,14 @@ export const webhookHandler = async (req, res) => {
             const customerId = subscription.customer;
 
             const user = await User.findOne({ stripeCustomerId: customerId });
-            if (user) {
+            // Only reflect this if the deleted subscription is still the one on
+            // file. An extension/upgrade deliberately cancels the SUPERSEDED
+            // subscription in checkout.session.completed above — that delete
+            // event must not stomp the new subscription's just-activated status.
+            if (user && user.subscriptionId === subscription.id) {
                 user.subscriptionStatus = 'cancelled';
                 user.isSubscribed = false;
                 await user.save();
-                console.log(`🛑 Subscription cancelled for user ${user._id}`);
             }
             break;
         }

@@ -95,6 +95,68 @@ const orderService = {
         }
     },
 
+    // Offer a ready delivery to a rider. Opens a 30-second acceptance window
+    // server-side; the response carries the deadline the UI counts down to.
+    assignRider: async (id, riderId) => {
+        try {
+            const response = await api.put('/orders/' + id + '/assign-rider', { riderId });
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to assign rider' };
+        }
+    },
+
+    // Riders eligible to take a delivery from this pharmacy.
+    getAvailableRiders: async () => {
+        try {
+            const response = await api.get('/orders/riders/available');
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to load riders' };
+        }
+    },
+
+    // Ask the backend to re-issue the delivery code (customer side).
+    resendDeliveryOtp: async (id) => {
+        try {
+            const response = await api.post('/orders/' + id + '/resend-otp');
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to resend the code' };
+        }
+    },
+
+    // Answer the rider's request for your phone number on this delivery.
+    shareContact: async (id, grant) => {
+        try {
+            const response = await api.post(`/orders/${id}/contact-share`, { grant });
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to record your choice' };
+        }
+    },
+
+    // Rate the rider who delivered this order. One review per order.
+    submitRiderReview: async (orderId, { rating, comment }) => {
+        try {
+            const response = await api.post('/reviews/rider', { orderId, rating, comment });
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to submit your review' };
+        }
+    },
+
+    // Save the customer's own device position as the delivery point — the best
+    // point Live Tracking can get, since they are standing at the address.
+    saveDeliveryCoords: async (id, lat, lng) => {
+        try {
+            const response = await api.post(`/orders/${id}/delivery-coords`, { lat, lng });
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to save your location' };
+        }
+    },
+
     // Assign a confirmed order to a cashier
     assignOrder: async (id, cashierId) => {
         try {

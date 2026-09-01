@@ -5,7 +5,7 @@ import User from '../models/User.js';
 import { protect, authorize, checkApproval } from '../middleware/auth.js';
 import { requireSubscription } from '../middleware/subscriptionGate.js';
 import { uploadPrescription } from '../middleware/upload.js';
-import { getIO } from '../socket.js';
+import { getIO, emitTo } from '../socket.js';
 import { sendOrderConfirmation, sendOrderStatusUpdate } from '../utils/email.js';
 import {
     REVENUE_STATUSES,
@@ -16,7 +16,21 @@ import {
 } from '../utils/orderFlow.js';
 import { assertUsablePrescription } from '../utils/prescriptions.js';
 import { asString } from '../utils/sanitize.js';
+import { generateOtp, isOtpExpired } from '../utils/otp.js';
 import { notifyUser, notifyBranch } from '../utils/notify.js';
+import { COD_CAP } from '../utils/riderPay.js';
+import { outstandingCodForRider } from '../utils/riderCod.js';
+import Conversation from '../models/Conversation.js';
+import Message from '../models/Message.js';
+import RiderReview from '../models/RiderReview.js';
+import { LIVE_ORDER_STATUSES } from '../utils/chatGuard.js';
+import { resolveOrderEndpoints } from '../utils/geo.js';
+import { fetchRoute } from '../utils/osrm.js';
+import { getRoute, setRoute, progressFor } from '../utils/routeStore.js';
+
+// How long a rider has to answer an offer. Stored on the order as an absolute
+// deadline so the window survives a restart and cannot be extended by a slow push.
+const RIDER_OFFER_WINDOW_MS = 30 * 1000;
 
 const router = express.Router();
 
@@ -312,10 +326,45 @@ router.post('/upload-prescription', protect, uploadPrescription.single('prescrip
  */
 router.get('/user/my', protect, authorize('user'), async (req, res) => {
     try {
+        // `+deliveryOTP` is one of only two places that re-adds the select:false
+        // handover code, and it is the legitimate one: this is the customer
+        // reading their OWN order, and they are the person who has to read the
+        // code out to the rider. The rider's own endpoints never project it.
+        // returnOTP stays hidden — that one belongs to the pharmacy manager.
+        // 'latitude longitude address' added for Live Tracking: the map's route
+        // needs a start point, and the pharmacy's own coordinates are it.
         const orders = await Order.find({ customerId: req.user.id })
-            .populate('pharmacistId', 'pharmacyName name')
+            .select('+deliveryOTP')
+            .populate('pharmacistId', 'pharmacyName name latitude longitude address')
+            .populate('riderId', 'name phone rating documents.riderPhoto')
             .sort({ createdAt: -1 });
-        res.json({ success: true, count: orders.length, data: orders });
+
+        // Which of these deliveries has already been rated. One query for the whole
+        // page rather than one per order — and it is what stops the review popup
+        // reappearing on every refetch after the customer has submitted or skipped.
+        const reviewed = new Set(
+            (await RiderReview.find({
+                customerId: req.user.id,
+                orderId: { $in: orders.map((o) => o._id) },
+            }).select('orderId')).map((r) => String(r.orderId))
+        );
+
+        // The code is only meaningful while the rider is at the door and it has
+        // not yet been used. Stripping it otherwise keeps a stale code out of the
+        // customer's order history.
+        const data = orders.map((order) => {
+            const plain = order.toObject();
+            const live = order.orderStatus === 'Dispatched'
+                && !!order.otpIssuedAt
+                && !order.otpVerified
+                && !isOtpExpired(order.otpIssuedAt);
+            if (!live) delete plain.deliveryOTP;
+            plain.otpActive = live;
+            plain.riderReviewed = reviewed.has(String(order._id));
+            return plain;
+        });
+
+        res.json({ success: true, count: data.length, data });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to fetch orders', error: error.message });
     }
@@ -605,6 +654,290 @@ router.put('/:id/pickup-complete', protect, authorize('pharmacist', 'cashier'), 
         res.json({ success: true, data: order, message: 'Order marked as picked up' });
     } catch (error) {
         res.status(400).json({ success: false, message: 'Failed to complete pickup', error: error.message });
+    }
+});
+
+
+/**
+ * @swagger
+ * /api/orders/{id}/resend-otp:
+ *   post:
+ *     summary: Re-issue the delivery code for the customer's own order
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200: { description: A fresh code was issued }
+ *       400: { description: No rider is at the door, or the cooldown has not elapsed }
+ */
+// @route   POST /api/orders/:id/resend-otp  @access Private/User
+//
+// Backs the "Resend" button on the customer's tracking card, for when the code
+// scrolled away or expired while the rider was standing there. Rate limited by a
+// server-side cooldown rather than by the button's own timer, so a replayed
+// request cannot be used to churn codes.
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+
+router.post('/:id/resend-otp', protect, authorize('user'), async (req, res) => {
+    try {
+        const order = await Order.findOne({ _id: req.params.id, customerId: req.user.id })
+            .select('+deliveryOTP');
+        if (!order) {
+            return res.status(404).json({ success: false, message: 'Order not found' });
+        }
+        if (order.orderStatus !== 'Dispatched' || !order.riderId) {
+            return res.status(400).json({
+                success: false,
+                message: 'A code is only issued once your rider is on the way',
+            });
+        }
+        if (order.otpVerified) {
+            return res.status(400).json({ success: false, message: 'This delivery is already confirmed' });
+        }
+        if (!order.otpIssuedAt) {
+            return res.status(400).json({
+                success: false,
+                message: 'Your rider has not reported arriving yet',
+            });
+        }
+
+        const since = Date.now() - new Date(order.otpIssuedAt).getTime();
+        if (since < OTP_RESEND_COOLDOWN_MS) {
+            const wait = Math.ceil((OTP_RESEND_COOLDOWN_MS - since) / 1000);
+            return res.status(429).json({
+                success: false,
+                message: `Please wait ${wait}s before requesting another code`,
+                retryAfterSeconds: wait,
+            });
+        }
+
+        const otp = generateOtp();
+        const now = new Date();
+        order.deliveryOTP = otp;
+        order.otpIssuedAt = now;
+        // A fresh code resets the rider's guess budget: the failures counted
+        // against the old code should not spend attempts on this one.
+        order.otpAttempts = 0;
+        await order.save();
+
+        emitTo(`user_${order.customerId}`, 'delivery_otp_generated', {
+            orderId: String(order._id),
+            orderIdDisplay: order.orderId,
+            otp,
+            issuedAt: now,
+            resent: true,
+        });
+        emitTo(`user_${order.riderId}`, 'delivery_otp_reveal', {
+            orderId: String(order._id),
+            orderIdDisplay: order.orderId,
+            message: 'The customer generated a new code — ask them again',
+        });
+
+        res.json({ success: true, message: 'A new code has been issued', data: { otp, issuedAt: now } });
+    } catch (error) {
+        console.error('Error resending delivery OTP:', error);
+        res.status(500).json({ success: false, message: 'Failed to resend code' });
+    }
+});
+
+/**
+ * @swagger
+ * /api/orders/{id}/contact-share:
+ *   post:
+ *     summary: Allow or refuse sharing your phone number with the rider
+ *     tags: [Orders]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Decision recorded }
+ *       400: { description: No request pending, or the delivery is over }
+ */
+// @route   POST /api/orders/:id/contact-share  @access Private/User
+//
+// The customer's answer to the rider's in-chat request. On a grant the number is
+// also written into the delivery chat as an ordinary message, so the transcript
+// records what was shared and when — the rider reads it there rather than being
+// handed it out of band.
+router.post('/:id/contact-share', protect, authorize('user'), async (req, res) => {
+    try {
+        const { grant } = req.body;
+        if (typeof grant !== 'boolean') {
+            return res.status(400).json({ success: false, message: 'grant must be true or false' });
+        }
+
+        const order = await Order.findOne({ _id: req.params.id, customerId: req.user.id });
+        if (!order) {
+            return res.status(404).json({ success: false, message: 'Order not found' });
+        }
+        if (!order.riderId) {
+            return res.status(400).json({ success: false, message: 'This order has no rider' });
+        }
+        if (!LIVE_ORDER_STATUSES.includes(order.orderStatus)) {
+            return res.status(400).json({
+                success: false,
+                message: 'This delivery is no longer active',
+            });
+        }
+        if (order.contactShareStatus !== 'requested') {
+            return res.status(400).json({
+                success: false,
+                message: order.contactShareStatus === 'granted'
+                    ? 'You have already shared your number for this delivery'
+                    : 'Your rider has not asked for your number',
+            });
+        }
+
+        order.contactShareStatus = grant ? 'granted' : 'declined';
+        order.contactShareAt = new Date();
+        await order.save();
+
+        if (grant) {
+            // The number the customer gave for THIS delivery, which is the one the
+            // rider needs — `User.phone` is blank on most accounts.
+            const number = order.contactNumber || req.user.phone || '';
+            const thread = await Conversation.findOne({
+                orderId: order._id,
+                scope: 'order_customer',
+            });
+            if (thread && number) {
+                const text = `My number is ${number}`;
+                const message = await Message.create({
+                    conversationId: thread._id,
+                    sender: req.user.id,
+                    receiver: order.riderId,
+                    content: text,
+                });
+                await Conversation.updateOne(
+                    { _id: thread._id },
+                    { $set: { lastMessage: text, lastMessageAt: new Date() } }
+                );
+                const populated = await Message.findById(message._id)
+                    .populate('sender', 'name role pharmacyName')
+                    .populate('receiver', 'name role pharmacyName');
+                emitTo(`user_${order.riderId}`, 'newMessage', populated);
+            }
+        }
+
+        emitTo(`user_${order.riderId}`, 'contact_share_result', {
+            orderId: String(order._id),
+            orderIdDisplay: order.orderId,
+            granted: grant,
+        });
+
+        res.json({
+            success: true,
+            message: grant
+                ? 'Your number has been shared with your rider'
+                : 'Your number stays private',
+            data: { contactShareStatus: order.contactShareStatus },
+        });
+    } catch (error) {
+        console.error('Error recording contact share decision:', error);
+        res.status(500).json({ success: false, message: 'Failed to record your choice' });
+    }
+});
+
+/**
+ * @swagger
+ * /api/orders/{id}/delivery-coords:
+ *   post:
+ *     summary: Save the customer's own device position as the delivery point
+ *     tags: [Orders]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Saved }
+ *       400: { description: Order is not a live delivery }
+ */
+// @route   POST /api/orders/:id/delivery-coords  @access Private/User
+//
+// The customer is the one standing at the delivery address looking at this page,
+// so their own browser position is the best point the app can get — better than
+// geocoding the free-text address, which utils/geo.js only falls back to when
+// this was never called. Only ever upgrades the source: a 'customer_gps' point,
+// once set, is never quietly replaced by a later geocode.
+router.post('/:id/delivery-coords', protect, authorize('user'), async (req, res) => {
+    try {
+        const lat = Number(req.body?.lat);
+        const lng = Number(req.body?.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+            return res.status(400).json({ success: false, message: 'lat and lng are required numbers' });
+        }
+
+        const order = await Order.findOne({ _id: req.params.id, customerId: req.user.id });
+        if (!order) {
+            return res.status(404).json({ success: false, message: 'Order not found' });
+        }
+        if (!LIVE_ORDER_STATUSES.includes(order.orderStatus)) {
+            return res.status(400).json({ success: false, message: 'This order is not a live delivery' });
+        }
+
+        if (order.deliveryCoords?.source === 'customer_gps') {
+            return res.json({ success: true, message: 'Already have your position', data: order.deliveryCoords });
+        }
+
+        order.deliveryCoords = { lat, lng, source: 'customer_gps' };
+        await order.save();
+
+        res.json({ success: true, data: order.deliveryCoords });
+    } catch (error) {
+        console.error('Error saving delivery coordinates:', error);
+        res.status(500).json({ success: false, message: 'Failed to save your location' });
+    }
+});
+
+/**
+ * @swagger
+ * /api/orders/{id}/tracking:
+ *   get:
+ *     summary: Resolved route, rider position, progress and ETA for one delivery
+ *     tags: [Orders]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Tracking snapshot }
+ */
+// @route   GET /api/orders/:id/tracking  @access Private/User
+//
+// One call gets the whole picture; the page then listens for 'rider_moved' on the
+// socket for live updates rather than polling this. The route itself is fetched
+// at most once per order (utils/routeStore.js) — OpenRouteService's fallback tier
+// is rate-limited to 30 requests per 15 minutes per IP, which a poll would exhaust
+// in under three minutes.
+router.get('/:id/tracking', protect, authorize('user'), async (req, res) => {
+    try {
+        const order = await Order.findOne({ _id: req.params.id, customerId: req.user.id })
+            .populate('pharmacistId', 'pharmacyName name latitude longitude address zone')
+            .populate('riderId', 'name phone rating documents.riderPhoto');
+        if (!order) {
+            return res.status(404).json({ success: false, message: 'Order not found' });
+        }
+        if (!order.riderId) {
+            return res.status(400).json({ success: false, message: 'No rider assigned yet' });
+        }
+
+        let route = getRoute(order._id);
+        if (!route && LIVE_ORDER_STATUSES.includes(order.orderStatus)) {
+            const { from, to, fromSource, toSource } = await resolveOrderEndpoints(order);
+            const fetched = await fetchRoute(from[1], from[0], to[1], to[0]);
+            setRoute(order._id, fetched);
+            route = getRoute(order._id);
+            route.fromSource = fromSource;
+            route.toSource = toSource;
+        }
+
+        const progress = route ? progressFor(order._id) : null;
+
+        res.json({
+            success: true,
+            data: {
+                orderStatus: order.orderStatus,
+                rider: order.riderId,
+                route: route ? { points: route.points, source: route.source } : null,
+                endpointSources: route ? { from: route.fromSource, to: route.toSource } : null,
+                progress,
+            },
+        });
+    } catch (error) {
+        console.error('Error fetching tracking data:', error);
+        res.status(500).json({ success: false, message: 'Failed to fetch tracking data' });
     }
 });
 
@@ -1072,6 +1405,251 @@ router.put('/:id/assign', requireSubscription, protect, authorize('pharmacist'),
         });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to assign order', error: error.message });
+    }
+});
+
+
+/**
+ * @swagger
+ * /api/orders/riders/available:
+ *   get:
+ *     summary: Riders who can take a delivery from this pharmacy (Pharmacist only)
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Eligible riders with rating and current load
+ */
+// @route   GET /api/orders/riders/available  @access Private/Pharmacist
+//
+// Riders are matched by `zone`, not by `parentId` — a rider works an area rather
+// than belonging to one branch, which is why GET /employees (cashiers under this
+// manager) cannot serve this list.
+router.get('/riders/available', async (req, res) => {
+    try {
+        const manager = await User.findById(req.user.id).select('zone address city');
+
+        const query = {
+            role: 'rider',
+            isApproved: true,
+            isActive: true,
+            isBanned: false,
+            isSuspended: false,
+            riderStatus: { $in: ['online', 'on-delivery'] },
+        };
+
+        // A pharmacy has no `zone` field of its own, so an explicit ?zone= wins and
+        // otherwise every online rider is offered. Narrowing on a zone the pharmacy
+        // does not have would return an empty list and look like a bug.
+        const zone = asString(req.query.zone) || manager?.zone;
+        if (zone) query.zone = zone;
+
+        const riders = await User.find(query)
+            .select('name zone vehicleType rating totalDeliveries riderStatus documents.riderPhoto')
+            .sort({ rating: -1 });
+
+        // Current load and outstanding cash, so the manager can see who is free and
+        // who is already at the COD cap before offering them a cash order.
+        const riderIds = riders.map((r) => r._id);
+        const [activeCounts, codTotals] = await Promise.all([
+            Order.aggregate([
+                {
+                    $match: {
+                        riderId: { $in: riderIds },
+                        orderStatus: { $in: ['Ready', 'Dispatched'] },
+                    },
+                },
+                { $group: { _id: '$riderId', count: { $sum: 1 } } },
+            ]),
+            Order.aggregate([
+                {
+                    $match: {
+                        riderId: { $in: riderIds },
+                        paymentMethod: 'cod',
+                        orderStatus: 'Delivered',
+                        depositStatus: { $in: ['pending', 'late', 'fraud'] },
+                    },
+                },
+                { $group: { _id: '$riderId', total: { $sum: '$totalAmount' } } },
+            ]),
+        ]);
+
+        const activeBy = new Map(activeCounts.map((r) => [String(r._id), r.count]));
+        const codBy = new Map(codTotals.map((r) => [String(r._id), r.total]));
+
+        const data = riders.map((r) => {
+            const outstandingCod = codBy.get(String(r._id)) || 0;
+            return {
+                _id: r._id,
+                name: r.name,
+                zone: r.zone,
+                vehicleType: r.vehicleType,
+                rating: r.rating,
+                totalDeliveries: r.totalDeliveries,
+                riderStatus: r.riderStatus,
+                photo: r.documents?.riderPhoto || null,
+                activeOrders: activeBy.get(String(r._id)) || 0,
+                outstandingCod,
+                // Surfaced so the dropdown can explain why a rider is not
+                // selectable for a cash order rather than just failing on submit.
+                codCapReached: outstandingCod >= COD_CAP,
+            };
+        });
+
+        res.json({ success: true, count: data.length, data });
+    } catch (error) {
+        console.error('Error fetching available riders:', error);
+        res.status(500).json({ success: false, message: 'Failed to fetch riders' });
+    }
+});
+
+/**
+ * @swagger
+ * /api/orders/{id}/assign-rider:
+ *   put:
+ *     summary: Offer a ready delivery to a rider (Pharmacist only)
+ *     description: >
+ *       Sets riderId and opens a 30-second acceptance window. The rider is pushed a
+ *       `new_order_assigned` socket event and a notification. If they do not accept
+ *       in time the sweep in utils/depositChecker.js returns the order to the pool.
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               riderId: { type: string }
+ *     responses:
+ *       200: { description: Offer sent to the rider }
+ *       400: { description: Order not ready, or the rider is at the COD cap }
+ *       404: { description: Order or rider not found }
+ */
+// @route   PUT /api/orders/:id/assign-rider  @access Private/Pharmacist
+router.put('/:id/assign-rider', requireSubscription, async (req, res) => {
+    try {
+        const riderId = asString(req.body?.riderId);
+        if (!riderId) {
+            return res.status(400).json({ success: false, message: 'Select a rider' });
+        }
+
+        const order = await Order.findById(req.params.id);
+        if (!order) {
+            return res.status(404).json({ success: false, message: 'Order not found' });
+        }
+        if (order.pharmacistId.toString() !== req.user.id) {
+            return res.status(403).json({ success: false, message: 'Not authorized' });
+        }
+        if (order.orderType === 'pickup') {
+            return res.status(400).json({
+                success: false,
+                message: 'A pickup order is collected at the counter — it has no rider',
+            });
+        }
+        if (order.orderStatus !== 'Ready') {
+            return res.status(400).json({
+                success: false,
+                message: `Order must be Ready before a rider is assigned (it is ${order.orderStatus})`,
+            });
+        }
+        // An offer already out and still live: assigning again would leave the
+        // first rider holding an order they think is theirs.
+        if (order.riderId && order.riderAcceptedAt) {
+            return res.status(400).json({
+                success: false,
+                message: 'This order has already been accepted by a rider',
+            });
+        }
+
+        const rider = await User.findOne({
+            _id: riderId,
+            role: 'rider',
+            isApproved: true,
+            isActive: true,
+            isBanned: false,
+            isSuspended: false,
+        }).select('name zone riderStatus');
+        if (!rider) {
+            return res.status(404).json({ success: false, message: 'Rider not found or not available' });
+        }
+        if (rider.riderStatus === 'offline') {
+            return res.status(400).json({ success: false, message: `${rider.name} is offline` });
+        }
+
+        // The cash cap. A rider already holding the limit in undeposited COD keeps
+        // taking prepaid work but must not be handed more cash.
+        if (order.paymentMethod === 'cod') {
+            const outstanding = await outstandingCodForRider(rider._id);
+            if (outstanding >= COD_CAP) {
+                return res.status(400).json({
+                    success: false,
+                    message: `${rider.name} is holding Rs ${outstanding} in undeposited cash (limit Rs ${COD_CAP}). Assign a prepaid order or pick another rider.`,
+                    code: 'COD_CAP_REACHED',
+                });
+            }
+        }
+
+        const now = new Date();
+        order.riderId = rider._id;
+        order.riderAssignedAt = now;
+        order.riderAcceptedAt = undefined;
+        order.riderOfferExpiresAt = new Date(now.getTime() + RIDER_OFFER_WINDOW_MS);
+        await order.save();
+
+        emitTo(`user_${rider._id}`, 'new_order_assigned', {
+            orderId: String(order._id),
+            orderIdDisplay: order.orderId || String(order._id),
+            customerName: order.customerName || 'Customer',
+            deliveryAddress: order.deliveryAddress,
+            items: order.items?.length ? order.items : order.medicines,
+            totalAmount: order.totalAmount,
+            deliveryFee: order.deliveryFee,
+            isCod: order.paymentMethod === 'cod',
+            pharmacyName: req.user.pharmacyName || req.user.branchName || req.user.name,
+            assignedAt: now,
+            // The rider app counts down to this rather than starting its own 30s
+            // timer, so a slow push cannot grant extra time.
+            offerExpiresAt: order.riderOfferExpiresAt,
+        });
+
+        await notifyUser({
+            userId: rider._id,
+            type: 'rider_order_offer',
+            title: 'New delivery offer',
+            body: `Order ${order.orderId} — Rs ${order.totalAmount}${order.paymentMethod === 'cod' ? ' (cash)' : ''}. Accept within 30 seconds.`,
+            relatedId: order._id,
+        });
+
+        emitTo(`pharmacy_${req.user.id}`, 'order_update', {
+            orderId: String(order._id),
+            status: order.orderStatus,
+            riderId: String(rider._id),
+            riderName: rider.name,
+        });
+
+        res.json({
+            success: true,
+            message: `Offer sent to ${rider.name}`,
+            data: {
+                _id: order._id,
+                riderId: rider._id,
+                riderName: rider.name,
+                riderAssignedAt: order.riderAssignedAt,
+                riderOfferExpiresAt: order.riderOfferExpiresAt,
+            },
+        });
+    } catch (error) {
+        console.error('Error assigning rider:', error);
+        res.status(500).json({ success: false, message: 'Failed to assign rider' });
     }
 });
 

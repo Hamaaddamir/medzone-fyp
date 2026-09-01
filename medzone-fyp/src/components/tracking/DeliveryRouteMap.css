@@ -1,0 +1,74 @@
+/* ============================================================
+   DeliveryRouteMap — focused route view, .drm-* prefix
+   ============================================================
+   250px per the brief, not PharmacyMap's 400px — this map shows one route, not a
+   city of pharmacy pins, so it needs far less vertical space.
+   ============================================================ */
+
+.drm-wrap {
+    width: 100%;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #f1f5f9;
+}
+
+.drm-map {
+    height: 250px;
+    width: 100%;
+}
+
+/* Leaflet's own default marker/shadow assets are unused here — every marker is a
+   divIcon — so no icon-fix block is needed the way PharmacyMap.jsx has one. */
+
+.drm-pin {
+    background: transparent;
+    border: none;
+}
+
+.drm-pin-dot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    font-size: 15px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    border: 2px solid #fff;
+}
+
+.drm-pin-rider-dot {
+    width: 34px;
+    height: 34px;
+    background: #f59e0b;
+    font-size: 17px;
+    box-shadow: 0 2px 8px rgba(245, 158, 11, 0.5);
+    /* A gentle pulse marks it as the live, moving element on the map — the
+       pharmacy and customer pins are static by comparison. */
+    animation: drm-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes drm-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45), 0 2px 8px rgba(245, 158, 11, 0.5); }
+    50% { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0), 0 2px 8px rgba(245, 158, 11, 0.5); }
+}
+
+.drm-attribution {
+    font-size: 10.5px;
+    color: #9ca3af;
+    text-align: right;
+    padding: 3px 8px 0;
+}
+
+.drm-attribution a {
+    color: #9ca3af;
+    text-decoration: underline;
+}
+
+.drm-approx {
+    color: #b45309;
+}
+
+@media (max-width: 480px) {
+    .drm-map { height: 220px; }
+}

@@ -109,6 +109,57 @@ export const cashierOnly = (req, res, next) => {
     next();
 };
 
+// Rider-only guard
+export const riderOnly = (req, res, next) => {
+    if (req.user.role !== 'rider') {
+        return res.status(403).json({
+            success: false,
+            error: 'Rider access only',
+        });
+    }
+    next();
+};
+
+/**
+ * Rider guard for endpoints that do actual work — clocking in, accepting an
+ * offer, moving an order along, depositing cash.
+ *
+ * `riderOnly` above checks the role and nothing else, and POST /auth/login never
+ * checked `isApproved` (it gates only on isBanned/isSuspended). Together that
+ * meant an applicant who was still pending — or one an admin had rejected —
+ * could sign in through the ordinary login form and reach every rider endpoint.
+ * Harmless while the only one was GET /rider/me, but it must not be possible to
+ * go online and take deliveries without approval.
+ *
+ * GET /rider/me deliberately keeps the looser `riderOnly`, so a pending rider can
+ * still sign in and see *why* they are waiting.
+ */
+export const approvedRider = (req, res, next) => {
+    if (req.user.role !== 'rider') {
+        return res.status(403).json({
+            success: false,
+            error: 'Rider access only',
+        });
+    }
+    // protect() already rejects banned and suspended non-admins, so by here the
+    // only remaining states are approval and admin deactivation.
+    if (!req.user.isApproved) {
+        return res.status(403).json({
+            success: false,
+            error: 'Your rider account is pending admin approval.',
+            code: 'RIDER_PENDING_APPROVAL',
+        });
+    }
+    if (req.user.isActive === false) {
+        return res.status(403).json({
+            success: false,
+            error: 'Your rider account has been deactivated. Contact support.',
+            code: 'RIDER_DEACTIVATED',
+        });
+    }
+    next();
+};
+
 // CEO-only guard
 export const ceoOnly = (req, res, next) => {
     if (req.user.role !== 'ceo') {

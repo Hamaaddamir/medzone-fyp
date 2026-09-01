@@ -5,6 +5,9 @@ import User from './models/User.js';
 import Message from './models/Message.js';
 import Conversation from './models/Conversation.js';
 import Notification from './models/Notification.js';
+import { assertSendable, LIVE_ORDER_STATUSES } from './utils/chatGuard.js';
+import Order from './models/Order.js';
+import { updatePosition, getRoute, progressFor } from './utils/routeStore.js';
 
 // In-memory map: userId → socketId
 const onlineUsers = new Map();
@@ -13,6 +16,24 @@ let io;
 
 export const getIO = () => io;
 export const getOnlineUsers = () => onlineUsers;
+
+/**
+ * Emit to a room without letting a dead socket layer break the caller.
+ *
+ * `getIO()` returns the raw `io` with no null guard, so a direct
+ * `getIO().to(...).emit(...)` throws whenever the socket server is not up — in
+ * tests, or before initSocket() runs. Every emit is decoration on an action that
+ * has already succeeded, so a failure here must never turn a completed delivery
+ * into a 500. Same reasoning as the guarded emit in utils/notify.js.
+ */
+export const emitTo = (room, event, payload) => {
+    try {
+        io.to(room).emit(event, payload);
+        return true;
+    } catch {
+        return false;
+    }
+};
 
 export const initSocket = (server) => {
     io = new Server(server, {
@@ -48,6 +69,14 @@ export const initSocket = (server) => {
             const user = await User.findById(decoded.id).select('-password');
             if (!user) return next(new Error('Authentication error'));
 
+            // middleware/auth.js `protect` evicts a banned or suspended account
+            // from every HTTP route, but this handshake did not — so an admin
+            // could suspend a rider mid-shift and their socket would keep
+            // receiving order offers until they happened to reload.
+            if (user.role !== 'admin' && (user.isBanned || user.isSuspended)) {
+                return next(new Error('Account is not active'));
+            }
+
             socket.user = user;
             next();
         } catch (err) {
@@ -73,6 +102,20 @@ export const initSocket = (server) => {
             socket.join(`pharmacy_${socket.user.parentId}`);
         }
 
+        // Riders join a room for their delivery zone. Targeted offers go to
+        // `user_<riderId>` directly; this room is for anything addressed to a
+        // whole zone's riders at once.
+        if (socket.user.role === 'rider' && socket.user.zone) {
+            socket.join(`rider_zone_${socket.user.zone}`);
+        }
+
+        // Admins watch every active delivery on the fleet map. There was no admin
+        // room before this — every existing room is scoped to one pharmacy, one
+        // zone or one person, none of which fits "everything, for an admin".
+        if (socket.user.role === 'admin') {
+            socket.join('admin_fleet');
+        }
+
         // Explicitly join a pharmacy inventory room — only the pharmacy's own
         // pharmacist or one of its cashiers may join (prevents any authenticated
         // socket from snooping on another pharmacy's real-time inventory/orders
@@ -95,10 +138,15 @@ export const initSocket = (server) => {
                 const { conversationId, receiverId, content } = data;
                 if (!conversationId || !receiverId || typeof content !== 'string' || !content.trim()) return;
                 const messageText = content.trim().slice(0, 2000);
-                const conversation = await Conversation.findById(conversationId);
-                const participantIds = conversation?.participants.map((participant) => participant.toString()) || [];
-                if (!participantIds.includes(userId) || !participantIds.includes(receiverId) || receiverId === userId) {
-                    return socket.emit('messageError', { message: 'Not authorized to send to this conversation' });
+
+                // Membership alone is not enough. This used to check only that both
+                // parties belonged to the thread, which meant a rider who had
+                // finished a delivery could keep messaging that customer forever —
+                // dropping them from the contacts directory changed nothing, because
+                // this emit only needs a conversationId the client already holds.
+                const gate = await assertSendable(conversationId, userId, receiverId);
+                if (!gate.ok) {
+                    return socket.emit('messageError', { message: gate.message });
                 }
 
                 // Save message
@@ -120,11 +168,11 @@ export const initSocket = (server) => {
                     .populate('sender', 'name role pharmacyName')
                     .populate('receiver', 'name role pharmacyName');
 
-                // Emit to receiver if online
-                const receiverSocketId = onlineUsers.get(receiverId);
-                if (receiverSocketId) {
-                    io.to(receiverSocketId).emit('newMessage', populatedMsg);
-                }
+                // Room, not socket id. `onlineUsers` holds one socket per user, so
+                // a recipient with two tabs open received the message in only one of
+                // them — while the notification below, which already uses the room,
+                // arrived in both.
+                io.to(`user_${receiverId}`).emit('newMessage', populatedMsg);
 
                 // Emit back to sender (confirmation)
                 socket.emit('messageSent', populatedMsg);
@@ -148,6 +196,48 @@ export const initSocket = (server) => {
                 io.to(`user_${receiverId}`).emit('newNotification', notification);
             } catch (err) {
                 console.error('sendMessage error:', err.message);
+            }
+        });
+
+        // ── Rider location ────────────────────────────────────────
+        // The rider app advances an index into its cached route every 5 seconds
+        // (position is simulated, same posture as everywhere else rider location
+        // is used — see rider/RiderHome.jsx) and reports it here.
+        //
+        // Deliberately NOT broadcast to `rider_zone_<zone>` — that room holds
+        // every rider in the area, and would leak one customer's rider's position
+        // to riders who have nothing to do with that delivery. The three parties
+        // who legitimately care are the customer, the pharmacy, and the fleet-wide
+        // admin view.
+        socket.on('rider_location', async ({ orderId, index }) => {
+            try {
+                if (socket.user.role !== 'rider') return;
+                if (!orderId || !Number.isInteger(index)) return;
+
+                const order = await Order.findById(orderId).select('riderId customerId pharmacistId orderStatus orderId');
+                if (!order) return;
+                if (String(order.riderId) !== userId) return;
+                if (!LIVE_ORDER_STATUSES.includes(order.orderStatus)) return;
+                if (!getRoute(orderId)) return;
+
+                updatePosition(orderId, index);
+                const progress = progressFor(orderId);
+                if (!progress) return;
+
+                const payload = {
+                    orderId: String(order._id),
+                    orderIdDisplay: order.orderId,
+                    position: progress.position,
+                    progress: progress.progress,
+                    metresRemaining: progress.metresRemaining,
+                    etaSeconds: progress.etaSeconds,
+                };
+
+                io.to(`user_${order.customerId}`).emit('rider_moved', payload);
+                io.to(`pharmacy_${order.pharmacistId}`).emit('rider_moved', payload);
+                io.to('admin_fleet').emit('rider_moved', payload);
+            } catch (err) {
+                console.error('rider_location error:', err.message);
             }
         });
 

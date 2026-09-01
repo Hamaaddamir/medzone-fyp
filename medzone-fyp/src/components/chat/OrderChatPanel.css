@@ -1,0 +1,271 @@
+/* ============================================================
+   OrderChatPanel — one delivery's chat, as a bottom sheet
+   ============================================================
+   Prefixed .ocp-* and self-contained, because the same panel mounts on four pages
+   with four different stylesheets (rider.css, user-trackorder.css, Orders.jsx's
+   embedded <style>, and the admin sheet). It relies on the shared
+   styles/chat.css only for `.chat-messages` and the bubble classes, which is what
+   every other chat surface does.
+
+   z-index 1150 is chosen, not arbitrary: rider.css puts the bottom nav at 30, the
+   incoming-delivery-offer sheet at 1200 and its modals at 1300. A new delivery
+   offer must still cover an open chat, so this sits below 1200 and above the nav.
+   ============================================================ */
+
+.ocp-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(17, 24, 39, 0.6);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    z-index: 1150;
+    padding: 0;
+}
+
+.ocp-sheet {
+    background: #fff;
+    border-radius: 18px 18px 0 0;
+    width: 100%;
+    max-width: 520px;
+    /* A fixed height rather than max-content: a chat that grows as messages
+       arrive would shove the composer around under the sender's thumb. */
+    height: min(82vh, 620px);
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.3);
+    animation: ocp-slide-up 0.22s ease;
+    /* Home-bar clearance on iOS, where the sheet reaches the screen edge. */
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    overflow: hidden;
+}
+
+@keyframes ocp-slide-up {
+    from { transform: translateY(28px); opacity: 0; }
+    to   { transform: translateY(0); opacity: 1; }
+}
+
+/* ── Header ── */
+.ocp-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 16px;
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #fff;
+    flex-shrink: 0;
+}
+
+.ocp-head-main { flex: 1; min-width: 0; }
+
+.ocp-head-name {
+    font-size: 15px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ocp-online {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #a7f3d0;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45);
+    flex-shrink: 0;
+}
+
+.ocp-head-sub {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    opacity: 0.92;
+    margin-top: 3px;
+}
+
+.ocp-tag {
+    background: rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-weight: 700;
+}
+
+.ocp-close {
+    background: rgba(255, 255, 255, 0.18);
+    border: none;
+    color: #fff;
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    border-radius: 10px;
+    font-size: 15px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.ocp-close:hover { background: rgba(255, 255, 255, 0.3); }
+
+/* ── Body ── */
+/* .chat-messages from styles/chat.css supplies the bubble layout; this only has
+   to make it the flexible middle of the sheet. */
+.ocp-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px;
+    background: #f7faf9;
+}
+
+.ocp-note {
+    text-align: center;
+    color: #6b7280;
+    font-size: 13px;
+    padding: 26px 12px;
+}
+
+.ocp-error {
+    background: #fee2e2;
+    color: #991b1b;
+    font-size: 12.5px;
+    padding: 9px 16px;
+    flex-shrink: 0;
+}
+
+/* ── Quick messages ── */
+.ocp-quick {
+    display: flex;
+    gap: 7px;
+    padding: 10px 12px 0;
+    overflow-x: auto;
+    flex-shrink: 0;
+    /* One scrolling row rather than wrapping: three presets would otherwise push
+       the composer off a small screen. */
+    scrollbar-width: none;
+}
+
+.ocp-quick::-webkit-scrollbar { display: none; }
+
+.ocp-quick-btn {
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+    border-radius: 999px;
+    padding: 8px 13px;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    min-height: 38px;
+    transition: background 0.15s ease;
+}
+
+.ocp-quick-btn:hover:not(:disabled) { background: #d1fae5; }
+.ocp-quick-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* ── Composer ── */
+.ocp-composer {
+    display: flex;
+    gap: 8px;
+    padding: 11px 12px 13px;
+    border-top: 1px solid #e5e7eb;
+    background: #fff;
+    flex-shrink: 0;
+}
+
+.ocp-composer input {
+    flex: 1;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 11px 13px;
+    /* 16px stops iOS Safari zooming the whole page on focus. */
+    font-size: 16px;
+    min-height: 44px;
+    outline: none;
+}
+
+.ocp-composer input:focus { border-color: #10b981; }
+
+.ocp-composer button {
+    background: #10b981;
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 0 20px;
+    font-size: 14px;
+    font-weight: 700;
+    min-height: 44px;
+    cursor: pointer;
+}
+
+.ocp-composer button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.ocp-closed {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 13px 16px 15px;
+    background: #f3f4f6;
+    border-top: 1px solid #e5e7eb;
+    color: #4b5563;
+    font-size: 12.5px;
+    line-height: 1.5;
+    flex-shrink: 0;
+}
+
+.ocp-closed i { color: #9ca3af; margin-top: 1px; }
+
+/* ── Contact-share prompt (customer side) ── */
+.ocp-prompt {
+    padding: 12px 14px;
+    background: #fffbeb;
+    border-top: 1px solid #fcd34d;
+    flex-shrink: 0;
+}
+
+.ocp-prompt-text {
+    font-size: 13px;
+    color: #92400e;
+    line-height: 1.5;
+    margin: 0 0 9px;
+}
+
+.ocp-prompt-actions { display: flex; gap: 8px; }
+
+.ocp-prompt-actions button {
+    flex: 1;
+    border-radius: 9px;
+    padding: 9px 12px;
+    font-size: 13px;
+    font-weight: 700;
+    min-height: 42px;
+    cursor: pointer;
+    border: 1px solid transparent;
+}
+
+.ocp-prompt-yes { background: #10b981; color: #fff; }
+.ocp-prompt-no {
+    background: #fff;
+    color: #6b7280;
+    border-color: #e5e7eb !important;
+}
+
+.ocp-prompt-actions button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* Desktop: centre the sheet instead of docking it to the bottom edge, which on a
+   wide screen reads as a stray strip. */
+@media (min-width: 768px) {
+    .ocp-overlay {
+        align-items: center;
+        padding: 20px;
+    }
+
+    .ocp-sheet {
+        border-radius: 16px;
+        height: min(78vh, 660px);
+        padding-bottom: 0;
+    }
+}

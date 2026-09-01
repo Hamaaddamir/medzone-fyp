@@ -4,6 +4,20 @@ import employeeService from '../services/employee.service';
 import { useSocket } from '../context/SocketContext';
 import { mediaUrl } from '../services/api';
 import { getOrderItems } from '../utils/orderItems';
+import OrderChatPanel from '../components/chat/OrderChatPanel';
+
+// A rider is reachable exactly while they hold the order. Matches
+// LIVE_ORDER_STATUSES on the server, so the Chat button is never offered for a
+// thread POST /chat/conversations would refuse.
+const RIDER_CHATTABLE = ['Ready', 'Dispatched'];
+
+// The manager's presets, mirroring the rider's own three. Plain text sends, so
+// each is an ordinary audited chat row.
+const MANAGER_QUICK = [
+  { icon: '📦', label: 'Ready now', text: 'The order is packed and ready at the counter.' },
+  { icon: '⏳', label: 'Five minutes', text: 'Give us five more minutes, we are still packing.' },
+  { icon: '↩️', label: 'Bring it back', text: 'Please bring the order back to the pharmacy.' },
+];
 
 function Orders() {
   const [orders, setOrders] = useState([]);
@@ -22,11 +36,21 @@ function Orders() {
   const [actionLoadingId, setActionLoadingId] = useState(null);     // orderId with an accept/reject/status change in flight
   const [assignedCashierName, setAssignedCashierName] = useState({}); // orderId -> cashier name (fallback)
 
+  // ── Rider assignment state. Same per-order-keyed shape as the cashier maps
+  // above: a select value and a name cache per order, plus a single in-flight id.
+  const [riders, setRiders] = useState([]);
+  const [selectedRiderId, setSelectedRiderId] = useState({});     // orderId -> riderId
+  const [assigningRiderId, setAssigningRiderId] = useState(null);  // orderId being offered
+  const [assignedRiderName, setAssignedRiderName] = useState({}); // orderId -> rider name (fallback)
+
+  // ── Rider chat state. The order whose thread is open, if any. ──
+  const [chatOrder, setChatOrder] = useState(null);
+
   // ── Prescription viewing state ──
   const [viewingPrescription, setViewingPrescription] = useState(null); // order currently shown in the viewer modal
   const [viewedPrescriptionIds, setViewedPrescriptionIds] = useState(() => new Set()); // orderIds the pharmacist has opened the viewer for
 
-  const orderStatuses = ['All', 'Pending', 'Confirmed', 'Assigned', 'Preparing', 'Ready', 'Dispatched', 'Delivered', 'Rejected', 'ready_for_pickup', 'picked_up'];
+  const orderStatuses = ['All', 'Pending', 'Confirmed', 'Assigned', 'Preparing', 'Ready', 'Dispatched', 'Delivered', 'Rejected', 'Returned', 'ready_for_pickup', 'picked_up'];
   const paymentStatuses = ['All', 'Paid', 'COD', 'Pending'];
 
   useEffect(() => {
@@ -56,6 +80,27 @@ function Orders() {
     };
     fetchCashiers();
   }, []);
+
+  // Riders available to this pharmacy. Refreshed on a timer as well as on mount,
+  // because availability is volatile — a rider goes online, takes an order, or
+  // hits the cash cap between one glance at this page and the next.
+  useEffect(() => {
+    let active = true;
+    const fetchRiders = async () => {
+      try {
+        const response = await orderService.getAvailableRiders();
+        if (active) setRiders(response.data || []);
+      } catch {
+        // Non-fatal — the dropdown simply shows "No riders online".
+      }
+    };
+    fetchRiders();
+    const timer = setInterval(fetchRiders, 30000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [orderUpdateFlag]);
 
   useEffect(() => {
     filterOrders();
@@ -94,7 +139,7 @@ function Orders() {
     try {
       await orderService.acceptOrder(orderId);
       await fetchOrders();
-    } catch (err) {
+    } catch {
       setError('Failed to accept order. Please try again.');
     } finally {
       setActionLoadingId(null);
@@ -111,7 +156,7 @@ function Orders() {
     try {
       await orderService.rejectOrder(orderId);
       await fetchOrders();
-    } catch (err) {
+    } catch {
       setError('Failed to reject order. Please try again.');
     } finally {
       setActionLoadingId(null);
@@ -124,7 +169,7 @@ function Orders() {
     try {
       await orderService.updateOrderStatus(orderId, newStatus);
       await fetchOrders();
-    } catch (err) {
+    } catch {
       setError('Failed to update order status. Please try again.');
     } finally {
       setActionLoadingId(null);
@@ -176,12 +221,61 @@ function Orders() {
     }
   };
 
-  // assignedTo/soldBy arrive populated ({_id, name}) from the server, but an
-  // optimistic local update writes a bare id string. Normalise both shapes —
+  // ── Rider assignment ────────────────────────────────────────────────────
+  const handleAssignRider = async (order) => {
+    const riderId = selectedRiderId[order._id];
+    if (!riderId) return;
+
+    const rider = riders.find(r => String(r._id) === String(riderId));
+    setAssigningRiderId(order._id);
+    try {
+      const res = await orderService.assignRider(order._id, riderId);
+      // Optimistic, so the card immediately shows "waiting to accept" rather than
+      // looking unassigned until the refetch lands.
+      setOrders(prev => prev.map(o =>
+        o._id === order._id
+          ? { ...o, riderId, riderAssignedAt: res.data?.riderAssignedAt, riderAcceptedAt: null }
+          : o
+      ));
+      if (rider) {
+        setAssignedRiderName(prev => ({ ...prev, [order._id]: rider.name }));
+      }
+      alert(res.message || `Offer sent to ${rider ? rider.name : 'the rider'}`);
+      // Then reconcile, same as the cashier assignment does.
+      await fetchOrders();
+    } catch (err) {
+      const msg = err?.response?.data?.message || err?.message || 'Unknown error';
+      alert(`Could not assign a rider: ${msg}`);
+    } finally {
+      setAssigningRiderId(null);
+    }
+  };
+
+  // assignedTo/soldBy/riderId arrive populated ({_id, name}) from the server, but
+  // an optimistic local update writes a bare id string. Normalise both shapes —
   // String() on a populated object yields "[object Object]" and would silently
   // break every comparison below.
   const idOf = (ref) => (ref && typeof ref === 'object' ? ref._id : ref);
   const nameOf = (ref) => (ref && typeof ref === 'object' ? ref.name : null);
+
+  // Whether this order has a rider at all, in either shape.
+  const riderOf = (order) => !!idOf(order.riderId);
+
+  // Resolve a rider's name: populated → current roster → optimistic cache.
+  const getAssignedRiderName = (order) => {
+    const populated = nameOf(order.riderId);
+    if (populated) return populated;
+    const known = riders.find(r => order.riderId && String(r._id) === String(idOf(order.riderId)));
+    if (known) return known.name;
+    return assignedRiderName[order._id] || 'the rider';
+  };
+
+  // The chat panel's order, re-read from the current list on every render, so a
+  // refetch (the order being delivered, say) closes the composer instead of
+  // leaving the panel holding a stale snapshot.
+  const liveChatOrder = chatOrder
+    ? orders.find(o => String(o._id) === String(chatOrder._id)) || chatOrder
+    : null;
 
   // Active orders (Assigned + Preparing) currently on a cashier
   const getActiveOrderCount = (cashierId) => {
@@ -231,16 +325,20 @@ function Orders() {
       Dispatched: 'bg-info text-dark',
       Delivered: 'bg-success',
       Rejected: 'bg-danger',
+      Returned: 'bg-danger',
       ready_for_pickup: 'bg-warning text-dark',
       picked_up: 'bg-success',
     };
     return classes[status] || 'bg-secondary';
   };
 
-  // Raw pickup statuses are snake_case — never render them verbatim.
+  // Raw pickup statuses are snake_case — never render them verbatim. 'Dispatched'
+  // is relabelled, not replaced: the stored value and every transition/guard
+  // built on it are unchanged, only the word a manager reads differs.
   const STATUS_LABEL = {
     ready_for_pickup: 'Ready for Pickup',
     picked_up: 'Picked Up',
+    Dispatched: 'Out for Delivery',
   };
   const statusLabel = (status) => STATUS_LABEL[status] || status;
 
@@ -281,6 +379,7 @@ function Orders() {
       Dispatched: '#6366f1',
       Delivered: '#10b981',
       Rejected: '#ef4444',
+      Returned: '#dc2626',
       ready_for_pickup: '#f59e0b',
       picked_up: '#10b981',
     };
@@ -307,6 +406,7 @@ function Orders() {
       Dispatched: 'dispatched',
       Delivered: 'delivered',
       Rejected: 'rejected',
+      Returned: 'rejected',
       ready_for_pickup: 'ready-for-pickup',
       picked_up: 'picked-up',
     };
@@ -328,6 +428,21 @@ function Orders() {
     setStatusFilter('All');
     setPaymentFilter('All');
   };
+
+  // A delivery order can only be dispatched once the cashier has marked it
+  // Ready (backend/utils/orderFlow.js enforces this too) — shown as a disabled
+  // button rather than omitted entirely, so it's clear dispatch is coming, just
+  // not yet available.
+  const renderWaitingDispatch = () => (
+    <button
+      type="button"
+      disabled
+      className="btn-gradient btn-dispatch btn-dispatch-waiting"
+      title="Waiting for cashier to prepare order"
+    >
+      <i className="bi bi-hourglass-split me-1"></i> Waiting for cashier to prepare order
+    </button>
+  );
 
   // ── Smart contextual action buttons (no duplicate dropdown) ───────────
   const renderOrderActions = (order) => {
@@ -405,16 +520,10 @@ function Orders() {
               )}
             </button>
           </div>
-          {/* A pickup order is collected at the counter, never dispatched. */}
-          {!isPickup(order) && (
-            <button
-              onClick={() => handleStatusChange(order._id, 'Dispatched')}
-              disabled={isBusy}
-              className="btn-gradient btn-dispatch"
-            >
-              <i className="bi bi-truck me-1"></i> {isBusy ? 'Updating...' : 'Mark as Dispatched'}
-            </button>
-          )}
+          {/* A pickup order is collected at the counter, never dispatched. A
+              Confirmed delivery order has no cashier assigned yet, let alone
+              Ready, so Dispatch always shows disabled here. */}
+          {!isPickup(order) && renderWaitingDispatch()}
         </div>
       );
     }
@@ -434,15 +543,10 @@ function Orders() {
                 : (preparing ? 'Cashier is preparing this order...' : 'Waiting for cashier to prepare...')}
             </div>
           </div>
-          {!pickup && (
-            <button
-              onClick={() => handleStatusChange(order._id, 'Dispatched')}
-              disabled={isBusy}
-              className="btn-gradient btn-dispatch"
-            >
-              <i className="bi bi-truck me-1"></i> {isBusy ? 'Updating...' : 'Mark as Dispatched'}
-            </button>
-          )}
+          {/* Still Assigned or only Preparing — the cashier hasn't marked it
+              Ready yet, so Dispatch stays disabled (backend/utils/orderFlow.js
+              rejects the transition either way). */}
+          {!pickup && renderWaitingDispatch()}
         </div>
       );
     }
@@ -476,21 +580,83 @@ function Orders() {
     }
 
     if (order.orderStatus === 'Ready') {
+      const offered = riderOf(order);
+      const isAssigningRider = assigningRiderId === order._id;
+      const currentRider = selectedRiderId[order._id] || '';
+      const isCod = order.paymentMethod === 'cod';
+
       return (
-        <div className="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-md-center">
-          <div className="assigned-info flex-grow-1">
+        <div className="d-flex flex-column gap-2 w-100">
+          <div className="assigned-info">
             <div className="assigned-to-text">
-              <i className="bi bi-person-check-fill me-1"></i> Assigned to: <strong>{getAssignedCashierName(order)}</strong>
+              <i className="bi bi-person-check-fill me-1"></i> Packed by: <strong>{getAssignedCashierName(order)}</strong>
             </div>
-            <div className="waiting-note ready-note">✅ Order is ready — dispatch now</div>
+            <div className="waiting-note ready-note">
+              {offered
+                ? order.riderAcceptedAt
+                  ? `🛵 ${getAssignedRiderName(order)} is collecting this order`
+                  : `⏳ Waiting for ${getAssignedRiderName(order)} to accept…`
+                : '✅ Order is ready — assign a rider or dispatch it yourself'}
+            </div>
           </div>
-          <button
-            onClick={() => handleStatusChange(order._id, 'Dispatched')}
-            disabled={isBusy}
-            className="btn-gradient btn-dispatch"
-          >
-            <i className="bi bi-truck me-1"></i> {isBusy ? 'Updating...' : 'Mark as Dispatched'}
-          </button>
+
+          {/* A pickup order never has a rider; only deliveries reach this branch
+              with a rider control. */}
+          {!isPickup(order) && !order.riderAcceptedAt && (
+            <div className="assign-controls d-flex flex-column flex-md-row gap-2 w-100">
+              <div className="assign-control-left d-flex flex-column flex-sm-row gap-2 flex-grow-1">
+                <div className="assign-select-wrapper flex-grow-1">
+                  <select
+                    className="assign-select"
+                    value={currentRider}
+                    disabled={isAssigningRider}
+                    onChange={(e) =>
+                      setSelectedRiderId(prev => ({ ...prev, [order._id]: e.target.value }))
+                    }
+                  >
+                    <option value="">Select Rider...</option>
+                    {riders.map(rider => {
+                      // A rider at the cash cap can still take prepaid work, so
+                      // they are only unselectable for a COD order — and the
+                      // reason is spelled out rather than failing on submit.
+                      const blocked = isCod && rider.codCapReached;
+                      return (
+                        <option key={rider._id} value={rider._id} disabled={blocked}>
+                          {rider.name} · ⭐{(Number(rider.rating) || 0).toFixed(1)} · {rider.totalDeliveries} trips
+                          {rider.activeOrders > 0 ? ` · ${rider.activeOrders} active` : ' · free'}
+                          {blocked ? ' — at cash limit' : ''}
+                        </option>
+                      );
+                    })}
+                    {riders.length === 0 && <option value="" disabled>No riders online</option>}
+                  </select>
+                </div>
+                <button
+                  onClick={() => handleAssignRider(order)}
+                  disabled={!currentRider || isAssigningRider}
+                  className="btn-assign-rider"
+                >
+                  {isAssigningRider ? (
+                    <>
+                      <span className="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                      Offering...
+                    </>
+                  ) : (
+                    <>
+                      <i className="bi bi-scooter me-1"></i> {offered ? 'Reassign' : 'Assign Rider'}
+                    </>
+                  )}
+                </button>
+              </div>
+              <button
+                onClick={() => handleStatusChange(order._id, 'Dispatched')}
+                disabled={isBusy}
+                className="btn-gradient btn-dispatch"
+              >
+                <i className="bi bi-truck me-1"></i> {isBusy ? 'Updating...' : 'Dispatch without rider'}
+              </button>
+            </div>
+          )}
         </div>
       );
     }
@@ -512,6 +678,16 @@ function Orders() {
       return (
         <div className="status-done delivered">
           <i className="bi bi-check-circle-fill"></i> Delivered
+        </div>
+      );
+    }
+
+    // A returned order is closed: the customer refused it, the stock went back on
+    // the shelf and the rider owes nothing. Nothing left for the manager to do.
+    if (order.orderStatus === 'Returned') {
+      return (
+        <div className="status-done rejected">
+          <i className="bi bi-arrow-return-left"></i> Returned by {getAssignedRiderName(order)}
         </div>
       );
     }
@@ -567,6 +743,34 @@ function Orders() {
             {getHandlerName(order) || 'Not assigned'}
           </strong>
         </div>
+
+        {/* Who is carrying it. Only shown once a rider is involved, so pickup and
+            walk-in cards are unchanged. */}
+        {riderOf(order) && (
+          <div className="rider-row">
+            <i className="bi bi-scooter"></i>
+            Rider: <span className="rider-name">{getAssignedRiderName(order)}</span>
+            {!order.riderAcceptedAt && order.orderStatus === 'Ready' && (
+              <span className="rider-pending">· awaiting acceptance</span>
+            )}
+            {order.orderStatus === 'Dispatched' && order.otpVerified && (
+              <span className="rider-pending">· code verified</span>
+            )}
+            {/* The rider's thread for this delivery. Only offered while they hold
+                the order — the server refuses the thread otherwise, so a button
+                here would only produce an error. */}
+            {RIDER_CHATTABLE.includes(order.orderStatus) && order.riderAcceptedAt && (
+              <button
+                type="button"
+                className="btn-rider-chat"
+                title={`Message ${getAssignedRiderName(order)}`}
+                onClick={() => setChatOrder(order)}
+              >
+                <i className="bi bi-chat-dots-fill"></i> Chat
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Mini Stat Grid */}
         <div className="stat-grid">
@@ -841,6 +1045,22 @@ function Orders() {
             )}
           </div>
         </div>
+      )}
+
+      {/* ── Rider chat ──
+          Mounted as a sibling of the prescription modal, the pattern this page
+          already uses for an overlay. One panel for whichever order is open. */}
+      {liveChatOrder && (
+        <OrderChatPanel
+          orderId={liveChatOrder._id}
+          orderIdDisplay={liveChatOrder.orderId}
+          peerId={idOf(liveChatOrder.riderId)}
+          peerName={getAssignedRiderName(liveChatOrder)}
+          peerLabel="Rider"
+          closed={!RIDER_CHATTABLE.includes(liveChatOrder.orderStatus)}
+          quickMessages={MANAGER_QUICK}
+          onClose={() => setChatOrder(null)}
+        />
       )}
 
       {/* ── Scoped CSS overrides ── */}
@@ -1258,6 +1478,18 @@ function Orders() {
           box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
         }
 
+        .btn-dispatch-waiting {
+          background: #e5e7eb;
+          color: #6b7280;
+          box-shadow: none;
+          cursor: not-allowed;
+        }
+
+        .btn-dispatch-waiting:hover {
+          transform: none;
+          filter: none;
+        }
+
         .status-done {
           display: flex;
           align-items: center;
@@ -1362,6 +1594,71 @@ function Orders() {
           box-shadow: none;
           cursor: not-allowed;
         }
+
+        /* Rider assignment. Green rather than the cashier control's blue, so the
+           two Assign buttons on this page are never confused for one another. */
+        .btn-assign-rider {
+          border: none;
+          background: #10b981;
+          padding: 8px 18px;
+          border-radius: 8px;
+          font-weight: 600;
+          font-size: 13px;
+          color: white;
+          cursor: pointer;
+          box-shadow: 0 2px 6px rgba(16, 185, 129, 0.35);
+          transition: all 0.15s ease;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 4px;
+          white-space: nowrap;
+          height: 40px;
+        }
+
+        .btn-assign-rider:hover:not(:disabled) {
+          transform: translateY(-1px);
+          filter: brightness(1.08);
+        }
+
+        .btn-assign-rider:disabled {
+          background: #9ca3af;
+          box-shadow: none;
+          cursor: not-allowed;
+        }
+
+        .rider-row {
+          font-size: 12.5px;
+          color: #4b5563;
+          margin-bottom: 8px;
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          flex-wrap: wrap;
+        }
+
+        .rider-row .rider-name { font-weight: 700; color: #059669; }
+        .rider-row .rider-pending { color: #b45309; font-weight: 600; }
+
+        /* Chat with the rider carrying this order. margin-left:auto pushes it to
+           the right edge of the flex row rather than crowding the rider's name. */
+        .btn-rider-chat {
+          margin-left: auto;
+          background: #ecfdf5;
+          border: 1px solid #a7f3d0;
+          color: #065f46;
+          border-radius: 7px;
+          padding: 4px 11px;
+          font-size: 11.5px;
+          font-weight: 700;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          transition: background 0.15s ease;
+        }
+
+        .btn-rider-chat:hover { background: #d1fae5; }
 
         .assigned-info {
           background: #eef2ff;

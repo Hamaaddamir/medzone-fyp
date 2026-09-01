@@ -811,6 +811,50 @@
     border-bottom: none;
 }
 
+/* ============================================================
+   TOTALS FOOTER (Today's Rider Payments, Weekly Settlement)
+   ============================================================
+   The first <tfoot> in the admin app — every existing table stops at tbody.
+   Declared explicitly rather than relying on the tbody-scoped rules above,
+   which do not reach a tfoot row at all. */
+.user-table tfoot td {
+    padding: 14px 16px;
+    font-weight: 700;
+    color: #111827;
+    background: #f9fafb;
+    border-top: 2px solid #e5e7eb;
+    font-size: 0.88rem;
+}
+
+.user-table tfoot tr:first-child td {
+    border-top: 2px solid #e5e7eb;
+}
+
+/* A rider/pharmacy row that has already been settled or reconciled: still
+   readable, but visibly done and not actionable. */
+.user-table tr.row-settled {
+    opacity: 0.6;
+}
+
+.user-table tr.row-settled td {
+    background: #fafafa;
+}
+
+.settled-note {
+    color: #059669;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+/* A row needing attention — overdue payment, or a week close to force-settling
+   before it has ended. */
+.user-table tr.row-alert td {
+    background: #fef2f2;
+}
+
+.mismatch-positive { color: #059669; font-weight: 700; }
+.mismatch-negative { color: #dc2626; font-weight: 700; }
+
 .role-badge {
     padding: 4px 12px;
     border-radius: 999px;
@@ -883,8 +927,8 @@
 }
 
 .plan-badge.free { background-color: #f3f4f6; color: #374151; }
-.plan-badge.basic { background-color: #dbeafe; color: #1e40af; }
-.plan-badge.premium { background-color: #ede9fe; color: #5b21b6; }
+.plan-badge.monthly { background-color: #dbeafe; color: #1e40af; }
+.plan-badge.yearly { background-color: #ede9fe; color: #5b21b6; }
 
 /* ===========================
    STATISTICS PAGE
@@ -1888,3 +1932,172 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* ─── Rider records ─────────────────────────────────────────────────────────
+   The rider pages reuse .record-* wholesale; these are the only two additions.
+   A rider card shows a real uploaded photo where a pharmacy card shows initials,
+   so the avatar needs to crop rather than stretch. */
+.record-avatar.record-avatar-photo {
+    object-fit: cover;
+    background: #e5e7eb;
+}
+
+/* `.rider-stars` lived here for the hand-rolled '★★★☆☆' string this page used to
+   build. Both copies of that helper were replaced by components/StarRating.jsx,
+   which brings its own .review-stars / .star-icon rules, so the rule is gone
+   rather than left behind unused. */
+
+/* Modal tab strip: the same pills as the page tabs, just tightened so six of
+   them fit inside the narrower modal. */
+.record-modal-body .admin-tabs .tab-button {
+    padding: 6px 12px;
+    font-size: 0.78rem;
+}
+
+/* ============================================================
+   RIDER REVIEWS TAB
+   ============================================================
+   The rating summary, star distribution and 30-day trend. All hand-rolled: no
+   charting library is installed and none is wanted for one graph.
+   ============================================================ */
+
+/* A low-rated rider, flagged on the card so it is visible without opening the
+   record. */
+.rider-lowrated-flag {
+    color: #dc2626;
+    margin-left: 6px;
+    font-size: 0.78rem;
+}
+
+.rider-rating-head {
+    display: flex;
+    gap: 22px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.rider-rating-value {
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 1.15;
+    margin-top: 4px;
+}
+
+/* ── Star distribution bars ── */
+.rider-dist {
+    flex: 1 1 200px;
+    min-width: 180px;
+}
+
+.rider-dist-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+}
+
+.rider-dist-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #6b7280;
+    width: 26px;
+    flex-shrink: 0;
+}
+
+.rider-dist-track {
+    flex: 1;
+    height: 8px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    overflow: hidden;
+}
+
+.rider-dist-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #fbbf24, #f59e0b);
+    transition: width 0.3s ease;
+}
+
+.rider-dist-count {
+    font-size: 0.72rem;
+    color: #6b7280;
+    width: 24px;
+    text-align: right;
+    flex-shrink: 0;
+}
+
+/* ── 30-day trend ── */
+.rider-trend {
+    border-top: 1px solid #eef2f7;
+    padding-top: 12px;
+}
+
+.rider-trend-head,
+.rider-trend-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.72rem;
+    color: #6b7280;
+}
+
+.rider-trend-head { margin-bottom: 6px; font-weight: 600; }
+.rider-trend-foot { margin-top: 5px; }
+
+.rider-trend-scale { color: #9ca3af; }
+
+/* preserveAspectRatio="none" on the SVG means the viewBox stretches to whatever
+   width this gives it, so bars stay evenly spread at any modal width. */
+.rider-trend-svg {
+    width: 100%;
+    height: 74px;
+    display: block;
+    background: #fafbfc;
+    border-radius: 8px;
+}
+
+/* The 2.5-star warning line. */
+.rider-trend-threshold {
+    stroke: #f87171;
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+}
+
+/* ── Explanatory notes inside a record section ── */
+.record-hint {
+    font-size: 0.76rem;
+    color: #6b7280;
+    line-height: 1.55;
+    margin: 0 0 10px;
+}
+
+.record-hint-alert {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+    border-radius: 8px;
+    padding: 8px 11px;
+    font-weight: 600;
+}
+
+/* The action the record is asking for, so an admin's eye lands on it. */
+.action-urged {
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.25);
+}
+
+/* Row-level delete, in the reviews table. */
+.btn-row-delete {
+    background: none;
+    border: none;
+    color: #9ca3af;
+    cursor: pointer;
+    padding: 2px 5px;
+    border-radius: 5px;
+    font-size: 0.82rem;
+}
+
+.btn-row-delete:hover:not(:disabled) { color: #dc2626; background: #fef2f2; }
+.btn-row-delete:disabled { opacity: 0.4; cursor: not-allowed; }

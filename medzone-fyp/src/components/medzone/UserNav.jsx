@@ -137,6 +137,17 @@ function UserNav() {
                                     <i className="bi bi-chat-dots me-1" aria-hidden="true"></i>Chats
                                 </NavLink>
 
+                                {/* The brief asks for this "between Notifications and Orders" — this
+                                    nav has no Orders tab (order history is Track Order below, and
+                                    Notifications is last), so Live goes ahead of history instead. */}
+                                <NavLink
+                                    to="/medzone/live-tracking"
+                                    className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}
+                                    onClick={() => setMenuOpen(false)}
+                                >
+                                    <i className="bi bi-broadcast me-1" aria-hidden="true"></i>Live
+                                </NavLink>
+
                                 <NavLink
                                     to="/medzone/track-order"
                                     className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}

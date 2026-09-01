@@ -98,8 +98,8 @@ function Payments() {
                     <select value={filterPlan} onChange={(e) => setFilterPlan(e.target.value)}>
                         <option value="all">All</option>
                         <option value="free">Free</option>
-                        <option value="basic">Basic</option>
-                        <option value="premium">Premium</option>
+                        <option value="monthly">Monthly</option>
+                        <option value="yearly">Yearly</option>
                     </select>
                 </div>
             </div>

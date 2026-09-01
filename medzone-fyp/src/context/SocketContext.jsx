@@ -20,13 +20,33 @@ const TOAST_VARIANT = {
     shift_ended: 'info',
     account_warning: 'warning',
     message: 'info',
+    // Rider delivery workflow.
+    rider_order_offer: 'info',
+    rider_offer_expired: 'warning',
+    delivery_otp: 'success',
+    return_otp: 'warning',
+    order_returned: 'warning',
+    rider_deposit_due: 'warning',
+    rider_deposit_overdue: 'warning',
+    rider_issue_reported: 'info',
+    rider_approved: 'success',
+    rider_rejected: 'warning',
+    rider_resubmit_required: 'warning',
+    rider_status_change: 'warning',
+    // Reviews and the phone-sharing consent prompt.
+    rider_review_received: 'success',
+    rider_contact_request: 'info',
 };
 
 // Raw order statuses are snake_case for the pickup flow — never show them to a
-// customer verbatim.
+// customer verbatim. 'Dispatched' is relabelled rather than replaced: the stored
+// value is unchanged everywhere (transitions, guards, filters), only what a
+// customer reads differs — see the Batch 4 plan for why introducing a second
+// status for the same state would have frozen orders in it.
 const STATUS_LABEL = {
     ready_for_pickup: 'Ready for Pickup',
     picked_up: 'Picked Up',
+    Dispatched: 'Out for Delivery',
 };
 const labelOf = (status) => STATUS_LABEL[status] || status;
 
@@ -44,9 +64,18 @@ export const useSocket = () => {
         inventoryUpdates: [],
         assignedOrders: [],
         pickupReady: null,
+        riderOffers: [],
+        otpGenerated: null,
+        otpReveal: null,
+        returnOtp: null,
+        contactShare: null,
+        riderPosition: null,
         clearInventoryUpdate: () => {},
         clearAssignedOrder: () => {},
         clearPickupReady: () => {},
+        clearRiderOffer: () => {},
+        clearContactShare: () => {},
+        clearRiderPosition: () => {},
     };
 };
 
@@ -65,6 +94,24 @@ export const SocketProvider = ({ children }) => {
     const [inventoryUpdates, setInventoryUpdates] = useState([]);
     const [assignedOrders, setAssignedOrders] = useState([]);
     const [pickupReady, setPickupReady] = useState(null);
+    // Rider delivery offers, queued the same way assignedOrders is. RiderHome is
+    // the single draining consumer — two clearers would race, as the
+    // clearAssignedOrder comment below explains.
+    const [riderOffers, setRiderOffers] = useState([]);
+    // The customer's handover code, and the rider's prompt to ask for it. Only
+    // ever one of each in flight, so these are single slots rather than queues.
+    const [otpGenerated, setOtpGenerated] = useState(null);
+    const [otpReveal, setOtpReveal] = useState(null);
+    const [returnOtp, setReturnOtp] = useState(null);
+    // The phone-sharing handshake, in both directions: the customer's prompt to
+    // answer, and the rider's answer when it arrives. One slot, because a rider
+    // holds one delivery at a time and the payload names its order either way.
+    const [contactShare, setContactShare] = useState(null);
+    // The rider's last reported point along their route, for Live Tracking and
+    // the admin fleet map. One slot keyed by orderId inside the payload — the
+    // consumer filters for the order it cares about, the same idiom otpGenerated
+    // already uses.
+    const [riderPosition, setRiderPosition] = useState(null);
     // Notification ids already surfaced as a toast, so the socket push and the
     // 30s poll never announce the same thing twice.
     const seenNotificationIds = useRef(new Set());
@@ -100,8 +147,16 @@ export const SocketProvider = ({ children }) => {
 
             socket.on('order_update', (data) => {
                 setOrderUpdateFlag(Date.now());
+                // A toast rather than a blocking alert(): Live Tracking exists
+                // precisely to be watched while a delivery progresses, and this
+                // event fires three or four times per order — a modal dialog on
+                // each one would interrupt the map every time.
                 if (data?.status) {
-                    alert(`Order status updated to ${labelOf(data.status)}`);
+                    showToast({
+                        title: 'Order status updated',
+                        message: labelOf(data.status),
+                        variant: TOAST_VARIANT[`order_${data.status.toLowerCase()}`] || 'info',
+                    });
                 }
             });
 
@@ -124,6 +179,61 @@ export const SocketProvider = ({ children }) => {
                 // alerts once per item as it drains this queue — alerting here too would
                 // show the same "New order assigned" popup twice for one real event.
                 setAssignedOrders(prev => [data, ...prev]);
+            });
+
+            // ── Rider delivery ──
+            socket.on('new_order_assigned', (data) => {
+                // Queued, not alerted: RiderHome renders the offer as a modal with
+                // its own countdown, and an alert() would block that from showing.
+                setRiderOffers((prev) => [data, ...prev.filter((o) => o.orderId !== data.orderId)]);
+            });
+
+            socket.on('rider_offer_expired', (data) => {
+                setRiderOffers((prev) => prev.filter((o) => o.orderId !== data.orderId));
+            });
+
+            socket.on('delivery_otp_generated', (data) => {
+                setOtpGenerated(data);
+                // The card lives inside the order list, so it has to refetch to
+                // pick up the order's new otpActive flag.
+                setOrderUpdateFlag(Date.now());
+            });
+
+            socket.on('delivery_otp_reveal', (data) => {
+                // Only the prompt to ask — never the code itself. The backend does
+                // not send the digits to the rider by design.
+                setOtpReveal(data);
+            });
+
+            socket.on('return_otp_generated', (data) => {
+                setReturnOtp(data);
+                showToast({
+                    title: 'Return incoming',
+                    message: `${data.riderName || 'A rider'} is returning order ${data.orderIdDisplay} — code ${data.otp}`,
+                    variant: 'warning',
+                    key: `return-${data.orderId}`,
+                    duration: 15000,
+                });
+            });
+
+            // ── Phone-sharing consent ──
+            socket.on('contact_share_request', (data) => {
+                setContactShare({ ...data, kind: 'request' });
+            });
+
+            socket.on('contact_share_result', (data) => {
+                setContactShare({ ...data, kind: 'result' });
+                // The rider's order payload carries contactShareStatus and the
+                // unmasked number, so the active-delivery panel has to refetch to
+                // pick either of them up.
+                setOrderUpdateFlag(Date.now());
+            });
+
+            // ── Live tracking ──
+            socket.on('rider_moved', (data) => {
+                // data: { orderId, orderIdDisplay, position: [lat,lng], progress,
+                //         metresRemaining, etaSeconds }
+                setRiderPosition(data);
             });
 
             socket.on('order_ready', (data) => {
@@ -179,6 +289,14 @@ export const SocketProvider = ({ children }) => {
                 socket.off('order_assigned');
                 socket.off('order_ready');
                 socket.off('pickup_ready');
+                socket.off('new_order_assigned');
+                socket.off('rider_offer_expired');
+                socket.off('delivery_otp_generated');
+                socket.off('delivery_otp_reveal');
+                socket.off('return_otp_generated');
+                socket.off('contact_share_request');
+                socket.off('contact_share_result');
+                socket.off('rider_moved');
                 disconnectSocket();
                 setSocket(null);
             };
@@ -207,6 +325,13 @@ export const SocketProvider = ({ children }) => {
 
     const clearPickupReady = () => setPickupReady(null);
 
+    const clearRiderOffer = (orderId) => {
+        setRiderOffers((prev) => prev.filter((o) => o.orderId !== orderId));
+    };
+
+    const clearContactShare = () => setContactShare(null);
+    const clearRiderPosition = () => setRiderPosition(null);
+
     const value = {
         socket,
         onlineUsers,
@@ -218,9 +343,18 @@ export const SocketProvider = ({ children }) => {
         inventoryUpdates,
         assignedOrders,
         pickupReady,
+        riderOffers,
+        otpGenerated,
+        otpReveal,
+        returnOtp,
+        contactShare,
+        riderPosition,
         clearInventoryUpdate,
         clearAssignedOrder,
         clearPickupReady,
+        clearRiderOffer,
+        clearContactShare,
+        clearRiderPosition,
     };
 
     return (

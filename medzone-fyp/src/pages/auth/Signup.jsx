@@ -329,9 +329,16 @@ export default function Signup() {
           headers: { "Content-Type": "multipart/form-data" },
         });
 
-        if (res.data.user) {
-          signup({ user: res.data.user });
-          navigate("/pharmacist/dashboard");
+        // Pharmacist/CEO accounts need admin approval before they can sign in —
+        // the backend deliberately returns no token/cookie for this response, so
+        // there is nothing here to log in with. Defensively clear any leftover
+        // cookie from a previous session in this browser before leaving.
+        if (res.data.pendingApproval) {
+          await api.post("/auth/logout").catch(() => {});
+          navigate("/pending-approval", {
+            replace: true,
+            state: { message: res.data.message || "Your request is under review." },
+          });
         }
       } else {
         // User: send as JSON (unchanged)

@@ -1,7 +1,16 @@
 import express from 'express';
 import Review from '../models/Review.js';
+import RiderReview from '../models/RiderReview.js';
+import Order from '../models/Order.js';
 import User from '../models/User.js';
 import { protect, authorize } from '../middleware/auth.js';
+import { asString } from '../utils/sanitize.js';
+import { notifyUser } from '../utils/notify.js';
+import {
+    recomputeRiderRating,
+    riderRatingStats,
+    enforceRatingPolicy,
+} from '../utils/riderRating.js';
 
 const router = express.Router();
 
@@ -138,6 +147,202 @@ router.get('/pharmacy/:pharmacyId', async (req, res) => {
         res.json({ success: true, count: reviews.length, data: reviews });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to fetch reviews', error: error.message });
+    }
+});
+
+// ─── Rider reviews ──────────────────────────────────────────────────────────
+// A separate model and separate routes from the pharmacy reviews above. A pharmacy
+// is reviewed once per customer for life; a rider is reviewed once per DELIVERY.
+//
+// Registered ahead of the generic `/:id` routes below. Express would not confuse
+// `/rider/<id>` with `/:id` anyway — that pattern matches a single path segment —
+// but keeping the specific routes first means a future `/:id` GET cannot shadow
+// them by accident.
+
+/**
+ * Whether the requester may read a given rider's reviews.
+ *
+ * Deliberately not public, unlike the pharmacy list: these rows carry customer
+ * names against named deliveries, so publishing them would leak who ordered what
+ * and when. Only the rider being reviewed and an admin need them.
+ */
+const mayReadRiderReviews = (req, riderId) =>
+    req.user.role === 'admin'
+    || (req.user.role === 'rider' && String(req.user.id) === String(riderId));
+
+// @route   POST /api/reviews/rider
+// @desc    Rate the rider who delivered one of your orders
+// @access  Private (user)
+router.post('/rider', protect, authorize('user'), async (req, res) => {
+    try {
+        const { orderId, rating, comment } = req.body;
+
+        const numericRating = Number(rating);
+        if (!Number.isInteger(numericRating) || numericRating < 1 || numericRating > 5) {
+            return res.status(400).json({ success: false, message: 'Rating must be a whole number between 1 and 5' });
+        }
+
+        const text = asString(comment)?.trim() || '';
+        if (text.length > 500) {
+            return res.status(400).json({ success: false, message: 'Comment cannot be more than 500 characters' });
+        }
+
+        if (!orderId || !asString(orderId)) {
+            return res.status(400).json({ success: false, message: 'orderId is required' });
+        }
+
+        // The whole verification the pharmacy route lacks: this order must be the
+        // requester's, must actually have been delivered, and must have had a
+        // rider. Without it a customer could rate any rider any number of times.
+        const order = await Order.findOne({
+            _id: asString(orderId),
+            customerId: req.user.id,
+        }).select('_id riderId orderStatus');
+
+        if (!order) {
+            return res.status(404).json({ success: false, message: 'Order not found' });
+        }
+        if (!order.riderId) {
+            return res.status(400).json({ success: false, message: 'This order was not delivered by a rider' });
+        }
+        if (order.orderStatus !== 'Delivered') {
+            return res.status(400).json({
+                success: false,
+                message: 'You can rate your rider once the order has been delivered',
+            });
+        }
+
+        // Pre-checked so the customer gets a readable message; the unique index on
+        // orderId is what actually guarantees it under a double-submit.
+        const existing = await RiderReview.findOne({ orderId: order._id });
+        if (existing) {
+            return res.status(400).json({ success: false, message: 'You have already rated this delivery' });
+        }
+
+        let review;
+        try {
+            review = await RiderReview.create({
+                riderId: order.riderId,
+                orderId: order._id,
+                customerId: req.user.id,
+                rating: numericRating,
+                comment: text,
+            });
+        } catch (error) {
+            if (error?.code === 11000) {
+                return res.status(400).json({ success: false, message: 'You have already rated this delivery' });
+            }
+            throw error;
+        }
+
+        // Recompute the cache, then let the automated policy look at the new
+        // average. enforceRatingPolicy is guarded internally, so calling it on
+        // every review is safe — it does nothing until there is enough evidence.
+        const { rating: newRating, totalReviews } = await recomputeRiderRating(order.riderId);
+        await enforceRatingPolicy(order.riderId);
+
+        await notifyUser({
+            userId: order.riderId,
+            type: 'rider_review_received',
+            title: `New ${numericRating}-star rating`,
+            body: text
+                ? `"${text.slice(0, 80)}"`
+                : 'A customer rated your delivery.',
+            relatedId: order._id,
+        });
+
+        res.status(201).json({
+            success: true,
+            message: 'Thank you for your feedback!',
+            data: { _id: review._id, rating: review.rating, comment: review.comment },
+            riderRating: newRating,
+            riderTotalReviews: totalReviews,
+        });
+    } catch (error) {
+        console.error('Error creating rider review:', error);
+        res.status(500).json({ success: false, message: 'Failed to submit your review' });
+    }
+});
+
+// @route   GET /api/reviews/rider/:riderId/stats
+// @desc    Average, total, star distribution and a 30-day trend
+// @access  Private (the rider themselves, or an admin)
+//
+// Registered before /rider/:riderId so the literal 'stats' segment is not eaten
+// as a rider id.
+router.get('/rider/:riderId/stats', protect, async (req, res) => {
+    try {
+        if (!mayReadRiderReviews(req, req.params.riderId)) {
+            return res.status(403).json({ success: false, message: 'Not authorized to view these reviews' });
+        }
+        const days = Math.min(90, Math.max(1, Number(req.query.trendDays) || 30));
+        res.json({ success: true, ...(await riderRatingStats(req.params.riderId, days)) });
+    } catch (error) {
+        console.error('Error fetching rider review stats:', error);
+        res.status(500).json({ success: false, message: 'Failed to fetch rating stats' });
+    }
+});
+
+// @route   GET /api/reviews/rider/:riderId
+// @desc    All reviews for a rider, newest first
+// @access  Private (the rider themselves, or an admin)
+router.get('/rider/:riderId', protect, async (req, res) => {
+    try {
+        if (!mayReadRiderReviews(req, req.params.riderId)) {
+            return res.status(403).json({ success: false, message: 'Not authorized to view these reviews' });
+        }
+
+        const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+        const reviews = await RiderReview.find({ riderId: req.params.riderId })
+            .populate('customerId', 'name')
+            .populate('orderId', 'orderId')
+            .sort({ createdAt: -1 })
+            .limit(limit);
+
+        res.json({
+            success: true,
+            count: reviews.length,
+            data: reviews.map((r) => ({
+                _id: r._id,
+                rating: r.rating,
+                comment: r.comment,
+                createdAt: r.createdAt,
+                customerName: r.customerId?.name || 'A customer',
+                orderIdDisplay: r.orderId?.orderId || '',
+            })),
+        });
+    } catch (error) {
+        console.error('Error fetching rider reviews:', error);
+        res.status(500).json({ success: false, message: 'Failed to fetch reviews' });
+    }
+});
+
+// @route   DELETE /api/reviews/rider/:id
+// @desc    Remove a rider review and recompute their rating
+// @access  Private (admin)
+//
+// The release valve for the automated enforcement chain: a single malicious
+// one-star review can pull a rider under the warning threshold, and recomputing
+// from the remaining rows restores the exact average — which is the reason
+// User.rating is a derived cache rather than a running total.
+router.delete('/rider/:id', protect, authorize('admin'), async (req, res) => {
+    try {
+        const review = await RiderReview.findById(req.params.id);
+        if (!review) {
+            return res.status(404).json({ success: false, message: 'Review not found' });
+        }
+
+        const { riderId } = review;
+        await review.deleteOne();
+        const stats = await recomputeRiderRating(riderId);
+
+        res.json({ success: true, message: 'Review deleted', data: stats });
+    } catch (error) {
+        if (error.name === 'CastError') {
+            return res.status(404).json({ success: false, message: 'Review not found' });
+        }
+        console.error('Error deleting rider review:', error);
+        res.status(500).json({ success: false, message: 'Failed to delete review' });
     }
 });
 

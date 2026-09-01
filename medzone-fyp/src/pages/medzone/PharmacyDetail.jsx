@@ -6,6 +6,9 @@ import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
 import PharmacyMap from "../../components/PharmacyMap";
 import PrescriptionUpload from "../../components/medzone/PrescriptionUpload";
+// Promoted to a shared component in Batch 3 — the rider review popup, the rider
+// profile and the admin rider modal all need the same stars.
+import StarRating from "../../components/StarRating";
 import { formatExpiry, expiryTone } from "../../utils/expiry";
 import "./user-pharmacies.css";
 import "./user-medicines.css";
@@ -24,24 +27,6 @@ const geocodeAddress = async (address) => {
   } catch {
     return null;
   }
-};
-
-const StarRating = ({ value = 0, interactive = false, onSelect = () => {} }) => {
-  return (
-    <span className="review-stars" aria-label={`${value} out of 5 stars`}>
-      {[1, 2, 3, 4, 5].map((num) => (
-        <span
-          key={num}
-          className={`star-icon ${num <= value ? "filled" : "empty"} ${interactive ? "interactive" : ""}`}
-          onClick={interactive ? () => onSelect(num) : undefined}
-          role={interactive ? "button" : undefined}
-          aria-label={interactive ? `Rate ${num} star${num > 1 ? "s" : ""}` : undefined}
-        >
-          ★
-        </span>
-      ))}
-    </span>
-  );
 };
 
 function PharmacyDetail() {

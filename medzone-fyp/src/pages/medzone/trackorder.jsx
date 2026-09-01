@@ -1,10 +1,22 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import orderService from "../../services/order.service";
 import { useSocket } from "../../context/SocketContext";
 import { mediaUrl } from "../../services/api";
 import { getOrderItems } from "../../utils/orderItems";
+import DeliveryOtpCard from "../../components/rider/DeliveryOtpCard";
+import RiderReviewPrompt from "../../components/rider/RiderReviewPrompt";
+import OrderChatPanel from "../../components/chat/OrderChatPanel";
 import "./user-trackorder.css";
+
+// The rider is reachable exactly while they hold the order. Matches
+// LIVE_ORDER_STATUSES on the server, so the button is never offered for a thread
+// the backend would refuse.
+const CHATTABLE = ["Ready", "Dispatched"];
+
+// `riderId` arrives populated from GET /orders/user/my, but be tolerant of a bare
+// id: String() on a populated object yields "[object Object]".
+const idOf = (ref) => (ref && typeof ref === "object" ? ref._id : ref);
 
 const STATUS_STEPS = ["Pending", "Confirmed", "Assigned", "Preparing", "Ready", "Dispatched", "Delivered"];
 // A pickup order never gets dispatched — it waits at the counter instead.
@@ -26,10 +38,15 @@ const STEP_ICONS = {
 };
 
 // Raw status → what the customer reads. Anything not listed shows as-is.
+// 'Dispatched' is relabelled rather than replaced with a new stored status: the
+// rider system already treats it as "on the road" everywhere (transitions, the
+// OTP gate, chat) and a second status for the same state would freeze an order
+// in it — see the Batch 4 plan.
 const STATUS_LABEL = {
   Pending: "Order Placed",
   ready_for_pickup: "Ready for Pickup",
   picked_up: "Picked Up",
+  Dispatched: "Out for Delivery",
 };
 const labelOf = (status) => STATUS_LABEL[status] || status;
 
@@ -87,41 +104,69 @@ function TrackOrder() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
-  const { orderUpdateFlag } = useSocket();
+  // The order whose rider chat is open, if any.
+  const [chatOrder, setChatOrder] = useState(null);
+  const [sharing, setSharing] = useState(false);
+  const { orderUpdateFlag, contactShare, clearContactShare } = useSocket();
+
+  const refetch = useCallback(async () => {
+    try {
+      const response = await orderService.getMyOrders();
+      setOrders(response.data || []);
+      setError("");
+    } catch (err) {
+      setError(err.message || "Please log in to view your orders.");
+    }
+  }, []);
 
   useEffect(() => {
     const fetchOrders = async () => {
-      try {
-        setLoading(true);
-        const response = await orderService.getMyOrders();
-        setOrders(response.data || []);
-      } catch (err) {
-        setError(err.message || "Please log in to view your orders.");
-      } finally {
-        setLoading(false);
-      }
+      setLoading(true);
+      await refetch();
+      setLoading(false);
     };
     fetchOrders();
-  }, []);
+  }, [refetch]);
 
   // Refetch orders when a real-time order update arrives
   useEffect(() => {
     if (orderUpdateFlag) {
-      const fetchOrders = async () => {
-        try {
-          const response = await orderService.getMyOrders();
-          setOrders(response.data || []);
-          setError("");
-        } catch (err) {
-          setError(err.message || "Please log in to view your orders.");
-        }
-      };
-      fetchOrders();
+      refetch();
       setToast("Order status updated in real-time");
       const timer = setTimeout(() => setToast(""), 4000);
       return () => clearTimeout(timer);
     }
-  }, [orderUpdateFlag]);
+  }, [orderUpdateFlag, refetch]);
+
+  // The rider has asked for this customer's number. Open the delivery's chat so
+  // the prompt appears where the request was made, rather than as a bare dialog
+  // with no context for who is asking.
+  useEffect(() => {
+    if (contactShare?.kind !== "request") return;
+    const match = orders.find((o) => String(o._id) === String(contactShare.orderId));
+    if (match) setChatOrder(match);
+    refetch();
+  }, [contactShare, orders, refetch]);
+
+  // Keep the open panel's order in step with a refetch, so granting the number
+  // (or the delivery completing) is reflected without reopening the sheet.
+  const liveChatOrder = chatOrder
+    ? orders.find((o) => String(o._id) === String(chatOrder._id)) || chatOrder
+    : null;
+
+  const answerShare = async (grant) => {
+    if (!liveChatOrder) return;
+    setSharing(true);
+    try {
+      await orderService.shareContact(liveChatOrder._id, grant);
+      clearContactShare();
+      await refetch();
+    } catch (err) {
+      setError(err.message || "Could not record your choice.");
+    } finally {
+      setSharing(false);
+    }
+  };
 
   return (
     <div className="trackorder-page">
@@ -244,6 +289,33 @@ function TrackOrder() {
                   </div>
                 </div>
 
+                {/* Handover code, shown only while the rider is at the door.
+                    The card renders nothing unless the backend flags a live code
+                    for this order, so it is safe to mount for every order.
+                    Self-contained on purpose — it moves to the Live Tracking tab
+                    in a later batch. */}
+                <DeliveryOtpCard order={order} />
+
+                {/* Message the rider, while they hold the order. Same migration
+                    reasoning as the OTP card: this is a mount point, not a page. */}
+                {idOf(order.riderId) && CHATTABLE.includes(order.orderStatus) && (
+                  <button
+                    type="button"
+                    className="track-chat-btn"
+                    onClick={() => setChatOrder(order)}
+                  >
+                    <span className="track-chat-icon">💬</span>
+                    Message {order.riderId?.name || "your rider"}
+                    {order.contactShareStatus === "requested" && (
+                      <span className="track-chat-dot" title="Your rider needs an answer" />
+                    )}
+                  </button>
+                )}
+
+                {/* Rate the delivery. Renders nothing unless the server says the
+                    order is delivered and not yet reviewed. */}
+                <RiderReviewPrompt order={order} onDone={refetch} />
+
                 {/* Order Details grid */}
                 <div className="track-order-details">
                   <div className="track-detail-group">
@@ -322,6 +394,51 @@ function TrackOrder() {
             );
           })}
         </div>
+      )}
+
+      {/* ── Rider chat ──
+          One panel for whichever order is open, not one per card: the sheet is a
+          full-screen overlay, so mounting several would stack invisible copies. */}
+      {liveChatOrder && (
+        <OrderChatPanel
+          orderId={liveChatOrder._id}
+          orderIdDisplay={liveChatOrder.orderId}
+          peerId={idOf(liveChatOrder.riderId)}
+          peerName={liveChatOrder.riderId?.name || "Your rider"}
+          peerLabel="Rider"
+          closed={!CHATTABLE.includes(liveChatOrder.orderStatus)}
+          onClose={() => setChatOrder(null)}
+        >
+          {/* The rider's request for a phone number, answered in the thread where
+              it was asked. Rendered as a panel prompt rather than a chat bubble so
+              it cannot be mistaken for something the rider typed. */}
+          {liveChatOrder.contactShareStatus === "requested" && (
+            <div className="ocp-prompt">
+              <p className="ocp-prompt-text">
+                <strong>{liveChatOrder.riderId?.name || "Your rider"}</strong> wants your
+                phone number to complete this delivery. Share it?
+              </p>
+              <div className="ocp-prompt-actions">
+                <button
+                  type="button"
+                  className="ocp-prompt-yes"
+                  disabled={sharing}
+                  onClick={() => answerShare(true)}
+                >
+                  {sharing ? "…" : "Yes, share"}
+                </button>
+                <button
+                  type="button"
+                  className="ocp-prompt-no"
+                  disabled={sharing}
+                  onClick={() => answerShare(false)}
+                >
+                  No thanks
+                </button>
+              </div>
+            </div>
+          )}
+        </OrderChatPanel>
       )}
     </div>
   );

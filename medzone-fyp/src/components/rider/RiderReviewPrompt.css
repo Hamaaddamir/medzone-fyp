@@ -1,0 +1,158 @@
+/* ============================================================
+   RiderReviewPrompt — "rate your delivery" popup
+   ============================================================
+   Prefixed .rvw-* and self-contained, matching DeliveryOtpCard.css's .otpc-*
+   convention so this can move page without dragging styles along.
+
+   Structure follows cashier.css's .csh-modal — icon, headline, body, two equal
+   buttons — which is the codebase's existing shape for a centred announce/confirm
+   dialog. Sits at z-index 1250: above the order chat sheet (1150), below the
+   rider's delivery-offer sheet (1200)... deliberately NOT below, because this only
+   ever renders on customer pages where no offer sheet exists.
+   ============================================================ */
+
+.rvw-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(17, 24, 39, 0.62);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1250;
+    padding: 16px;
+    animation: rvw-fade 0.2s ease;
+}
+
+@keyframes rvw-fade {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+.rvw-card {
+    background: #fff;
+    border-radius: 18px;
+    width: 100%;
+    max-width: 420px;
+    padding: 26px 22px 22px;
+    text-align: center;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+    max-height: 90vh;
+    overflow-y: auto;
+    animation: rvw-pop 0.24s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@keyframes rvw-pop {
+    from { transform: scale(0.94) translateY(12px); opacity: 0; }
+    to   { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+.rvw-icon {
+    font-size: 40px;
+    line-height: 1;
+    margin-bottom: 10px;
+}
+
+.rvw-avatar {
+    width: 62px;
+    height: 62px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 3px solid #d1fae5;
+    margin: 0 auto 12px;
+    display: block;
+}
+
+.rvw-title {
+    margin: 0 0 4px;
+    font-size: 16.5px;
+    font-weight: 800;
+    color: #111827;
+    line-height: 1.4;
+}
+
+.rvw-sub {
+    margin: 0 0 16px;
+    font-size: 12.5px;
+    color: #6b7280;
+}
+
+.rvw-stars {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 16px;
+}
+
+.rvw-comment {
+    width: 100%;
+    border: 1px solid #e2e8f0;
+    border-radius: 11px;
+    padding: 11px 12px;
+    /* 16px so iOS Safari does not zoom the page when the field is focused. */
+    font-size: 16px;
+    font-family: inherit;
+    color: #111827;
+    resize: vertical;
+    outline: none;
+    text-align: left;
+}
+
+.rvw-comment:focus { border-color: #10b981; }
+
+.rvw-count {
+    font-size: 11px;
+    color: #9ca3af;
+    text-align: right;
+    margin: 4px 0 14px;
+}
+
+.rvw-error {
+    background: #fee2e2;
+    color: #991b1b;
+    font-size: 12.5px;
+    border-radius: 9px;
+    padding: 8px 11px;
+    margin: 0 0 12px;
+}
+
+.rvw-actions {
+    display: flex;
+    gap: 9px;
+}
+
+.rvw-btn {
+    flex: 1;
+    border-radius: 11px;
+    padding: 12px 14px;
+    font-size: 14px;
+    font-weight: 700;
+    /* Comfortable thumb target on a phone, matching the rest of the app. */
+    min-height: 46px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: filter 0.15s ease;
+}
+
+.rvw-btn:hover:not(:disabled) { filter: brightness(1.06); }
+.rvw-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.rvw-btn-primary {
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(16, 185, 129, 0.35);
+}
+
+/* Skip is a real option, not a hidden link — same size and weight as Submit, just
+   without the emphasis. */
+.rvw-btn-ghost {
+    background: #fff;
+    color: #6b7280;
+    border-color: #e5e7eb;
+    flex: 0 0 34%;
+}
+
+@media (max-width: 400px) {
+    .rvw-card { padding: 22px 16px 18px; }
+    .rvw-title { font-size: 15.5px; }
+    .rvw-actions { flex-direction: column-reverse; }
+    .rvw-btn-ghost { flex: 1; }
+}

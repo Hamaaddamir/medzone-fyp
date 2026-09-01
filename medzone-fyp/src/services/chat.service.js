@@ -11,10 +11,18 @@ const chatService = {
         }
     },
 
-    // Create or get existing conversation with a participant
-    createConversation: async (participantId) => {
+    // Create or get a conversation with a participant.
+    //
+    // With `orderId` the thread is scoped to that delivery instead of to the pair,
+    // so the same rider and customer get a separate thread per order and each one
+    // closes with its own delivery. Optional second argument, so every existing
+    // caller is unaffected.
+    createConversation: async (participantId, orderId) => {
         try {
-            const response = await api.post('/chat/conversations', { participantId });
+            const response = await api.post('/chat/conversations', {
+                participantId,
+                ...(orderId ? { orderId } : {}),
+            });
             return response.data;
         } catch (error) {
             throw error.response?.data || { message: 'Failed to create conversation' };

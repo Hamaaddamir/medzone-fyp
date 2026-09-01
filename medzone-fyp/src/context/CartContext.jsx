@@ -149,14 +149,22 @@ export const CartProvider = ({ children }) => {
     });
   };
 
+  // Quantity is clamped to the stock captured when the item was added (never
+  // above it), and dropping to zero or below removes the row entirely rather
+  // than pinning it at 1 — the [-] button reuses this to delete an item that's
+  // already at quantity 1.
   const updateQuantity = (pharmacyId, medicineId, quantity) => {
+    if (quantity <= 0) {
+      removeFromCart(pharmacyId, medicineId);
+      return;
+    }
     setCarts((prev) => {
       const cart = prev[pharmacyId];
       if (!cart) return prev;
       const items = cart.items.map((i) => {
         if (i.medicineId !== medicineId) return i;
         const maxQty = i.stockQuantity ?? Infinity;
-        return { ...i, quantity: Math.max(1, Math.min(quantity, maxQty)) };
+        return { ...i, quantity: Math.min(quantity, maxQty) };
       });
       return { ...prev, [pharmacyId]: { ...cart, items } };
     });

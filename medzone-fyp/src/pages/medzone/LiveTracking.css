@@ -1,0 +1,229 @@
+/* ============================================================
+   LiveTracking — .lt-* prefix
+   ============================================================
+   Mirrors user-trackorder.css's green identity and card shape so the two pages
+   read as one product, while staying self-contained the way DeliveryOtpCard.css
+   is — this page is a mount point for components that may move again later.
+   ============================================================ */
+
+.lt-page {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 24px 16px 40px;
+    animation: pageFadeIn 0.3s ease;
+}
+
+.lt-title {
+    font-size: 1.8rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin: 0 0 4px;
+}
+
+.lt-subtitle {
+    color: #6b7280;
+    font-size: 0.95rem;
+    margin: 0 0 20px;
+}
+
+.lt-loading {
+    text-align: center;
+    color: #6b7280;
+    padding: 40px 0;
+}
+
+.lt-error-box {
+    background: #fee2e2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+    border-radius: 12px;
+    padding: 20px;
+    text-align: center;
+}
+
+.lt-empty {
+    text-align: center;
+    padding: 60px 20px;
+    color: #6b7280;
+}
+
+.lt-empty-icon {
+    font-size: 2.5rem;
+    margin-bottom: 10px;
+}
+
+.lt-browse-btn {
+    display: inline-block;
+    margin-top: 14px;
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #fff;
+    text-decoration: none;
+    padding: 10px 22px;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 0.9rem;
+}
+
+.lt-list {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.lt-card {
+    background: #fff;
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+    border: 1px solid #f1f5f9;
+}
+
+.lt-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.lt-order-id {
+    font-weight: 800;
+    color: #111827;
+    font-size: 1rem;
+}
+
+.lt-pharmacy-name {
+    color: #6b7280;
+    font-size: 0.85rem;
+    margin-top: 2px;
+}
+
+.lt-detail-link {
+    font-size: 0.78rem;
+    color: #059669;
+    text-decoration: none;
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.lt-detail-link:hover {
+    text-decoration: underline;
+}
+
+.lt-delivered {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+    border-radius: 12px;
+    padding: 16px;
+    font-weight: 600;
+    font-size: 0.92rem;
+}
+
+.lt-delivered-icon {
+    font-size: 1.4rem;
+}
+
+/* ── Progress ── */
+.lt-progress {
+    margin-top: 12px;
+}
+
+.lt-progress-track {
+    height: 8px;
+    background: #f1f5f9;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.lt-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #10b981, #059669);
+    border-radius: 999px;
+    transition: width 0.6s ease;
+}
+
+.lt-progress-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.78rem;
+    color: #6b7280;
+    margin-top: 6px;
+}
+
+/* ── Rider row ── */
+.lt-rider-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px dashed #e5e7eb;
+}
+
+.lt-rider-avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+.lt-rider-avatar-fallback {
+    background: linear-gradient(135deg, #10b981, #059669);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+}
+
+.lt-rider-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.lt-rider-name {
+    font-weight: 700;
+    color: #111827;
+    font-size: 0.88rem;
+}
+
+.lt-rider-rating {
+    font-size: 0.78rem;
+    color: #6b7280;
+}
+
+.lt-rider-call,
+.lt-chat-btn {
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+    border-radius: 9px;
+    padding: 7px 12px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+    min-height: 34px;
+    display: inline-flex;
+    align-items: center;
+}
+
+.lt-rider-call:hover,
+.lt-chat-btn:hover {
+    background: #d1fae5;
+}
+
+@media (max-width: 480px) {
+    .lt-card-head { flex-direction: column; }
+    .lt-rider-row { flex-wrap: wrap; }
+}

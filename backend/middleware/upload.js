@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import multer from 'multer';
@@ -39,7 +40,18 @@ const buildStorage = (subDir) =>
                 .basename(file.originalname, ext)
                 .replace(/[^a-zA-Z0-9_-]/g, '-')
                 .slice(0, 50);
-            cb(null, `${safeBase}-${Date.now()}${ext.toLowerCase()}`);
+            // The random suffix is not decoration. A `<base>-<timestamp>` name
+            // collides whenever one multipart request carries two files with the
+            // same original name, because every field is written in the same
+            // millisecond — and the second silently overwrites the first. That is
+            // easy to hit from a phone, where a gallery hands back six files all
+            // called `image.jpg`; a rider's CNIC front and back would end up as
+            // one image with no error anywhere.
+            //
+            // Stays within SAFE_UPLOAD_FILENAME's [a-zA-Z0-9_-] character class
+            // (see server.js) so the guarded upload routes still serve these.
+            const unique = crypto.randomBytes(4).toString('hex');
+            cb(null, `${safeBase}-${Date.now()}-${unique}${ext.toLowerCase()}`);
         },
     });
 

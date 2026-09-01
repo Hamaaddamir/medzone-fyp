@@ -86,6 +86,8 @@ export default function Login() {
         navigate("/admin/dashboard", { replace: true });
       } else if (role === "cashier") {
         navigate("/cashier/pos", { replace: true });
+      } else if (role === "rider") {
+        navigate("/rider/home", { replace: true });
       } else if (role === "ceo") {
         navigate("/ceo/dashboard", { replace: true });
       } else {
@@ -93,7 +95,11 @@ export default function Login() {
       }
     } catch (err) {
       const data = err.response?.data;
-      if (data?.code === "ACCOUNT_SUSPENDED" || data?.code === "ACCOUNT_BANNED") {
+      if (
+        data?.code === "ACCOUNT_SUSPENDED" ||
+        data?.code === "ACCOUNT_BANNED" ||
+        data?.code === "ACCOUNT_PENDING_APPROVAL"
+      ) {
         setBlockInfo({
           code: data.code,
           message: data.message || data.error || "Your account is not accessible.",
@@ -143,10 +149,18 @@ export default function Login() {
         {blockInfo && (
           <div className="account-blocked-box">
             <div className="account-blocked-title">
-              <span>{blockInfo.code === "ACCOUNT_BANNED" ? "🚫" : "⛔"}</span>
+              <span>
+                {blockInfo.code === "ACCOUNT_BANNED"
+                  ? "🚫"
+                  : blockInfo.code === "ACCOUNT_PENDING_APPROVAL"
+                  ? "⏳"
+                  : "⛔"}
+              </span>
               <span>
                 {blockInfo.code === "ACCOUNT_BANNED"
                   ? "Account Permanently Banned"
+                  : blockInfo.code === "ACCOUNT_PENDING_APPROVAL"
+                  ? "Account Pending Approval"
                   : "Account Suspended"}
               </span>
             </div>

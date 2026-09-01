@@ -25,20 +25,34 @@ function AdminDashboard() {
         setLoading(true);
         setError('');
         try {
-            // Fetch users, reviews, and payments in parallel
-            const [usersRes, reviewsRes, paymentsRes] = await Promise.allSettled([
+            // Fetch users, reviews, payments, and branch requests in parallel
+            const [usersRes, reviewsRes, paymentsRes, branchRequestsRes] = await Promise.allSettled([
                 api.get('/auth/users'),
                 api.get('/reviews'),
-                api.get('/admin/payments')
+                api.get('/admin/payments'),
+                api.get('/branch-requests'),
             ]);
 
             const allUsers = usersRes.status === 'fulfilled' ? (usersRes.value.data?.data || []) : [];
             const reviews = reviewsRes.status === 'fulfilled' ? (reviewsRes.value.data?.data || []) : [];
             const payments = paymentsRes.status === 'fulfilled' ? (paymentsRes.value.data?.data || []) : [];
+            const branchRequests = branchRequestsRes.status === 'fulfilled' ? (branchRequestsRes.value.data?.data || []) : [];
 
-            const pharmacists = allUsers.filter(u => u.role === 'pharmacist');
+            // A "pharmacy" account is either an independent pharmacist signup or a
+            // CEO (large-scale) signup — both go through the same admin approval
+            // queue. Filtering on role === 'pharmacist' alone silently dropped
+            // every pending (and approved) CEO from this page's stats.
+            const pharmacists = allUsers.filter(u => u.role === 'pharmacist' || u.role === 'ceo');
             const normalUsers = allUsers.filter(u => u.role === 'user');
             const pending = pharmacists.filter(p => !p.isApproved);
+
+            // A branch request (a CEO asking to open a new branch + manager) is a
+            // separate queue entirely — backend/models/BranchRequest.js — and never
+            // becomes a User until an admin approves it, so it was invisible here
+            // no matter how the User filter above was written. 'resubmit_required'
+            // still counts as pending: the admin asked for better documents, the
+            // request hasn't been approved or rejected yet.
+            const pendingBranchRequests = branchRequests.filter(r => ['pending', 'resubmit_required'].includes(r.status));
 
             // Total revenue from payment history — only completed payments count
             const totalRevenue = payments.reduce((sum, payment) => {
@@ -68,6 +82,20 @@ function AdminDashboard() {
                     });
                 });
 
+            // Branch requests — the same pending queue counted into
+            // pendingApprovals below, surfaced here too so the two numbers agree.
+            pendingBranchRequests
+                .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+                .slice(0, 3)
+                .forEach(r => {
+                    activity.push({
+                        id: `branch-${r._id}`,
+                        type: 'pending',
+                        date: r.createdAt,
+                        description: `New branch request — ${r.branchName} (${r.ceoId?.name || 'CEO'}) awaiting approval`,
+                    });
+                });
+
             // New reviews
             reviews
                 .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
@@ -89,7 +117,7 @@ function AdminDashboard() {
             setStats({
                 totalUsers: normalUsers.length,
                 totalPharmacies: pharmacists.length,
-                pendingApprovals: pending.length,
+                pendingApprovals: pending.length + pendingBranchRequests.length,
                 totalRevenue,
                 platformRating: avgRating,
                 reviewCount: reviews.length,

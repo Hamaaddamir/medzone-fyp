@@ -70,6 +70,16 @@ export const sendTokenResponse = (user, statusCode, res) => {
         banReason: user.banReason || '',
         resubmitRequired: user.resubmitRequired || false,
         resubmitNotes: user.resubmitNotes || '',
+        // Rider fields, for the same reason as the block above: the rider layout
+        // gates on these immediately after login rather than waiting for a
+        // /rider/me round-trip. Undefined for every other role.
+        zone: user.zone || '',
+        vehicleType: user.vehicleType,
+        riderStatus: user.riderStatus,
+        rating: user.rating,
+        totalDeliveries: user.totalDeliveries,
+        totalEarnings: user.totalEarnings,
+        isActive: user.isActive,
     };
 
     res.status(statusCode).cookie('token', token, options).json({

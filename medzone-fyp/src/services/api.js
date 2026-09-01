@@ -44,7 +44,10 @@ api.interceptors.response.use(
       // still redirect, otherwise the user is left on a page expecting auth
       // with no session and no way back to /login.
       const publicMedzonePrefixes = ["/medzone/pharmacies", "/medzone/medicines", "/medzone/about", "/medzone/emergency", "/medzone/explore-map"];
-      const publicPaths = ["/medzone", "/login", "/signup", "/login-admin", "/admin-login", "/"];
+      // /rider/signup is a public page that calls the API while nobody is signed
+      // in (the debounced phone check), so without it here a guest gets bounced
+      // to /login mid-form on the first 401.
+      const publicPaths = ["/medzone", "/login", "/signup", "/rider/signup", "/login-admin", "/admin-login", "/"];
       const isPublicPath =
         publicPaths.includes(window.location.pathname) ||
         publicMedzonePrefixes.some(prefix => window.location.pathname.startsWith(prefix));

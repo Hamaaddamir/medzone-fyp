@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { showToast } from "../utils/toastStore";
 
 /**
  * Shared role-based subscription page used by both pharmacists and CEOs.
@@ -20,6 +21,9 @@ const SubscriptionPage = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [subscribing, setSubscribing] = useState("");
+  // Set when the backend answers CONFIRM_EXTENSION — { planId, message } —
+  // and cleared once the user confirms or cancels the modal.
+  const [pendingExtension, setPendingExtension] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -54,23 +58,44 @@ const SubscriptionPage = ({
       : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   };
 
-  const handleSubscribe = async (plan) => {
-    setSubscribing(plan.id);
+  const startCheckout = async (planId, confirmExtension) => {
+    setSubscribing(planId);
     setError("");
     try {
-      const res = await api.post("/payments/create-subscription", { planId: plan.id });
+      const res = await api.post("/payments/create-subscription", { planId, confirmExtension });
       if (res.data?.url) {
         window.location.href = res.data.url; // redirect to Stripe Checkout
         return;
       }
-      alert("Subscription started. Redirecting to checkout…");
       navigate("/payment-success");
     } catch (err) {
-      console.error(err);
-      const msg = err?.response?.data?.message || "Subscription failed. Please try again.";
-      alert(msg);
+      const data = err?.response?.data;
+      if (data?.code === "CONFIRM_EXTENSION") {
+        setPendingExtension({ planId, message: data.message });
+        setSubscribing("");
+        return;
+      }
+      if (data?.code === "DOWNGRADE_NOT_ALLOWED") {
+        showToast({ title: "Downgrade not allowed", message: data.message, variant: "warning" });
+        setSubscribing("");
+        return;
+      }
+      showToast({
+        title: "Subscription failed",
+        message: data?.message || "Please try again.",
+        variant: "warning",
+      });
       setSubscribing("");
     }
+  };
+
+  const handleSubscribe = (plan) => startCheckout(plan.id, false);
+
+  const confirmExtension = () => {
+    if (!pendingExtension) return;
+    const { planId } = pendingExtension;
+    setPendingExtension(null);
+    startCheckout(planId, true);
   };
 
   const monthlyPlan = plans.find((p) => p.period === "month");
@@ -120,7 +145,7 @@ const SubscriptionPage = ({
           >
             <span style={{ fontWeight: 600 }}>
               ✅ Your current plan:{" "}
-              {user.subscriptionPlan === "premium" ? "Annual" : "Monthly"} (expires:{" "}
+              {user.subscriptionPlan === "yearly" ? "Annual" : "Monthly"} (expires:{" "}
               {formatDate(user.subscriptionExpiry)})
             </span>
             <button
@@ -136,7 +161,7 @@ const SubscriptionPage = ({
                 cursor: "pointer",
               }}
             >
-              {user.subscriptionPlan === "premium" ? "Renew" : "Upgrade"}
+              {user.subscriptionPlan === "yearly" ? "Renew" : "Upgrade"}
             </button>
           </div>
         )}
@@ -295,6 +320,71 @@ const SubscriptionPage = ({
           </>
         )}
       </div>
+
+      {pendingExtension && (
+        <div
+          onClick={() => setPendingExtension(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(17,24,39,0.55)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1100,
+            padding: "20px",
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "#fff",
+              borderRadius: "16px",
+              width: "100%",
+              maxWidth: "420px",
+              boxShadow: "0 20px 50px rgba(0,0,0,0.25)",
+              padding: "24px",
+            }}
+          >
+            <h3 style={{ marginTop: 0, color: "#111827" }}>Extend Subscription?</h3>
+            <p style={{ color: "#374151", fontSize: "0.92rem", lineHeight: 1.5 }}>
+              {pendingExtension.message}
+            </p>
+            <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", marginTop: "20px" }}>
+              <button
+                onClick={() => setPendingExtension(null)}
+                style={{
+                  background: "#e5e7eb",
+                  color: "#374151",
+                  border: "none",
+                  borderRadius: "8px",
+                  padding: "10px 18px",
+                  fontSize: "0.9rem",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmExtension}
+                style={{
+                  background: "linear-gradient(135deg, #059669, #10b981)",
+                  color: "#fff",
+                  border: "none",
+                  borderRadius: "8px",
+                  padding: "10px 18px",
+                  fontSize: "0.9rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                Continue
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

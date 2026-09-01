@@ -7,6 +7,8 @@ import { CartProvider } from "./context/CartContext.jsx";
 // Auth Pages
 import Login from "./pages/auth/Login";
 import Signup from "./pages/auth/Signup";
+import PendingApproval from "./pages/auth/PendingApproval";
+import RiderSignup from "./pages/rider/RiderSignup";
 import AdminLogin from "./pages/auth/AdminLogin";
 
 // User Pages
@@ -18,6 +20,7 @@ import About from "./pages/medzone/about";
 import Emergency from "./pages/medzone/Emergency";
 import UserChats from "./pages/medzone/UserChats";
 import TrackOrder from "./pages/medzone/trackorder";
+import LiveTracking from "./pages/medzone/LiveTracking";
 import UserNotifications from "./pages/medzone/UserNotifications";
 import ExploreMap from "./pages/medzone/ExploreMap";
 import PaymentSuccess from "./pages/medzone/PaymentSuccess";
@@ -39,7 +42,11 @@ const AdminReviews = lazy(() => import("./pages/admin/AdminReviews"));
 const AdminPayments = lazy(() => import("./pages/admin/Payments"));
 const BranchRequests = lazy(() => import("./pages/admin/BranchRequests"));
 const PharmacyRecords = lazy(() => import("./pages/admin/PharmacyRecords"));
+const RiderRecords = lazy(() => import("./pages/admin/RiderRecords"));
 const AdminShifts = lazy(() => import("./pages/admin/AdminShifts"));
+const TodayRiderPayments = lazy(() => import("./pages/admin/TodayRiderPayments"));
+const WeeklySettlement = lazy(() => import("./pages/admin/WeeklySettlement"));
+const RiderTrackingMap = lazy(() => import("./pages/admin/RiderTrackingMap"));
 
 const PharmacistLayout = lazy(() => import("./PharmacistUI/PharmacistLayout"));
 const PharmacistDashboardPage = lazy(() => import("./PharmacistUI/Dashboard"));
@@ -53,6 +60,15 @@ const PharmacistNotifications = lazy(() => import("./PharmacistUI/Notifications"
 const PharmacistProfile = lazy(() => import("./PharmacistUI/Profile"));
 const PharmacistExpiryAlerts = lazy(() => import("./PharmacistUI/ExpiryAlerts"));
 const PharmacistReviews = lazy(() => import("./PharmacistUI/PharmacistReviews"));
+
+const RiderLayout = lazy(() => import("./rider/RiderLayout"));
+const RiderHome = lazy(() => import("./rider/RiderHome"));
+const RiderOrders = lazy(() => import("./rider/RiderOrders"));
+const RiderPayments = lazy(() => import("./rider/RiderPayments"));
+const RiderProfile = lazy(() => import("./rider/RiderProfile"));
+const RiderSupport = lazy(() => import("./rider/RiderSupport"));
+const RiderChat = lazy(() => import("./rider/RiderChat"));
+const RiderNotifications = lazy(() => import("./rider/RiderNotifications"));
 
 const CashierLayout = lazy(() => import("./cashier/CashierLayout"));
 const PosScreen = lazy(() => import("./cashier/PosScreen"));
@@ -187,6 +203,21 @@ function CashierGuard() {
   return <CashierLayout />;
 }
 
+function RiderGuard() {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100vh" }}>
+        <p>Loading...</p>
+      </div>
+    );
+  }
+  if (user?.role !== "rider") {
+    return <Navigate to="/medzone" replace />;
+  }
+  return <RiderLayout />;
+}
+
 function CeoGuard() {
   const { user, loading } = useAuth();
   if (loading) {
@@ -210,8 +241,8 @@ function AppContent() {
   // prescription scanning. It has no place on a staff screen, so every staff
   // area is listed here. /cashier was missing, which is why the bubble showed up
   // over the till.
-  const hideChatPages = ["/login", "/signup", "/login-admin", "/admin-login", "/payment-success", "/payment-cancelled"];
-  const staffAreas = ["/pharmacist", "/admin", "/ceo", "/cashier"];
+  const hideChatPages = ["/login", "/signup", "/pending-approval", "/rider/signup", "/login-admin", "/admin-login", "/payment-success", "/payment-cancelled"];
+  const staffAreas = ["/pharmacist", "/admin", "/ceo", "/cashier", "/rider"];
   const hideChatWidget = hideChatPages.includes(location.pathname) ||
     staffAreas.some((area) => location.pathname.startsWith(area));
 
@@ -238,6 +269,7 @@ function AppContent() {
           <Route path="/medzone/about" element={<About />} />
           <Route path="/medzone/emergency" element={<Emergency />} />
           <Route path="/medzone/chats" element={isAuthenticated ? <UserChats /> : <Navigate to="/login" replace />} />
+          <Route path="/medzone/live-tracking" element={isAuthenticated ? <LiveTracking /> : <Navigate to="/login" replace />} />
           <Route path="/medzone/track-order" element={isAuthenticated ? <TrackOrder /> : <Navigate to="/login" replace />} />
           <Route path="/medzone/notifications" element={isAuthenticated ? <UserNotifications /> : <Navigate to="/login" replace />} />
           <Route path="/medzone/profile" element={isAuthenticated ? <CustomerProfile /> : <Navigate to="/login" replace />} />
@@ -252,8 +284,27 @@ function AppContent() {
         {/* FIXED: Login/Signup pages are always reachable — no auth redirect */}
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
+        <Route path="/pending-approval" element={<PendingApproval />} />
         <Route path="/login-admin" element={<AdminLogin />} />
         <Route path="/admin-login" element={<AdminLogin />} />
+
+        {/* One /rider parent: `signup` is public, everything else sits behind the
+            guard as a pathless layout route. Declaring the public signup as a
+            sibling of a guarded `/rider` parent would leave two routes matching
+            /rider/signup with the same specificity. */}
+        <Route path="/rider">
+          <Route path="signup" element={<RiderSignup />} />
+          <Route element={<RiderGuard />}>
+            <Route path="home" element={<RiderHome />} />
+            <Route path="orders" element={<RiderOrders />} />
+            <Route path="payments" element={<RiderPayments />} />
+            <Route path="profile" element={<RiderProfile />} />
+            <Route path="support" element={<RiderSupport />} />
+            <Route path="chat" element={<RiderChat />} />
+            <Route path="notifications" element={<RiderNotifications />} />
+            <Route index element={<Navigate to="home" replace />} />
+          </Route>
+        </Route>
 
         <Route element={<AdminGuard />}>
           <Route path="/admin" element={<AdminLayout />}>
@@ -265,6 +316,10 @@ function AppContent() {
             <Route path="payments" element={<AdminPayments />} />
             <Route path="branch-requests" element={<BranchRequests />} />
             <Route path="pharmacy-records" element={<PharmacyRecords />} />
+            <Route path="riders" element={<RiderRecords />} />
+            <Route path="rider-payments" element={<TodayRiderPayments />} />
+            <Route path="settlements" element={<WeeklySettlement />} />
+            <Route path="tracking" element={<RiderTrackingMap />} />
             <Route path="shifts" element={<AdminShifts />} />
             <Route path="notifications" element={<AdminNotifications />} />
             <Route index element={<Navigate to="dashboard" replace />} />
