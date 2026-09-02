@@ -414,8 +414,13 @@ function RiderRecords() {
     return (
         <div className="admin-page">
             <div className="page-header">
-                <h1>Rider Records</h1>
-                <p>Delivery rider applications, documents, banking details and enforcement</p>
+                <div>
+                    <h1>Rider Records</h1>
+                    <p>Delivery rider applications, documents, banking details and enforcement</p>
+                </div>
+                <div className="page-header-actions">
+                    <span className="count-pill">{filtered.length} shown</span>
+                </div>
             </div>
 
             {error && <div className="error-message">{error}</div>}
@@ -432,20 +437,33 @@ function RiderRecords() {
                 ))}
             </div>
 
-            <input
-                type="text"
-                placeholder="Search by name, phone, or zone..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                style={{
-                    width: '100%', maxWidth: '420px', padding: '10px 14px', borderRadius: '8px',
-                    border: '1px solid #e2e8f0', fontSize: '0.9rem', margin: '16px 0', boxSizing: 'border-box',
-                }}
-            />
+            <div className="admin-toolbar">
+                <div className="search-wrapper">
+                    <i className="bi bi-search"></i>
+                    <input
+                        type="text"
+                        name="rider-records-search"
+                        autoComplete="off"
+                        placeholder="Search by name, phone, or zone..."
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        className="search-input"
+                    />
+                </div>
+                {search && (
+                    <button type="button" className="btn-ghost" onClick={() => setSearch('')}>
+                        <i className="bi bi-x-circle"></i> Clear
+                    </button>
+                )}
+            </div>
 
             <div className="admin-content">
                 {filtered.length === 0 ? (
-                    <p className="no-data">No riders found</p>
+                    <div className="empty-state">
+                        <div className="empty-icon"><i className="bi bi-scooter"></i></div>
+                        <h3>No riders found</h3>
+                        <p>{search ? `Nothing matches "${search}".` : 'Riders appear here once they sign up.'}</p>
+                    </div>
                 ) : (
                     <div className="pharmacist-grid">
                         {filtered.map((r) => {

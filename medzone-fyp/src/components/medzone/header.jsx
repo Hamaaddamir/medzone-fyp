@@ -5,6 +5,7 @@ import { useCart } from "../../context/CartContext.jsx";
 import MedicineSearch from "./medicinesearch";
 import UserDropdown from "./UserDropdown";
 import CartDropdown from "./CartDropdown";
+import MedZoneLogo from "./MedZoneLogo";
 import "./header.css";
 
 function Header() {
@@ -80,7 +81,9 @@ function Header() {
 
           {/* Center: Logo */}
           <div className="header-center flex-grow-1 flex-md-grow-0 text-center">
-            <Link to="/medzone" className="logo" aria-label="MeDZone Home">MeDZone</Link>
+            <Link to="/medzone" className="logo" aria-label="MedZone Home">
+              <MedZoneLogo tone="light" size="md" showTagline />
+            </Link>
           </div>
 
           {/* Cart */}

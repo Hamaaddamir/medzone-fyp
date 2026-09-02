@@ -1,0 +1,96 @@
+/* ============================================================
+   MedZone brand lockup
+   ============================================================
+   Two tones, one component:
+     .mz-logo-light  — white pin + white type, for the green header
+     .mz-logo-brand  — green pin + dark type, for white surfaces
+
+   Sizing is driven entirely by --mz-mark-size, so a parent only has to pick a
+   size class (or set the variable) and the wordmark, rule and tagline all scale
+   with the mark. ============================================================ */
+
+.mz-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--mz-mark-size) * 0.26);
+    text-decoration: none;
+    line-height: 1;
+    --mz-mark-size: 34px;
+}
+
+.mz-logo-sm { --mz-mark-size: 26px; }
+.mz-logo-md { --mz-mark-size: 34px; }
+.mz-logo-lg { --mz-mark-size: 46px; }
+
+.mz-logo-mark {
+    width: calc(var(--mz-mark-size) * 0.893); /* 500 / 560 of the height */
+    height: var(--mz-mark-size);
+    flex-shrink: 0;
+    display: block;
+}
+
+.mz-logo-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.mz-logo-word {
+    font-family: Georgia, 'Times New Roman', 'Noto Serif', serif;
+    font-weight: 700;
+    font-size: calc(var(--mz-mark-size) * 0.79);
+    letter-spacing: 0.01em;
+    line-height: 1.05;
+    white-space: nowrap;
+}
+
+/* The rule under the wordmark only appears alongside the tagline — on its own
+   it reads as an underlined link. */
+.mz-logo-tagline {
+    font-family: var(--font-family, system-ui, sans-serif);
+    font-size: calc(var(--mz-mark-size) * 0.235);
+    font-weight: 600;
+    letter-spacing: 0.19em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    margin-top: calc(var(--mz-mark-size) * 0.15);
+    padding-top: calc(var(--mz-mark-size) * 0.13);
+    border-top: 2px solid currentColor;
+}
+
+/* ── Tone: light (green / dark backgrounds) ── */
+.mz-logo-light .mz-logo-pin { fill: #ffffff; }
+.mz-logo-light .mz-logo-cross { fill: #10b981; }
+.mz-logo-light .mz-logo-word { color: #ffffff; }
+.mz-logo-light .mz-logo-tagline {
+    color: rgba(255, 255, 255, 0.82);
+    border-top-color: rgba(255, 255, 255, 0.45);
+}
+
+/* ── Tone: brand (white backgrounds) ── */
+.mz-logo-brand .mz-logo-pin { fill: #10b981; }
+.mz-logo-brand .mz-logo-cross { fill: #ffffff; }
+.mz-logo-brand .mz-logo-word { color: #064e3b; }
+.mz-logo-brand .mz-logo-tagline {
+    color: #059669;
+    border-top-color: #a7f3d0;
+}
+
+/* A link wrapping the lockup must not inherit underline/colour from global
+   anchor styles. */
+a.mz-logo:hover,
+a.mz-logo:focus {
+    text-decoration: none;
+    opacity: 0.92;
+}
+
+@media (max-width: 575px) {
+    .mz-logo-md { --mz-mark-size: 26px; }
+    .mz-logo-lg { --mz-mark-size: 32px; }
+
+    /* On a phone the header has to stay one line tall — the mark and the
+       wordmark carry the brand on their own. */
+    .mz-logo-tagline {
+        display: none;
+    }
+}

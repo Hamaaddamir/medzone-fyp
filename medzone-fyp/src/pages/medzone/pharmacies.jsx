@@ -1,8 +1,17 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import pharmacyService from "../../services/pharmacy.service";
-import api from "../../services/api";
 import "./user-pharmacies.css";
+
+// "Hamaad and sons" -> "HS", "Gujranwala Medix" -> "GM", single word -> first
+// two letters. Used for the card avatar so a pharmacy is recognisable at a
+// glance without needing an uploaded logo.
+const initialsOf = (name) => {
+  const words = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+};
 
 function Pharmacies() {
   const [pharmacies, setPharmacies] = useState([]);
@@ -48,59 +57,16 @@ function Pharmacies() {
     navigate(`/medzone/chats?pharmacyId=${pharmacyId}`);
   };
 
-  const getDirections = async (pharmacy) => {
+  // Directions open on the map rather than in a browser alert. The alert could
+  // only ever state a distance and an ETA; the map opens pinned and zoomed on the
+  // pharmacy, where the route can actually be drawn and handed off to Google Maps.
+  const showOnMap = (e, pharmacy) => {
+    e.stopPropagation();
     if (!pharmacy.latitude || !pharmacy.longitude) {
-      alert("This pharmacy has not set a valid address yet.");
+      alert("This pharmacy has not set a location on the map yet.");
       return;
     }
-
-    const lat = parseFloat(pharmacy.latitude);
-    const lon = parseFloat(pharmacy.longitude);
-    if (Number.isNaN(lat) || Number.isNaN(lon)) {
-      alert("Invalid pharmacy coordinates.");
-      return;
-    }
-
-    if (!navigator.geolocation) {
-      alert("Geolocation is not supported by your browser.");
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const userLat = position.coords.latitude;
-        const userLon = position.coords.longitude;
-
-        if (!userLat || !userLon) {
-          alert("Could not get your location. Please allow location access and try again.");
-          return;
-        }
-
-        try {
-          const res = await api.post('/delivery/route', {
-            start: [userLon, userLat],
-            end: [lon, lat]
-          });
-          const data = res.data;
-
-          if (data.error) {
-            alert("Route error: " + data.error);
-            return;
-          }
-
-          alert(
-            `📍 ${pharmacy.pharmacyName}\n\n` +
-            `🚗 Distance: ${(data.distanceMeters / 1000).toFixed(1)} km\n` +
-            `⏱️ ETA: ${data.durationMinutes} minutes`
-          );
-        } catch (err) {
-          alert(err.response?.data?.error || err.response?.data?.message || "Failed to get directions. Is backend running?");
-        }
-      },
-      () => {
-        alert("Please allow location access to get directions.");
-      }
-    );
+    navigate(`/medzone/explore-map?pharmacy=${pharmacy._id}`);
   };
 
   return (
@@ -132,7 +98,7 @@ function Pharmacies() {
               <button className="ph-search-clear" onClick={() => setSearch("")}>✕</button>
             )}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div className="ph-hero-meta">
             {!loading && (
               <div className="ph-result-count">
                 {filtered.length} {filtered.length === 1 ? "pharmacy" : "pharmacies"} found
@@ -141,16 +107,6 @@ function Pharmacies() {
             <button
               className="ph-view-map-btn"
               onClick={() => navigate('/medzone/explore-map')}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: '#059669',
-                fontWeight: 600,
-                fontSize: '0.9rem',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                padding: '8px 0',
-              }}
             >
               🗺️ View on Map
             </button>
@@ -185,99 +141,110 @@ function Pharmacies() {
       {/* ── Grid ── */}
       {!loading && !error && filtered.length > 0 && (
         <div className="pharmacies-grid">
-          {filtered.map((pharmacy) => (
-            <div
-              className="pharmacy-card"
-              key={pharmacy._id}
-              id={`pharmacy-card-${pharmacy._id}`}
-              onClick={() => navigate(`/medzone/pharmacies/${pharmacy._id}`)}
-            >
-              {/* Card Header Banner */}
-              <div className="pharmacy-card-header">
-                <div className="ph-card-pattern"></div>
-                <span className="ph-card-header-icon">🏥</span>
-              </div>
+          {filtered.map((pharmacy) => {
+            const rating = Number(pharmacy.averageRating) || 0;
+            const rounded = Math.round(rating);
+            return (
+              <article
+                className="pharmacy-card"
+                key={pharmacy._id}
+                id={`pharmacy-card-${pharmacy._id}`}
+                role="button"
+                tabIndex={0}
+                onClick={() => navigate(`/medzone/pharmacies/${pharmacy._id}`)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    navigate(`/medzone/pharmacies/${pharmacy._id}`);
+                  }
+                }}
+              >
+                {/* Identity: initials, name, owner, verification */}
+                <div className="ph-card-top">
+                  <span className="ph-card-avatar" aria-hidden="true">
+                    {initialsOf(pharmacy.pharmacyName)}
+                  </span>
+                  <div className="ph-card-identity">
+                    <h3 className="ph-card-name" title={pharmacy.pharmacyName}>
+                      {pharmacy.pharmacyName}
+                    </h3>
+                    <p className="ph-card-owner">
+                      <i className="bi bi-person"></i> {pharmacy.name}
+                    </p>
+                  </div>
+                </div>
 
-              <div className="pharmacy-card-body">
-                {/* Avatar (floating out of header) */}
-                <div className="pharmacy-avatar">🏥</div>
+                <span className="ph-card-verified">
+                  <i className="bi bi-patch-check-fill"></i> Verified
+                </span>
 
-                <div className="pharmacy-card-name">{pharmacy.pharmacyName}</div>
-                <div className="pharmacy-card-rating">
-                  <span className="stars">
+                {/* Rating */}
+                <div className="ph-card-rating">
+                  <span className="stars" aria-hidden="true">
                     {[1, 2, 3, 4, 5].map((num) => (
-                      <span
-                        key={num}
-                        className={`star-icon ${num <= Math.round(pharmacy.averageRating || 0) ? "filled" : "empty"}`}
-                      >
+                      <span key={num} className={`star-icon ${num <= rounded ? "filled" : "empty"}`}>
                         ★
                       </span>
                     ))}
                   </span>
                   {pharmacy.reviewCount > 0 ? (
                     <span className="rating-text">
-                      {pharmacy.averageRating ? Number(pharmacy.averageRating).toFixed(1) : "0.0"} ({pharmacy.reviewCount} review{pharmacy.reviewCount === 1 ? "" : "s"})
+                      <strong>{rating.toFixed(1)}</strong>
+                      <span className="rating-count">
+                        {pharmacy.reviewCount} review{pharmacy.reviewCount === 1 ? "" : "s"}
+                      </span>
                     </span>
                   ) : (
-                    <span className="rating-text">No reviews yet</span>
+                    <span className="rating-text rating-text-empty">No reviews yet</span>
                   )}
                 </div>
-                <div className="pharmacy-card-owner">👤 {pharmacy.name}</div>
 
-                <div className="pharmacy-card-info">
-                  <div className="pharmacy-info-item">
-                    <span className="ph-info-dot"></span>
-                    <span>License: <strong>{pharmacy.licenseNumber}</strong></span>
+                {/* Details. The address is clamped to exactly two lines and the
+                    block holds a fixed height, so a long address never makes one
+                    card taller than the rest of the row. */}
+                <div className="ph-card-details">
+                  <div className="ph-detail ph-detail-address" title={pharmacy.address || "Address not available"}>
+                    <i className="bi bi-geo-alt-fill"></i>
+                    <span className="ph-detail-text">{pharmacy.address || "Address not available"}</span>
                   </div>
-                  <div className="pharmacy-info-item">
-                    <span className="ph-info-dot"></span>
-                    <span>Address: <strong>{pharmacy.address || "Not available"}</strong></span>
+                  <div className="ph-detail">
+                    <i className="bi bi-card-heading"></i>
+                    <span className="ph-detail-text ph-detail-nowrap">{pharmacy.licenseNumber}</span>
                   </div>
-                  <div className="pharmacy-info-item">
-                    <span className="ph-info-dot"></span>
-                    <span>Phone: <strong>{pharmacy.phone || "Not available"}</strong></span>
-                  </div>
-                  <div className="pharmacy-info-item">
-                    <span className="ph-info-dot"></span>
-                    <span>Member since <strong>{new Date(pharmacy.createdAt).getFullYear()}</strong></span>
+                  <div className="ph-detail">
+                    <i className="bi bi-telephone-fill"></i>
+                    <span className="ph-detail-text ph-detail-nowrap">
+                      {pharmacy.phone || "Not available"}
+                    </span>
                   </div>
                 </div>
 
-                <div className="ph-verified-badge">✅ Verified & Licensed</div>
-
+                {/* Actions */}
                 <div className="pharmacy-card-actions">
                   <button className="btn-view-pharmacy" id={`btn-view-${pharmacy._id}`}>
-                    View Medicines →
+                    View Medicines <i className="bi bi-arrow-right"></i>
                   </button>
                   <button
-                    className="btn-chat-pharmacy"
+                    className="btn-icon-action btn-chat-pharmacy"
                     id={`btn-chat-${pharmacy._id}`}
+                    title="Chat with this pharmacy"
+                    aria-label="Chat with this pharmacy"
                     onClick={(e) => handleChat(e, pharmacy._id)}
                   >
-                    💬
+                    <i className="bi bi-chat-dots-fill"></i>
                   </button>
                   <button
-                    className="btn-directions"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      getDirections(pharmacy);
-                    }}
-                    style={{
-                      padding: '8px 12px',
-                      background: '#3b82f6',
-                      color: 'white',
-                      border: 'none',
-                      borderRadius: '6px',
-                      cursor: 'pointer',
-                      fontSize: '0.85rem'
-                    }}
+                    className="btn-icon-action btn-directions"
+                    title="Show on map & get directions"
+                    aria-label="Show on map and get directions"
+                    onClick={(e) => showOnMap(e, pharmacy)}
                   >
-                    🚗 Directions
+                    <i className="bi bi-signpost-2-fill"></i>
                   </button>
                 </div>
-              </div>
-            </div>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
     </div>
@@ -285,3 +252,5 @@ function Pharmacies() {
 }
 
 export default Pharmacies;
+
+

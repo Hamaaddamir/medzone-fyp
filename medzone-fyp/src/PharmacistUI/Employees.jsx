@@ -290,6 +290,8 @@ const Employees = () => {
                         <input
                             type="password"
                             className="reset-input"
+                            name="cashier-new-password"
+                            autoComplete="new-password"
                             placeholder="New Password"
                             value={newPassword}
                             onChange={(e) => setNewPassword(e.target.value)}
@@ -369,6 +371,7 @@ const Employees = () => {
                                     <input
                                         type="password"
                                         name="password"
+                                        autoComplete="new-password"
                                         placeholder="Min. 6 characters"
                                         value={formData.password}
                                         onChange={handleInputChange}

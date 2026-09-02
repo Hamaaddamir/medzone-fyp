@@ -1,0 +1,1983 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html { color-scheme: light dark; }
+  body { margin: 0; }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+</style>
+<title>MedZone Viva Handbook</title>
+
+<style>
+  :root {
+    --paper:      #f5f8f6;
+    --surface:    #ffffff;
+    --surface-2:  #eef3f0;
+    --ink:        #11211c;
+    --muted:      #5d716a;
+    --line:       #dae4df;
+    --line-soft:  #e8efeb;
+    --accent:     #0d7350;
+    --accent-dim: #e2f0ea;
+    --flag:       #9c4f18;
+    --flag-dim:   #f8ecdf;
+    --shadow:     0 1px 2px rgba(17,33,28,.06), 0 8px 24px -16px rgba(17,33,28,.28);
+
+    --f-display: "Segoe UI Semibold", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --f-body: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", "Times New Roman", serif;
+    --f-mono: Consolas, "SF Mono", "DejaVu Sans Mono", "Courier New", monospace;
+
+    color-scheme: light;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:      #0d1412;
+      --surface:    #151f1c;
+      --surface-2:  #1b2724;
+      --ink:        #e4ebe7;
+      --muted:      #92a69e;
+      --line:       #26332f;
+      --line-soft:  #1f2c28;
+      --accent:     #4cc496;
+      --accent-dim: #17302a;
+      --flag:       #e09a62;
+      --flag-dim:   #2b2118;
+      --shadow:     0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.7);
+      color-scheme: dark;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper:      #0d1412;
+    --surface:    #151f1c;
+    --surface-2:  #1b2724;
+    --ink:        #e4ebe7;
+    --muted:      #92a69e;
+    --line:       #26332f;
+    --line-soft:  #1f2c28;
+    --accent:     #4cc496;
+    --accent-dim: #17302a;
+    --flag:       #e09a62;
+    --flag-dim:   #2b2118;
+    --shadow:     0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.7);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--f-body);
+    font-size: 17px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- shell ---------- */
+  .shell {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0 20px 96px;
+  }
+
+  @media (min-width: 1080px) {
+    .shell {
+      grid-template-columns: 226px minmax(0, 1fr);
+      gap: 56px;
+      padding: 0 32px 120px;
+    }
+  }
+
+  /* ---------- table of contents ---------- */
+  .toc {
+    font-family: var(--f-display);
+    font-size: 12.5px;
+    line-height: 1.45;
+    padding: 24px 0 32px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 32px;
+  }
+
+  @media (min-width: 1080px) {
+    .toc {
+      position: sticky;
+      top: 0;
+      align-self: start;
+      max-height: 100vh;
+      overflow-y: auto;
+      border-bottom: none;
+      border-right: 1px solid var(--line-soft);
+      padding: 40px 20px 40px 0;
+      margin-bottom: 0;
+    }
+  }
+
+  .toc-head {
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--muted);
+    margin: 0 0 14px;
+  }
+
+  .toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+  .toc li { display: flex; gap: 9px; }
+  .toc .n {
+    font-family: var(--f-mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    padding-top: 3px;
+    min-width: 15px;
+    font-variant-numeric: tabular-nums;
+  }
+  .toc a {
+    color: var(--ink);
+    text-decoration: none;
+    font-weight: 500;
+    padding: 3px 0;
+    border-bottom: 1px solid transparent;
+  }
+  .toc a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* ---------- main column ---------- */
+  main { min-width: 0; max-width: 74ch; }
+
+  /* ---------- masthead ---------- */
+  .masthead { padding: 44px 0 34px; border-bottom: 2px solid var(--ink); margin-bottom: 44px; }
+  .kicker {
+    font-family: var(--f-display);
+    text-transform: uppercase;
+    letter-spacing: .16em;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--accent);
+    margin: 0 0 14px;
+  }
+  h1 {
+    font-family: var(--f-display);
+    font-weight: 700;
+    font-size: clamp(34px, 6vw, 52px);
+    line-height: 1.04;
+    letter-spacing: -.022em;
+    margin: 0 0 16px;
+    text-wrap: balance;
+  }
+  .standfirst { font-size: 19px; color: var(--muted); margin: 0; max-width: 60ch; }
+
+  .masthead-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin-top: 24px;
+    font-family: var(--f-mono);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .masthead-meta b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- sections ---------- */
+  section { margin: 0 0 60px; scroll-margin-top: 20px; }
+
+  h2 {
+    font-family: var(--f-display);
+    font-weight: 700;
+    font-size: 27px;
+    line-height: 1.14;
+    letter-spacing: -.018em;
+    margin: 0 0 6px;
+    text-wrap: balance;
+  }
+  .sec-num {
+    font-family: var(--f-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent);
+    letter-spacing: .08em;
+    display: block;
+    margin-bottom: 9px;
+  }
+  .sec-head { border-top: 1px solid var(--line); padding-top: 20px; margin-bottom: 26px; }
+  .sec-sub { color: var(--muted); margin: 8px 0 0; font-size: 16.5px; }
+
+  h3 {
+    font-family: var(--f-display);
+    font-weight: 600;
+    font-size: 18px;
+    letter-spacing: -.008em;
+    margin: 34px 0 10px;
+    text-wrap: balance;
+  }
+  h4 {
+    font-family: var(--f-display);
+    font-weight: 600;
+    font-size: 14px;
+    letter-spacing: .01em;
+    margin: 24px 0 8px;
+    color: var(--ink);
+  }
+
+  p { margin: 0 0 15px; }
+  main ul, main ol { margin: 0 0 15px; padding-left: 22px; }
+  main li { margin-bottom: 7px; }
+  strong { font-weight: 600; }
+  a { color: var(--accent); }
+
+  code {
+    font-family: var(--f-mono);
+    font-size: .845em;
+    background: var(--surface-2);
+    border: 1px solid var(--line-soft);
+    border-radius: 3px;
+    padding: 1px 5px;
+    word-break: break-word;
+  }
+
+  .lede { font-size: 18.5px; color: var(--ink); }
+
+  /* ---------- flow chain ---------- */
+  .chain-wrap { overflow-x: auto; margin: 0 0 22px; padding-bottom: 6px; }
+  .chain {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    font-family: var(--f-display);
+    font-size: 11.5px;
+    font-weight: 600;
+    min-width: min-content;
+  }
+  .chain span {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    padding: 7px 12px;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+  }
+  .chain span + span { border-left: none; }
+  .chain span:first-child { border-radius: 4px 0 0 4px; }
+  .chain span:last-child { border-radius: 0 4px 4px 0; }
+  .chain .hot { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); position: relative; z-index: 1; }
+
+  /* ---------- architecture diagram ---------- */
+  .arch { display: grid; gap: 0; margin: 0 0 24px; font-family: var(--f-display); }
+  .arch-layer {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    padding: 14px 16px;
+  }
+  .arch-layer + .arch-layer { border-top: none; }
+  .arch-layer:first-child { border-radius: 6px 6px 0 0; }
+  .arch-layer:last-child { border-radius: 0 0 6px 6px; }
+  .arch-tag {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: .13em;
+    font-weight: 700;
+    color: var(--accent);
+    display: block;
+    margin-bottom: 5px;
+  }
+  .arch-title { font-size: 14.5px; font-weight: 600; }
+  .arch-body { font-family: var(--f-body); font-size: 14.5px; color: var(--muted); margin-top: 3px; }
+  .arch-link {
+    font-family: var(--f-mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    text-align: center;
+    padding: 5px 0;
+    background: var(--surface-2);
+    border-left: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+    letter-spacing: .04em;
+  }
+
+  /* ---------- stage blocks ---------- */
+  .stage {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 18px 20px 6px;
+    margin: 0 0 14px;
+    box-shadow: var(--shadow);
+  }
+  .stage-head { display: flex; gap: 12px; align-items: baseline; margin-bottom: 14px; }
+  .stage-n {
+    font-family: var(--f-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--surface);
+    background: var(--accent);
+    border-radius: 3px;
+    padding: 2px 6px;
+    flex: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .stage-t { font-family: var(--f-display); font-weight: 600; font-size: 16.5px; letter-spacing: -.01em; }
+  .stage dl { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 0; margin: 0; }
+  @media (max-width: 560px) { .stage dl { grid-template-columns: 1fr; } }
+  .stage dt {
+    font-family: var(--f-display);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    font-weight: 700;
+    color: var(--muted);
+    padding: 9px 12px 9px 0;
+    border-top: 1px solid var(--line-soft);
+  }
+  .stage dd {
+    margin: 0;
+    padding: 9px 0;
+    font-size: 15.5px;
+    border-top: 1px solid var(--line-soft);
+  }
+  @media (max-width: 560px) {
+    .stage dt { padding-bottom: 0; border-top: 1px solid var(--line-soft); }
+    .stage dd { border-top: none; padding-top: 2px; }
+  }
+  .stage dl > dt:first-of-type, .stage dl > dt:first-of-type + dd { border-top: none; }
+
+  /* ---------- callouts ---------- */
+  .note, .say {
+    border-left: 3px solid;
+    padding: 12px 16px;
+    margin: 0 0 18px;
+    font-size: 15.5px;
+    border-radius: 0 4px 4px 0;
+  }
+  .note { border-color: var(--flag); background: var(--flag-dim); }
+  .say  { border-color: var(--accent); background: var(--accent-dim); }
+  .note p:last-child, .say p:last-child { margin-bottom: 0; }
+  .note-label, .say-label {
+    font-family: var(--f-display);
+    font-size: 9.5px;
+    text-transform: uppercase;
+    letter-spacing: .13em;
+    font-weight: 700;
+    display: block;
+    margin-bottom: 5px;
+  }
+  .note-label { color: var(--flag); }
+  .say-label { color: var(--accent); }
+  .say p { font-style: italic; }
+
+  /* ---------- tables ---------- */
+  .tbl { overflow-x: auto; margin: 0 0 20px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; min-width: 480px; }
+  th {
+    font-family: var(--f-display);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    font-weight: 700;
+    color: var(--muted);
+    text-align: left;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  td { padding: 11px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td code { font-size: .82em; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ---------- file list ---------- */
+  .files { display: grid; gap: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); margin: 0 0 20px; }
+  .file { padding: 13px 16px; border-top: 1px solid var(--line-soft); }
+  .file:first-child { border-top: none; }
+  .file-path {
+    font-family: var(--f-mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--accent);
+    word-break: break-all;
+    display: block;
+    margin-bottom: 4px;
+  }
+  .file-body { font-size: 15px; color: var(--ink); }
+  .file-body em { color: var(--muted); font-style: normal; }
+
+  /* ---------- Q&A ---------- */
+  .qgroup { margin: 0 0 8px; }
+  .qgroup-head {
+    font-family: var(--f-display);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: .13em;
+    font-weight: 700;
+    color: var(--muted);
+    margin: 30px 0 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  .qa { margin: 0 0 18px; padding-left: 26px; position: relative; }
+  .qa::before {
+    content: attr(data-q);
+    position: absolute;
+    left: 0;
+    top: 1px;
+    font-family: var(--f-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .qa .q { font-family: var(--f-display); font-weight: 600; font-size: 15.5px; margin: 0 0 5px; }
+  .qa .a { margin: 0; font-size: 15.5px; }
+  .qa .deeper {
+    margin: 7px 0 0;
+    font-size: 14.5px;
+    color: var(--muted);
+    padding-left: 12px;
+    border-left: 2px solid var(--line);
+  }
+  .qa .deeper b { font-family: var(--f-display); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
+
+  /* ---------- cheat sheet ---------- */
+  .cheat { background: var(--surface); border: 2px solid var(--ink); border-radius: 8px; padding: 26px 24px; margin-top: 8px; }
+  .cheat h3 { margin-top: 26px; font-size: 15px; text-transform: uppercase; letter-spacing: .09em; color: var(--accent); }
+  .cheat h3:first-of-type { margin-top: 0; }
+  .cheat p, .cheat li { font-size: 15.5px; }
+  .cheat ul, .cheat ol { padding-left: 20px; }
+  .cheat hr { border: none; border-top: 1px solid var(--line-soft); margin: 22px 0; }
+
+  .must { counter-reset: must; list-style: none; padding-left: 0; }
+  .must li { position: relative; padding-left: 30px; margin-bottom: 9px; }
+  .must li::before {
+    counter-increment: must;
+    content: counter(must);
+    position: absolute;
+    left: 0;
+    top: 2px;
+    font-family: var(--f-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-dim);
+    border-radius: 3px;
+    width: 20px;
+    text-align: center;
+    padding: 2px 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- misc ---------- */
+  .endnote {
+    margin-top: 56px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+    color: var(--muted);
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+<style>
+@media print {
+  :root {
+    --paper: #ffffff; --surface: #ffffff; --surface-2: #f4f6f5;
+    --ink: #101c18; --muted: #4a5c56; --line: #c8d4ce; --line-soft: #e2e9e5;
+    --accent: #0a5c40; --accent-dim: #eef6f2;
+    --flag: #7d3d11; --flag-dim: #fbf3ea; --shadow: none;
+  }
+  body { background: #fff; font-size: 10.5pt; line-height: 1.5; }
+  .toc { display: none; }
+  .shell { display: block; max-width: none; padding: 0; }
+  main { max-width: none; }
+  .masthead { padding-top: 0; }
+  h1 { font-size: 30pt; }
+  h2 { font-size: 17pt; }
+  h3 { font-size: 12.5pt; }
+  section { margin-bottom: 26pt; }
+  .sec-head { break-before: page; page-break-before: always; }
+  #big .sec-head { break-before: auto; page-break-before: auto; }
+  h2, h3, h4 { break-after: avoid; page-break-after: avoid; }
+  .stage, .qa, .note, .say, .file, .arch, .chain-wrap, .cheat h3 + p, .cheat h3 + ul {
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  tr, li { break-inside: avoid; page-break-inside: avoid; }
+  .tbl, .chain-wrap { overflow: visible; }
+  table { min-width: 0; font-size: 9.5pt; }
+  .chain { flex-wrap: wrap; }
+  .cheat { border-width: 1.5pt; }
+  a { color: var(--ink); text-decoration: none; }
+  .offline-bar { display: none; }
+}
+</style>
+
+</head>
+<body>
+
+<style>
+  .offline-bar {
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--line);
+    font-family: var(--f-display);
+    font-size: 11.5px;
+    color: var(--muted);
+    padding: 8px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    justify-content: center;
+  }
+  .offline-bar b { color: var(--accent); font-weight: 600; }
+</style>
+<div class="offline-bar">
+  <span><b>Offline copy</b> — works with no internet</span>
+  <span>Save as PDF: <b>Ctrl&nbsp;+&nbsp;P</b> → Destination <b>Save as PDF</b></span>
+</div>
+
+
+<div class="shell">
+
+  <nav class="toc" aria-label="Contents">
+    <p class="toc-head">Contents</p>
+    <ol>
+      <li><span class="n">00</span><a href="#big">The big picture</a></li>
+      <li><span class="n">01</span><a href="#arch">Architecture</a></li>
+      <li><span class="n">02</span><a href="#flow">The complete flow</a></li>
+      <li><span class="n">03</span><a href="#files">Important files</a></li>
+      <li><span class="n">04</span><a href="#tech">Technologies</a></li>
+      <li><span class="n">05</span><a href="#connect">Click → database</a></li>
+      <li><span class="n">06</span><a href="#db">Database</a></li>
+      <li><span class="n">07</span><a href="#auth">Auth &amp; security</a></li>
+      <li><span class="n">08</span><a href="#realtime">Real-time</a></li>
+      <li><span class="n">09</span><a href="#gps">Rider &amp; GPS</a></li>
+      <li><span class="n">10</span><a href="#four">Payment, chat, OTP, reviews</a></li>
+      <li><span class="n">11</span><a href="#admin">Admin &amp; management</a></li>
+      <li><span class="n">12</span><a href="#demo">10-minute demo plan</a></li>
+      <li><span class="n">13</span><a href="#viva">Viva questions</a></li>
+      <li><span class="n">14</span><a href="#realworld">Real-world scope</a></li>
+      <li><span class="n">15</span><a href="#limits">Limitations</a></li>
+      <li><span class="n">16</span><a href="#cheat">Cheat sheet</a></li>
+    </ol>
+  </nav>
+
+  <main>
+
+    <header class="masthead">
+      <p class="kicker">Final Year Project · Viva Preparation</p>
+      <h1>MedZone Viva Handbook</h1>
+      <p class="standfirst">Everything you actually need to explain your own project — read top to bottom in one sitting, then revise from the cheat sheet at the end.</p>
+      <div class="masthead-meta">
+        <span><b>Stack</b> React 19 · Express · MongoDB · Socket.IO</span>
+        <span><b>Roles</b> 6</span>
+        <span><b>Models</b> 17</span>
+        <span><b>Read time</b> ~75 min</span>
+      </div>
+    </header>
+
+    <!-- ═══════════════ 00 BIG PICTURE ═══════════════ -->
+    <section id="big">
+      <div class="sec-head">
+        <span class="sec-num">00</span>
+        <h2>The big picture</h2>
+        <p class="sec-sub">Learn this part properly. Half of a viva is the examiner deciding whether you understand what you built.</p>
+      </div>
+
+      <h3>What is MedZone?</h3>
+      <p class="lede">MedZone is a web platform that connects <strong>customers, pharmacies and delivery riders</strong> in one system. A customer finds medicines from a nearby pharmacy, orders them online, pays by card or cash on delivery, and then watches a rider bring the order to their door on a live map — with a chat and a 4-digit handover code at the end.</p>
+
+      <p>But it is not only a customer app. The same system is also the <strong>pharmacy's own software</strong>: a point-of-sale counter for walk-in customers, medicine stock and expiry management, staff (cashier) accounts and shifts, and a multi-branch view for a pharmacy chain's CEO. And behind all of it sits an <strong>admin panel</strong> that approves pharmacies and riders, watches every live delivery on one map, and pays everybody at the end of the week.</p>
+
+      <h3>What problem does it solve?</h3>
+      <ul>
+        <li><strong>For customers</strong> — you don't know which nearby pharmacy has your medicine in stock, at what price. Finding out means phoning or walking around. MedZone makes stock and price searchable, and delivers.</li>
+        <li><strong>For pharmacies</strong> — most small pharmacies have no software at all. Stock, expiry dates, daily sales and staff are on paper. MedZone gives them a POS and an inventory system, plus online orders as a new revenue channel, without hiring a developer.</li>
+        <li><strong>For riders</strong> — informal delivery work has no record of what was delivered, what cash was collected, or what is owed. MedZone makes every delivery and every rupee an auditable ledger row.</li>
+        <li><strong>For the platform</strong> — there is no trust layer between these three parties. MedZone adds it: admin approval of documents, handover codes, ratings, COD cash limits and fraud flags.</li>
+      </ul>
+
+      <h3>Who uses it? Six roles</h3>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Role</th><th>In the code</th><th>What they do</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Customer</strong></td><td><code>user</code></td><td>Browse pharmacies and medicines, order, pay, track, chat, give the OTP, rate the rider.</td></tr>
+            <tr><td><strong>Pharmacy manager</strong></td><td><code>pharmacist</code></td><td>Owns a pharmacy or runs one branch. Accepts orders, assigns them to a cashier, assigns a rider, manages medicines and staff.</td></tr>
+            <tr><td><strong>Cashier</strong></td><td><code>cashier</code></td><td>Works under a manager. Runs the POS for walk-in sales, and physically packs online orders (Preparing → Ready).</td></tr>
+            <tr><td><strong>CEO</strong></td><td><code>ceo</code></td><td>Owns a chain. Requests new branches, sees revenue per branch, chain-wide inventory and expiry alerts.</td></tr>
+            <tr><td><strong>Rider</strong></td><td><code>rider</code></td><td>Accepts delivery offers, picks up, delivers, verifies the OTP, deposits COD cash.</td></tr>
+            <tr><td><strong>Admin</strong></td><td><code>admin</code></td><td>Approves/rejects/suspends/bans pharmacies and riders, watches the fleet map, runs the weekly settlement.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Complete scope — what is actually built</h3>
+      <ul>
+        <li><strong>Customer side</strong> — pharmacy directory with a Leaflet map, medicine search and price comparison across pharmacies, best deals, emergency medicines, symptom box, cart, checkout (delivery <em>or</em> counter pickup), prescription upload, order tracking, live tracking map, chat, OTP, rider review, notifications, profile.</li>
+        <li><strong>Pharmacy side</strong> — dashboard, medicine CRUD with images, expiry alerts, orders board, employee (cashier) management with shifts, billing/revenue, reviews received, subscription payment.</li>
+        <li><strong>Cashier side</strong> — POS screen with cart and stock deduction, assigned online orders, clock-in/clock-out shifts, chat with manager.</li>
+        <li><strong>CEO side</strong> — chain dashboard, branch list and revenue, branch requests, chain inventory, expiry alerts, subscription.</li>
+        <li><strong>Rider side</strong> — self-signup with documents, clock in/out, 30-second delivery offers, delivery stepper, route map, chats, OTP verification, returns, earnings and COD deposits.</li>
+        <li><strong>Admin side</strong> — approvals, user/pharmacy/rider records with warning→suspend→ban enforcement, reviews moderation, subscription payments, live fleet map, shifts, weekly settlements with proof upload.</li>
+        <li><strong>Extra service</strong> — a separate Python "PharmaBot" chat widget and prescription OCR scanner.</li>
+      </ul>
+
+      <h3>Main advantages</h3>
+      <ul>
+        <li><strong>One system, five audiences.</strong> Most FYPs do one app. This is a customer app, a pharmacy ERP, a rider app and an admin console sharing one database and one socket layer.</li>
+        <li><strong>Real-time throughout.</strong> Orders, notifications, chat and rider position all move without refreshing the page.</li>
+        <li><strong>Money is auditable.</strong> Every delivery writes append-only ledger rows, stamped with a weekly settlement cycle. You can prove who owes whom.</li>
+        <li><strong>Security was designed in, not bolted on.</strong> Handover codes the rider genuinely cannot read, guarded file downloads, role-scoped chat, stock deducted atomically, prices never taken from the client.</li>
+      </ul>
+
+      <h3>Practical real-world use</h3>
+      <p>A single independent pharmacy could sign up today, list its stock, and take online orders in its own area — that alone is useful. A chain like D-Watson or Servaid could run all its branches on the CEO view. And the platform itself earns money two ways: a <strong>subscription</strong> that pharmacies pay to unlock the action features, and a <strong>10% commission</strong> on every delivery fee. That is a real business model, not a demo.</p>
+    </section>
+
+    <!-- ═══════════════ 01 ARCHITECTURE ═══════════════ -->
+    <section id="arch">
+      <div class="sec-head">
+        <span class="sec-num">01</span>
+        <h2>Project architecture</h2>
+        <p class="sec-sub">Four layers. Learn the diagram, then the one-line job of each layer.</p>
+      </div>
+
+      <div class="arch">
+        <div class="arch-layer">
+          <span class="arch-tag">Layer 1 — Frontend</span>
+          <div class="arch-title">React 19 + Vite &nbsp;·&nbsp; localhost:5173</div>
+          <div class="arch-body">The pages the user sees. React Router decides which page; Context holds who you are, your cart and your socket. No business rules live here.</div>
+        </div>
+        <div class="arch-link">▼ &nbsp; axios (HTTP + cookie) &nbsp; ▼ &nbsp; socket.io-client (live events) &nbsp; ▼</div>
+        <div class="arch-layer">
+          <span class="arch-tag">Layer 2 — API</span>
+          <div class="arch-title">Express routes &nbsp;·&nbsp; <code>/api/…</code></div>
+          <div class="arch-body">15 route files, one per feature area. Every request passes middleware checkpoints first: is there a valid token, is this the right role, is the subscription active.</div>
+        </div>
+        <div class="arch-link">▼ &nbsp; Mongoose models &nbsp; ▼</div>
+        <div class="arch-layer">
+          <span class="arch-tag">Layer 3 — Backend logic</span>
+          <div class="arch-title">Node.js on localhost:5000</div>
+          <div class="arch-body">Route handlers + <code>utils/</code> helpers (OTP, routes, money, geo, chat rules). Socket.IO is attached to the same HTTP server, so one process serves both REST and websockets.</div>
+        </div>
+        <div class="arch-link">▼ &nbsp; MongoDB driver &nbsp; ▼</div>
+        <div class="arch-layer">
+          <span class="arch-tag">Layer 4 — Database</span>
+          <div class="arch-title">MongoDB (via Mongoose)</div>
+          <div class="arch-body">17 collections. Mongoose adds the schema, validation, indexes and relationships that MongoDB itself does not enforce.</div>
+        </div>
+      </div>
+
+      <h3>Where each technology sits</h3>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Piece</th><th>Where it lives</th><th>Its one job</th></tr></thead>
+          <tbody>
+            <tr><td><strong>React</strong></td><td>Frontend</td><td>Builds the screens and re-renders them when data changes.</td></tr>
+            <tr><td><strong>Axios</strong></td><td>Frontend</td><td>Sends HTTP requests to the API and attaches the login cookie.</td></tr>
+            <tr><td><strong>Node.js + Express</strong></td><td>Backend</td><td>Receives requests, runs the rules, sends JSON back.</td></tr>
+            <tr><td><strong>MongoDB + Mongoose</strong></td><td>Database</td><td>Stores the data; Mongoose defines its shape and relationships.</td></tr>
+            <tr><td><strong>Socket.IO</strong></td><td>Both</td><td>Keeps an always-open connection so the server can <em>push</em> — new order, new message, rider moved.</td></tr>
+            <tr><td><strong>Stripe</strong></td><td>Backend + redirect</td><td>Takes the card payment on Stripe's own page; a webhook tells us it succeeded.</td></tr>
+            <tr><td><strong>Leaflet / React-Leaflet</strong></td><td>Frontend</td><td>Draws the maps and the pins.</td></tr>
+            <tr><td><strong>OSRM / OpenRouteService / Nominatim</strong></td><td>Backend</td><td>Turns two points into a road-following route; turns an address into coordinates.</td></tr>
+            <tr><td><strong>JWT + bcrypt</strong></td><td>Backend</td><td>Prove who you are; store passwords so they cannot be read back.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>The third service — the AI backend</h3>
+      <p>There is a separate <strong>Python FastAPI service</strong> in <code>ai-backend/</code> running on port <strong>8000</strong>. It powers the floating "PharmaBot" chat bubble (symptom questions, OTC suggestions) and a prescription-scan feature that OCRs an uploaded prescription. It calls several external LLM APIs (DeepSeek, Groq, Gemini, SambaNova) in parallel and uses whichever answers first.</p>
+      <div class="note">
+        <span class="note-label">Be honest about this</span>
+        <p>The AI service is <strong>independent</strong> of the main app — it has its own port, its own language, and the React app calls it with a hardcoded <code>http://127.0.0.1:8000</code> URL. It does not share the MongoDB session or the JWT. If the examiner asks, say exactly that: "it is a separate microservice, deliberately decoupled, and the core order flow works with it switched off."</p>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 02 THE FLOW ═══════════════ -->
+    <section id="flow">
+      <div class="sec-head">
+        <span class="sec-num">02</span>
+        <h2>The complete flow, start to finish</h2>
+        <p class="sec-sub">This is the single most important section. If you can tell this story in order, you can pass the viva.</p>
+      </div>
+
+      <h3>The status chain (the real one, from the code)</h3>
+      <div class="chain-wrap">
+        <div class="chain">
+          <span>Pending</span><span>Confirmed</span><span>Assigned</span><span>Preparing</span><span>Ready</span><span class="hot">Dispatched</span><span>Delivered</span>
+        </div>
+      </div>
+      <p>These strings live in <code>Order.orderStatus</code> and the legal moves between them are defined once, in <code>backend/utils/orderFlow.js</code> (<code>ONLINE_NEXT</code>). Two side paths exist: <strong>Rejected</strong> (pharmacy refuses, stock goes back) and <strong>Returned</strong> (customer refuses at the door). A counter-pickup order uses a different chain ending at <code>ready_for_pickup → picked_up</code>.</p>
+      <div class="note">
+        <span class="note-label">Naming trap</span>
+        <p><strong>"Dispatched" is what the customer sees as "Out for Delivery."</strong> The database value never changes — only the label, in <code>SocketContext.jsx</code>'s <code>STATUS_LABEL</code> map. Do not tell the examiner there is a separate "Out for Delivery" status.</p>
+      </div>
+
+      <div class="stage">
+        <div class="stage-head"><span class="stage-n">01</span><span class="stage-t">Customer browses and builds a cart</span></div>
+        <dl>
+          <dt>What happens</dt><dd>The customer opens the pharmacy directory or medicine search, picks a pharmacy, and adds medicines to a cart. The cart is <strong>per pharmacy</strong> — one order cannot mix two pharmacies.</dd>
+          <dt>Frontend</dt><dd><code>pages/medzone/pharmacies.jsx</code>, <code>PharmacyDetail.jsx</code>, <code>medicines.jsx</code>; cart state in <code>context/CartContext.jsx</code></dd>
+          <dt>API</dt><dd><code>GET /api/pharmacies</code>, <code>GET /api/pharmacies/:id/medicines</code>, <code>GET /api/medicines/search</code></dd>
+          <dt>Database</dt><dd>Reads only. Nothing is written yet — the cart lives in the browser.</dd>
+          <dt>User sees</dt><dd>Pharmacy cards with a map, medicine cards with price and stock, a cart badge in the header.</dd>
+        </dl>
+      </div>
+
+      <div class="stage">
+        <div class="stage-head"><span class="stage-n">02</span><span class="stage-t">Checkout — the fork in the road</span></div>
+        <dl>
+          <dt>What happens</dt><dd>The customer fills in address and phone, uploads a prescription if any item needs one, chooses <strong>delivery or pickup</strong>, and chooses <strong>COD or Online</strong>. This choice splits into two completely different backend paths.</dd>
+          <dt>Frontend</dt><dd><code>pages/medzone/CheckoutPage.jsx</code> → function <code>handlePlaceOrder()</code></dd>
+          <dt>API</dt><dd><strong>COD →</strong> <code>POST /api/orders/user</code> &nbsp;·&nbsp; <strong>Online →</strong> <code>POST /api/payments/create-checkout-session</code></dd>
+          <dt>Database</dt><dd>Both paths create the <code>Order</code> and <strong>deduct stock immediately</strong>. Online orders start at <code>paymentStatus: 'Pending'</code> with a <code>stripeSessionId</code>; COD orders start at <code>'COD'</code>. Both start at <code>orderStatus: 'Pending'</code>.</dd>
+          <dt>User sees</dt><dd>COD: "Order placed!" and a redirect to Track Order. Online: a redirect to Stripe's hosted checkout page.</dd>
+        </dl>
+      </div>
+
+      <p><strong>Two details worth memorising here</strong>, because they are good answers to "what did you do about security?":</p>
+      <ul>
+        <li><strong>Stock is deducted atomically.</strong> The code does <code>Medicine.findOneAndUpdate({_id, stockQuantity: {$gte: qty}}, {$inc: {stockQuantity: -qty}})</code>. Because the check and the decrement are one database operation, two people buying the last box at the same instant cannot both succeed.</li>
+        <li><strong>Prices are never taken from the browser.</strong> The server re-reads <code>price</code> from the <code>Medicine</code> document and recomputes the total. Otherwise a customer could post <code>unitPrice: 1</code> for a Rs 5000 medicine.</li>
+      </ul>
+
+      <div class="stage">
+        <div class="stage-head"><span class="stage-n">03</span><span class="stage-t">Payment (online path only)</span></div>
+        <dl>
+          <dt>What happens</dt><dd>Stripe hosts the card form — the card number never touches MedZone's server. On success Stripe redirects the customer back <em>and</em> calls our webhook. A delivery order also gets an extra <strong>Rs 100 "Delivery Fee"</strong> line on the Stripe bill.</dd>
+          <dt>Frontend</dt><dd><code>pages/medzone/PaymentSuccess.jsx</code> / <code>PaymentCancelled.jsx</code></dd>
+          <dt>API</dt><dd><code>POST /api/webhooks/stripe</code> → <code>webhookHandler</code> in <code>routes/payments.js</code></dd>
+          <dt>Database</dt><dd><code>checkout.session.completed</code> → order's <code>paymentStatus: 'Paid'</code>, <code>paidAt</code> set. <code>checkout.session.expired</code> → stock restored and order set to <code>Rejected</code>.</dd>
+          <dt>User sees</dt><dd>A success page; the tracking card flips from Pending to Paid live, because the webhook also emits an <code>order_update</code> socket event.</dd>
+        </dl>
+      </div>
+
+      <div class="stage">
+        <div class="stage-head"><span class="stage-n">04</span><span class="stage-t">Pharmacy manager accepts the order</span></div>
+        <dl>
+          <dt>What happens</dt><dd>The manager's Orders board lit up in real time the moment the order was created. They accept (or reject) it.</dd>
+          <dt>Frontend</dt><dd><code>PharmacistUI/Orders.jsx</code></dd>
+          <dt>API</dt><dd><code>PUT /api/orders/:id/accept</code> &nbsp;·&nbsp; <code>PUT /api/orders/:id/reject</code></dd>
+          <dt>Database</dt><dd><code>orderStatus: 'Pending' → 'Confirmed'</code>, checked by <code>validateTransition()</code>. A reject calls <code>restoreOrderStock()</code> to put the medicines back.</dd>
+          <dt>User sees</dt><dd>Customer gets a toast + notification "Order Confirmed"; their tracking timeline advances.</dd>
+        </dl>
+      </div>
+
+      <div class="stage">
+        <div class="stage-head"><span class="stage-n">05</span><span class="stage-t">Manager assigns a cashier; the cashier packs it</span></div>
+        <dl>
+          <dt>What happens</dt><dd>The manager picks one of their own cashiers. The cashier sees the order in their queue, starts preparing it, and marks it Ready when it is physically packed. A cashier may only have <strong>one order in hand at a time</strong>.</dd>
+          <dt>Frontend</dt><dd>Manager: <code>PharmacistUI/Orders.jsx</code> · Cashier: <code>cashier/MyOrders.jsx</code></dd>
+          <dt>API</dt><dd><code>PUT /api/orders/:id/assign</code> → <code>PUT /api/cashier/orders/:id/prepare</code> → <code>PUT /api/cashier/orders/:id/ready</code></dd>
+          <dt>Database</dt><dd><code>assignedTo</code> = cashier id, <code>branchId</code> = manager id; status walks <code>Confirmed → Assigned → Preparing → Ready</code>.</dd>
+          <dt>User sees</dt><dd>Cashier gets a popup and a queue item. Manager's board updates live via <code>order_ready</code>. Customer's timeline advances.</dd>
+        </dl>
+      </div>
+
+      <div class="stage">
+        <div class="stage-head"><span class="stage-n">06</span><span class="stage-t">Manager offers the delivery to a rider — 30 seconds</span></div>
+        <dl>
+          <dt>What happens</dt><dd>Only once the order is <strong>Ready</strong> can a rider be assigned. The manager sees available riders in the delivery zone, with rating, how many orders they already hold, and how much undeposited cash they are carrying. Offering opens a <strong>30-second window</strong>.</dd>
+          <dt>Frontend</dt><dd><code>PharmacistUI/Orders.jsx</code> rider dropdown</dd>
+          <dt>API</dt><dd><code>GET /api/orders/riders/available</code> then <code>PUT /api/orders/:id/assign-rider</code></dd>
+          <dt>Database</dt><dd><code>riderId</code>, <code>riderAssignedAt</code>, and <code>riderOfferExpiresAt = now + 30s</code> written on the order. Status stays <code>Ready</code>.</dd>
+          <dt>User sees</dt><dd>The rider's phone shows a modal offer with a countdown, the payout, and whether it is a cash order.</dd>
+        </dl>
+      </div>
+
+      <p><strong>The COD cap.</strong> If the order is cash-on-delivery and the rider is already holding <strong>Rs 5,000</strong> of undeposited cash, the assignment is refused with <code>COD_CAP_REACHED</code>. They can still take prepaid work. This limits how much of the company's money any one rider can be walking around with.</p>
+
+      <div class="stage">
+        <div class="stage-head"><span class="stage-n">07</span><span class="stage-t">Rider accepts</span></div>
+        <dl>
+          <dt>What happens</dt><dd>The rider taps Accept before the deadline. The deadline is checked against the <em>stored</em> timestamp, not a browser timer, so a slow network cannot buy extra seconds. No answer → a cron sweep returns the order to the pool.</dd>
+          <dt>Frontend</dt><dd><code>rider/RiderHome.jsx</code> → <code>acceptOffer()</code></dd>
+          <dt>API</dt><dd><code>POST /api/rider/orders/:id/accept</code> (or <code>/decline</code>)</dd>
+          <dt>Database</dt><dd><code>riderAcceptedAt</code> set; rider's <code>riderStatus → 'on-delivery'</code>; <strong>two chat threads are created</strong> — rider↔customer and rider↔manager (<code>openOrderConversations</code>).</dd>
+          <dt>User sees</dt><dd>Rider gets a delivery stepper. Manager's board shows "Rider accepted".</dd>
+        </dl>
+      </div>
+
+      <div class="stage">
+        <div class="stage-head"><span class="stage-n">08</span><span class="stage-t">Rider reaches the pharmacy and picks up</span></div>
+        <dl>
+          <dt>What happens</dt><dd>"Arrived at pharmacy" just notifies the counter. "Picked up" is the real step — it moves the order to <strong>Dispatched</strong>.</dd>
+          <dt>Frontend</dt><dd><code>rider/RiderHome.jsx</code> stepper buttons</dd>
+          <dt>API</dt><dd><code>POST /api/rider/orders/:id/arrived-pharmacy</code> → <code>POST /api/rider/orders/:id/picked-up</code></dd>
+          <dt>Database</dt><dd><code>riderPickedUpAt</code> set, <code>orderStatus: 'Ready' → 'Dispatched'</code>.</dd>
+          <dt>User sees</dt><dd>Customer notification: "Your order is on the way."</dd>
+        </dl>
+      </div>
+
+      <div class="stage">
+        <div class="stage-head"><span class="stage-n">09</span><span class="stage-t">Live tracking starts</span></div>
+        <dl>
+          <dt>What happens</dt><dd><strong>The instant <code>riderPickedUpAt</code> is set</strong>, the rider app fetches the road route for this order and begins reporting position every 5 seconds over the socket. It stops when the OTP is verified.</dd>
+          <dt>Frontend</dt><dd>Rider: the position effect in <code>rider/RiderHome.jsx</code> · Customer: <code>pages/medzone/LiveTracking.jsx</code> + <code>components/tracking/DeliveryRouteMap.jsx</code></dd>
+          <dt>API</dt><dd><code>GET /api/rider/orders/:id/route</code> (rider) · <code>GET /api/orders/:id/tracking</code> (customer, once) · then socket events <code>rider_location</code> → <code>rider_moved</code></dd>
+          <dt>Database</dt><dd>The route is <strong>not</strong> in MongoDB — it is cached in memory in <code>utils/routeStore.js</code>. Only the customer's own resolved GPS point is persisted, in <code>Order.deliveryCoords</code>.</dd>
+          <dt>User sees</dt><dd>A map with a 🏪 pharmacy pin, a 🏠 home pin, the road line, and a 🛵 marker gliding along it. Below it: a progress bar, distance remaining, and an ETA.</dd>
+        </dl>
+      </div>
+
+      <div class="stage">
+        <div class="stage-head"><span class="stage-n">10</span><span class="stage-t">Chat while in transit</span></div>
+        <dl>
+          <dt>What happens</dt><dd>Customer and rider message each other from inside the tracking card; the rider can also message the pharmacy manager. The rider may also <em>request</em> the customer's phone number, which the customer can grant or refuse.</dd>
+          <dt>Frontend</dt><dd><code>components/chat/OrderChatPanel.jsx</code></dd>
+          <dt>API</dt><dd>Socket event <code>sendMessage</code>; images via <code>POST /api/chat/messages/image</code>; phone consent via <code>POST /api/orders/:id/contact-share</code></dd>
+          <dt>Database</dt><dd><code>Message</code> row + <code>Conversation.lastMessage</code> updated + a <code>Notification</code> row for the receiver.</dd>
+          <dt>User sees</dt><dd>Messages appear instantly with typing indicators and online dots.</dd>
+        </dl>
+      </div>
+
+      <div class="stage">
+        <div class="stage-head"><span class="stage-n">11</span><span class="stage-t">Rider arrives — the OTP is issued</span></div>
+        <dl>
+          <dt>What happens</dt><dd>The rider taps "Arrived at customer". The server generates a <strong>4-digit code</strong> and sends it <strong>to the customer only</strong>. The rider is told only that a code exists and to ask for it.</dd>
+          <dt>Frontend</dt><dd>Rider: <code>RiderHome.jsx</code> · Customer: <code>components/rider/DeliveryOtpCard.jsx</code></dd>
+          <dt>API</dt><dd><code>POST /api/rider/orders/:id/arrived-customer</code></dd>
+          <dt>Database</dt><dd><code>deliveryOTP</code> (a <code>select: false</code> field), <code>otpIssuedAt</code>, <code>riderArrivedAt</code>, <code>riderArrivedCoords</code>.</dd>
+          <dt>User sees</dt><dd>Customer's screen shows a big 4-digit code with a 15-minute countdown. Rider's screen shows a keypad and "Ask the customer for their code".</dd>
+        </dl>
+      </div>
+
+      <div class="stage">
+        <div class="stage-head"><span class="stage-n">12</span><span class="stage-t">OTP verified → order delivered</span></div>
+        <dl>
+          <dt>What happens</dt><dd>The customer reads out the code, the rider types it. Wrong three times → the rider gets a <strong>fraud flag</strong> and is locked out of that code; only the <em>customer</em> can reset it by resending. Once verified, and only then, the rider may complete the delivery.</dd>
+          <dt>Frontend</dt><dd><code>rider/RiderHome.jsx</code> OTP keypad</dd>
+          <dt>API</dt><dd><code>POST /api/rider/orders/:id/verify-delivery-otp</code> → <code>POST /api/rider/orders/:id/delivered</code></dd>
+          <dt>Database</dt><dd><code>otpVerified: true</code>; then <code>orderStatus: 'Delivered'</code>, <code>riderDeliveredAt</code>, <code>deliveryOTP</code> wiped, <code>depositStatus</code> = <code>'pending'</code> for COD / <code>'deposited'</code> for prepaid. Two <code>RiderTransaction</code> ledger rows written. Rider's <code>totalDeliveries +1</code>, <code>totalEarnings +90</code>, status back to <code>'online'</code>. Chats closed, route cache cleared.</dd>
+          <dt>User sees</dt><dd>"✅ Delivered! Thanks for ordering with MedZone."</dd>
+        </dl>
+      </div>
+
+      <div class="stage">
+        <div class="stage-head"><span class="stage-n">13</span><span class="stage-t">Customer rates the rider</span></div>
+        <dl>
+          <dt>What happens</dt><dd>A review prompt appears on the tracking card. One review per order, enforced by a unique index. The rider's average is then recomputed from scratch and an automatic policy checks it.</dd>
+          <dt>Frontend</dt><dd><code>components/rider/RiderReviewPrompt.jsx</code></dd>
+          <dt>API</dt><dd><code>POST /api/reviews/rider</code></dd>
+          <dt>Database</dt><dd>A <code>RiderReview</code> row; <code>User.rating</code> and <code>User.totalReviews</code> refreshed as a cache of that collection.</dd>
+          <dt>User sees</dt><dd>"Thank you for your feedback!" The rider gets a notification.</dd>
+        </dl>
+      </div>
+
+      <div class="stage">
+        <div class="stage-head"><span class="stage-n">14</span><span class="stage-t">Admin, cash and the weekly settlement</span></div>
+        <dl>
+          <dt>What happens</dt><dd>The rider clocks out and has <strong>60 minutes</strong> to deposit the day's COD cash. Every Friday, the admin settles the Saturday→Thursday week: riders are paid 90% of their delivery fees, pharmacies are paid their delivery sales, each with a transaction reference and a proof screenshot.</dd>
+          <dt>Frontend</dt><dd><code>pages/admin/WeeklySettlement.jsx</code>, <code>RiderRecords.jsx</code>, <code>RiderTrackingMap.jsx</code></dd>
+          <dt>API</dt><dd><code>GET /api/admin/settlements</code>, <code>PUT /api/admin/settlements/…</code>, <code>POST /api/rider/deposits</code>, <code>GET /api/admin/fleet</code></dd>
+          <dt>Database</dt><dd><code>RiderDeposit</code>, <code>SettlementRecord</code>, <code>PharmacySettlement</code>, all <strong>append-only</strong> — a settled week cannot be quietly rewritten.</dd>
+          <dt>User sees</dt><dd>Admin sees a settlement table per week; the rider sees their earnings statement and what they still owe.</dd>
+        </dl>
+      </div>
+
+      <h3>The one side path worth knowing: a return</h3>
+      <p>If the customer refuses the order at the door, the rider taps Return. A <strong>different</strong> 4-digit code is generated and sent <strong>to the pharmacy manager</strong> — never to the branch as a whole, because that would let every cashier read it. The rider carries the order back, the manager reads out the code, and on verification the order becomes <code>Returned</code>: stock goes back on the shelf, a zero-amount audit row is written, and the rider owes nothing for it.</p>
+    </section>
+
+    <!-- ═══════════════ 03 FILES ═══════════════ -->
+    <section id="files">
+      <div class="sec-head">
+        <span class="sec-num">03</span>
+        <h2>The files you should actually know</h2>
+        <p class="sec-sub">There are hundreds. These eighteen are the ones an examiner can meaningfully ask about.</p>
+      </div>
+
+      <h3>Frontend</h3>
+      <div class="files">
+        <div class="file">
+          <code class="file-path">src/App.jsx</code>
+          <div class="file-body">The route table and the <strong>role guards</strong>. <em>Every URL in the app is listed here, and <code>AdminGuard</code>, <code>PharmacistGuard</code>, <code>CashierGuard</code>, <code>RiderGuard</code>, <code>CeoGuard</code> redirect anyone with the wrong <code>user.role</code>.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">src/context/AuthContext.jsx</code>
+          <div class="file-body">Holds "who am I". <em>On app start it calls <code>GET /auth/me</code> to restore the session from the cookie. It also uses a <code>BroadcastChannel</code> so that logging in as someone else in another tab evicts this tab instead of silently switching identity.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">src/context/SocketContext.jsx</code>
+          <div class="file-body">One socket connection for the whole app. <em>Every live event is registered here — <code>newNotification</code>, <code>newMessage</code>, <code>order_update</code>, <code>new_order_assigned</code>, <code>delivery_otp_generated</code>, <code>rider_moved</code> — and exposed to pages through the <code>useSocket()</code> hook.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">src/services/api.js</code>
+          <div class="file-body">The configured axios instance. <em><code>withCredentials: true</code> is what sends the login cookie. An interceptor catches 401 (log out) and 403 with <code>ACCOUNT_BANNED</code>/<code>ACCOUNT_SUSPENDED</code> (evict the session).</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">src/pages/medzone/CheckoutPage.jsx</code>
+          <div class="file-body">Where an order is born. <em><code>handlePlaceOrder()</code> is the fork: COD posts to <code>/orders/user</code>, Online posts to <code>/payments/create-checkout-session</code> and redirects to Stripe.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">src/pages/medzone/LiveTracking.jsx</code>
+          <div class="file-body">The customer's live map page. <em>Fetches the route once, then merges every <code>rider_moved</code> socket push into it. Also asks the browser for the customer's own GPS and saves it as the delivery point.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">src/components/tracking/DeliveryRouteMap.jsx</code>
+          <div class="file-body">The Leaflet map itself. <em>Draws a <code>Polyline</code> for the road route and three <code>divIcon</code> markers. The rider marker is deliberately given a frozen position and moved by CSS transform, so it <strong>glides</strong> instead of jumping every 5 seconds.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">src/rider/RiderHome.jsx</code>
+          <div class="file-body">The whole rider experience in one screen. <em>The 30-second offer modal, the delivery stepper, the OTP keypad, and the effect that reports position every 5 seconds.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">src/PharmacistUI/Orders.jsx</code>
+          <div class="file-body">The manager's order board. <em>Accept/reject, assign to a cashier, assign a rider, and see the return code when a rider brings an order back.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">src/cashier/PosScreen.jsx</code>
+          <div class="file-body">The point-of-sale till for walk-in customers. <em>Builds a cart and posts <code>/api/cashier/sale</code>, which deducts stock and creates an order already at <code>Delivered</code>.</em></div>
+        </div>
+      </div>
+
+      <h3>Backend</h3>
+      <div class="files">
+        <div class="file">
+          <code class="file-path">backend/server.js</code>
+          <div class="file-body">The entry point. <em>Registers CORS, Helmet, the Stripe webhook (raw body, <strong>before</strong> <code>express.json()</code>), cookie-parser, the guarded <code>/uploads/*</code> download routes, Swagger docs, and all 15 route files. Then creates the HTTP server and attaches Socket.IO.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">backend/socket.js</code>
+          <div class="file-body">All real-time logic. <em>Authenticates the socket handshake with the JWT cookie, joins rooms based on role, and handles <code>sendMessage</code>, <code>rider_location</code> and typing. Also exports <code>revokeSession()</code> to kick a banned user off instantly.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">backend/middleware/auth.js</code>
+          <div class="file-body">The checkpoints. <em><code>protect</code> (valid token?), <code>authorize(...roles)</code> (right role?), plus <code>checkApproval</code>, <code>cashierOnly</code>, <code>riderOnly</code>, <code>approvedRider</code>, <code>ceoOnly</code>.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">backend/routes/order.js</code>
+          <div class="file-body">The biggest route file (~1700 lines). <em>Order creation, the customer's own orders, tracking, and every manager action including <code>assign-rider</code>. Note the <code>router.use(protect)</code> halfway down — everything below it is pharmacist-only.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">backend/routes/rider.js</code>
+          <div class="file-body">The rider API (~2200 lines). <em>Signup, login, clock in/out, accept/decline, picked-up, arrived, verify OTP, delivered, return, earnings and deposits.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">backend/routes/payments.js</code>
+          <div class="file-body">Stripe. <em>Medicine checkout sessions, pharmacy subscription checkouts, and the <code>webhookHandler</code> that verifies Stripe's signature and marks orders paid.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">backend/utils/chatGuard.js</code>
+          <div class="file-body">Who may talk to whom. <em><code>canConverse()</code> encodes every legal pair; <code>assertSendable()</code> is re-checked on <strong>every single message</strong>, which is what stops a rider messaging a customer forever after the delivery ends.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">backend/utils/</code> — the small important ones
+          <div class="file-body"><code>otp.js</code> (generate, expire, timing-safe compare) · <code>routeStore.js</code> (in-memory route + progress + ETA) · <code>osrm.js</code> (OSRM → ORS → straight-line fallback) · <code>geo.js</code> (address → coordinates, with zone fallbacks) · <code>riderPay.js</code> (<strong>every rate in the business is in this one file</strong>) · <code>orderFlow.js</code> (the legal status transitions).</div>
+        </div>
+      </div>
+
+      <h3>Models</h3>
+      <div class="files">
+        <div class="file">
+          <code class="file-path">backend/models/User.js</code>
+          <div class="file-body">One collection for all six roles, separated by the <code>role</code> field. <em>Contains the bcrypt <code>pre('save')</code> hook and the <code>comparePassword()</code> method. Also holds pharmacy fields, subscription fields, rider fields, warnings, fraud flags and the cached rating.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">backend/models/Order.js</code>
+          <div class="file-body">The centre of the system. <em>A <code>pre('save')</code> hook generates the human order id, stamps the settlement week, and stamps the Rs 100 delivery fee. <code>deliveryOTP</code> and <code>returnOTP</code> are <code>select: false</code>.</em></div>
+        </div>
+        <div class="file">
+          <code class="file-path">backend/models/appendOnly.js</code>
+          <div class="file-body">A shared plugin applied to the ledger models. <em>Blocks updates and deletes at the Mongoose level, so <code>RiderTransaction</code>, <code>RiderDeposit</code> and <code>SettlementRecord</code> can only ever be added to.</em></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 04 TECH ═══════════════ -->
+    <section id="tech">
+      <div class="sec-head">
+        <span class="sec-num">04</span>
+        <h2>Technologies &amp; libraries</h2>
+        <p class="sec-sub">Straight from the two <code>package.json</code> files. What it is, why it's here, and the question you'll get.</p>
+      </div>
+
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Library</th><th>What it is &amp; why MedZone uses it</th><th>Likely examiner question</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>React 19</strong></td>
+              <td>A UI library that breaks the screen into reusable components and re-renders only what changed. All six role dashboards are React.</td>
+              <td>"What is a hook?" → A function that lets a component remember state (<code>useState</code>) or react to changes (<code>useEffect</code>). We also wrote custom ones like <code>useSocket()</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Vite</strong></td>
+              <td>The build tool and dev server. Faster than Create React App; gives us <code>import.meta.env.VITE_API_URL</code> for the backend URL.</td>
+              <td>"Why Vite over CRA?" → Instant startup and hot reload, because it serves native ES modules in development instead of bundling first.</td>
+            </tr>
+            <tr>
+              <td><strong>React Router 7</strong></td>
+              <td>Maps URLs to pages without a full page reload. Our role guards are just route wrapper components.</td>
+              <td>"How do you stop a customer opening <code>/admin</code>?" → The guard redirects them, <em>and</em> the API refuses them anyway. Never rely on the frontend alone.</td>
+            </tr>
+            <tr>
+              <td><strong>Axios</strong></td>
+              <td>HTTP client. One configured instance in <code>services/api.js</code> with <code>withCredentials</code> and a global error interceptor.</td>
+              <td>"Why not <code>fetch</code>?" → Interceptors. One place to handle every 401/403 in the whole app.</td>
+            </tr>
+            <tr>
+              <td><strong>Express 4</strong></td>
+              <td>The web framework. Routing + middleware.</td>
+              <td>"What is middleware?" → A checkpoint that runs before the main handler and can stop the request. See §7.</td>
+            </tr>
+            <tr>
+              <td><strong>MongoDB</strong></td>
+              <td>A document database. Stores JSON-like documents, which suits an order whose shape varies (delivery vs pickup vs walk-in).</td>
+              <td>"Why NoSQL over MySQL?" → Flexible nested documents (an order carries its own items array), easy horizontal scaling, and no migration needed when a feature adds a field.</td>
+            </tr>
+            <tr>
+              <td><strong>Mongoose 8</strong></td>
+              <td>The layer that gives MongoDB structure: schemas, validation, indexes, <code>populate()</code>, and hooks like the password-hashing <code>pre('save')</code>.</td>
+              <td>"What does <code>populate</code> do?" → Replaces a stored ObjectId with the actual document — MongoDB's version of a JOIN, done in a second query.</td>
+            </tr>
+            <tr>
+              <td><strong>Socket.IO 4</strong></td>
+              <td>Two-way real-time channel over WebSocket. Powers notifications, chat and rider tracking.</td>
+              <td>"Why not just poll?" → Polling every second is wasteful and still laggy. Sockets let the server push the instant something happens.</td>
+            </tr>
+            <tr>
+              <td><strong>jsonwebtoken</strong></td>
+              <td>Creates and verifies the signed login token stored in an httpOnly cookie.</td>
+              <td>"What's inside a JWT?" → Header, payload (ours holds just <code>{id}</code>), and a signature made with <code>JWT_SECRET</code>. The payload is readable — never put secrets in it.</td>
+            </tr>
+            <tr>
+              <td><strong>bcryptjs</strong></td>
+              <td>Hashes passwords with a salt, cost factor 12. Deliberately slow, to make brute force expensive.</td>
+              <td>"Why not SHA-256?" → SHA is fast, which helps the attacker. bcrypt is slow by design and salts each password so two identical passwords hash differently.</td>
+            </tr>
+            <tr>
+              <td><strong>Stripe</strong></td>
+              <td>Card payments. We create a Checkout Session; the customer pays on Stripe's page; a signed webhook confirms it.</td>
+              <td>"Why a webhook and not just the redirect?" → The customer might close the tab. The webhook is server-to-server, so it always arrives.</td>
+            </tr>
+            <tr>
+              <td><strong>Leaflet + React-Leaflet</strong></td>
+              <td>Open-source maps with OpenStreetMap tiles. Used for the pharmacy directory, the delivery route and the admin fleet map.</td>
+              <td>"Why not Google Maps?" → Free, no API key, no billing account — and enough for our needs.</td>
+            </tr>
+            <tr>
+              <td><strong>OSRM / OpenRouteService</strong></td>
+              <td>Routing engines that turn two points into a road-following path with distance and duration. <code>utils/osrm.js</code> tries OSRM's free demo server first, falls back to ORS, then to a straight line.</td>
+              <td>"What if both are down?" → We draw a straight line and estimate at 20 km/h. The map always shows something.</td>
+            </tr>
+            <tr>
+              <td><strong>Helmet</strong></td>
+              <td>Sets protective HTTP headers (clickjacking, MIME sniffing, HSTS).</td>
+              <td>"Why is CSP disabled?" → It would break the Swagger UI page served by the same app. An honest trade-off worth stating.</td>
+            </tr>
+            <tr>
+              <td><strong>Multer</strong></td>
+              <td>Handles file uploads: prescriptions, chat images, verification documents, medicine photos, settlement proofs. 5 MB limit, type-checked.</td>
+              <td>"Where are files stored?" → On the server's disk under <code>uploads/</code>, with only the URL in MongoDB. In production this would move to S3 or similar.</td>
+            </tr>
+            <tr>
+              <td><strong>node-cron</strong></td>
+              <td>Scheduled background jobs. Every 10 minutes it reclaims expired rider offers and escalates overdue COD; nightly it sweeps for expiring medicines.</td>
+              <td>"Why not <code>setTimeout</code>?" → A timer dies with the process. Our sweeps compare stored deadlines against the clock, so a restart loses nothing.</td>
+            </tr>
+            <tr>
+              <td><strong>Swagger</strong></td>
+              <td>Auto-generated API documentation at <code>/api-docs</code>, written as JSDoc comments above the routes. <em>Great thing to open during the demo.</em></td>
+              <td>"Is it public?" → No — it is disabled in production unless explicitly switched on, because it publishes the full endpoint inventory.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 05 CONNECTION ═══════════════ -->
+    <section id="connect">
+      <div class="sec-head">
+        <span class="sec-num">05</span>
+        <h2>What happens when I click a button?</h2>
+        <p class="sec-sub">Two real traces through your own code. Learn the first one word for word.</p>
+      </div>
+
+      <h3>Example A — the pharmacist clicks "Accept" on an order</h3>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Step</th><th>Where</th><th>What happens</th></tr></thead>
+          <tbody>
+            <tr><td class="num">1</td><td><code>PharmacistUI/Orders.jsx</code></td><td>The button's <code>onClick</code> calls <code>orderService.acceptOrder(id)</code>.</td></tr>
+            <tr><td class="num">2</td><td><code>services/order.service.js</code></td><td><code>api.put('/orders/' + id + '/accept')</code>. Axios adds <code>withCredentials</code>, so the browser attaches the httpOnly <code>token</code> cookie.</td></tr>
+            <tr><td class="num">3</td><td>Network</td><td><code>PUT http://localhost:5000/api/orders/&lt;id&gt;/accept</code></td></tr>
+            <tr><td class="num">4</td><td><code>server.js</code></td><td>CORS allows the origin; <code>cookieParser()</code> parses the cookie; <code>app.use('/api/orders', orderRoutes)</code> hands over to the router.</td></tr>
+            <tr><td class="num">5</td><td><code>routes/order.js</code></td><td>Three middleware run first: <code>protect</code> (verify JWT, load <code>req.user</code>, reject if banned) → <code>authorize('pharmacist')</code> → <code>checkApproval</code> → then <code>requireSubscription</code> on this route.</td></tr>
+            <tr><td class="num">6</td><td>Handler</td><td><code>Order.findById(req.params.id)</code>. Check <code>order.pharmacistId === req.user.id</code> — <strong>ownership, not just role</strong>. Then <code>validateTransition(order, 'Confirmed')</code>.</td></tr>
+            <tr><td class="num">7</td><td>Mongoose → MongoDB</td><td><code>order.orderStatus = 'Confirmed'; await order.save();</code> — an <code>updateOne</code> against the <code>orders</code> collection.</td></tr>
+            <tr><td class="num">8</td><td>Side effects</td><td><code>emitTo('user_&lt;customerId&gt;', 'order_update', …)</code> and the same to <code>pharmacy_&lt;id&gt;</code>; <code>notifyUser()</code> writes a <code>Notification</code> row and pushes <code>newNotification</code>.</td></tr>
+            <tr><td class="num">9</td><td>Response</td><td><code>res.json({ success: true, data: order })</code></td></tr>
+            <tr><td class="num">10</td><td>React</td><td>The manager's list refetches. <strong>And on the customer's screen</strong>, <code>SocketContext</code> receives <code>order_update</code>, raises a toast, and sets <code>orderUpdateFlag</code>, which makes the tracking page refetch — with no request from the customer at all.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="say">
+        <span class="say-label">Say this</span>
+        <p>"One click produces two things: a REST response back to the person who clicked, and a socket push to everyone else affected. That's the pattern used everywhere in the system."</p>
+      </div>
+
+      <h3>Example B — the rider types the OTP</h3>
+      <div class="chain-wrap">
+        <div class="chain">
+          <span>RiderHome.jsx</span><span>rider.service.js</span><span>POST /api/rider/orders/:id/verify-delivery-otp</span><span class="hot">protect → approvedRider → rate limit</span><span>Order.findOne(…).select('+deliveryOTP')</span><span>timingSafeEqual</span><span>otpVerified = true</span>
+        </div>
+      </div>
+      <p>The interesting line is <code>.select('+deliveryOTP')</code>. Because the schema marks that field <code>select: false</code>, it is invisible in every other query in the app — including the rider's own order list. This route is one of only two places that deliberately asks for it back. That is the whole reason the rider cannot cheat the handover.</p>
+    </section>
+
+    <!-- ═══════════════ 06 DATABASE ═══════════════ -->
+    <section id="db">
+      <div class="sec-head">
+        <span class="sec-num">06</span>
+        <h2>The database</h2>
+        <p class="sec-sub">17 models. You need to know eight of them well.</p>
+      </div>
+
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Model</th><th>What it stores</th><th>Important relationship</th></tr></thead>
+          <tbody>
+            <tr><td><strong>User</strong></td><td>Every account of all six roles, plus pharmacy details, subscription, rider details, warnings and fraud flags.</td><td><code>parentId</code> → cashier's manager, or manager's CEO. Self-referencing.</td></tr>
+            <tr><td><strong>Order</strong></td><td>The whole life of one order: items, prices, address, status, payment, rider timestamps, OTP fields, settlement week.</td><td><code>customerId</code>, <code>pharmacistId</code>, <code>riderId</code>, <code>assignedTo</code> (cashier) → all <strong>User</strong>. <code>items[].medicineId</code> → <strong>Medicine</strong>.</td></tr>
+            <tr><td><strong>Medicine</strong></td><td>Name, price, stock, category, expiry, batch, image, prescription-required flag.</td><td><code>pharmacistId</code> → <strong>User</strong>. Each pharmacy owns its own rows, which is how price comparison works.</td></tr>
+            <tr><td><strong>Conversation</strong></td><td>A chat thread: its two participants, last message, and whether it is closed.</td><td><code>participants[]</code> → <strong>User</strong>; optional <code>orderId</code> → <strong>Order</strong> with a <code>scope</code> of <code>order_customer</code> or <code>order_manager</code>.</td></tr>
+            <tr><td><strong>Message</strong></td><td>One chat message: text or image URL, read state, deletion state.</td><td><code>conversationId</code> → <strong>Conversation</strong>; <code>sender</code>/<code>receiver</code> → <strong>User</strong>.</td></tr>
+            <tr><td><strong>Notification</strong></td><td>A bell item: type, title, body, read flag.</td><td><code>userId</code> → <strong>User</strong>; <code>relatedId</code> points at the order or conversation it is about.</td></tr>
+            <tr><td><strong>Review</strong></td><td>A customer's rating of a <em>pharmacy</em>.</td><td>Unique on <code>(pharmacyId, customerId)</code> — one review per pharmacy per customer.</td></tr>
+            <tr><td><strong>RiderReview</strong></td><td>A customer's rating of a <em>rider</em>, for one delivery.</td><td>Unique on <code>orderId</code> — one review per delivery, ever.</td></tr>
+            <tr><td><strong>RiderTransaction</strong></td><td>Money ledger: <code>delivery_fee</code>, <code>cod_collected</code>, <code>settlement_paid</code>, <code>returned</code>.</td><td><code>rider_id</code>, <code>order_id</code>, plus <code>settlement_week_id</code>. <strong>Append-only.</strong></td></tr>
+            <tr><td><strong>RiderDeposit</strong></td><td>Cash the rider handed back, with method and reference.</td><td><code>rider_id</code> → <strong>User</strong>; admin confirms it.</td></tr>
+            <tr><td><strong>SettlementRecord</strong></td><td>Proof that MedZone paid a rider or a pharmacy for a week: amount, reference, screenshot, who settled it.</td><td><code>entityId</code> → <strong>User</strong>; every field <code>immutable</code>.</td></tr>
+            <tr><td><strong>PaymentOrder</strong></td><td>A Stripe payment record kept alongside the order, for admin reference.</td><td><code>stripeSessionId</code> links it to the <strong>Order</strong>.</td></tr>
+            <tr><td><strong>Shift / RiderShift</strong></td><td>Clock-in / clock-out records for cashiers and riders.</td><td>→ <strong>User</strong>.</td></tr>
+            <tr><td><strong>BranchRequest</strong></td><td>A CEO's request to open a new branch, with the proposed manager's documents.</td><td><code>ceoId</code> → <strong>User</strong>. On approval a manager <strong>User</strong> is created.</td></tr>
+            <tr><td><strong>ExpiryNotification</strong></td><td>Alerts about medicines approaching expiry, raised by the nightly cron.</td><td>→ <strong>Medicine</strong> and <strong>User</strong>.</td></tr>
+            <tr><td><strong>PharmacySettlement</strong></td><td>The pharmacy side of the weekly payout.</td><td>→ <strong>User</strong> (pharmacy), by settlement week.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>How the important data connects</h3>
+      <div class="chain-wrap">
+        <div class="chain">
+          <span>User (customer)</span><span>→ Order</span><span>→ User (pharmacy)</span><span>→ User (rider)</span><span>→ RiderTransaction</span><span>→ SettlementRecord</span>
+        </div>
+      </div>
+      <p><strong>Order is the hub.</strong> Almost everything reaches everything else through it. In plain English:</p>
+      <ul>
+        <li>A <strong>customer</strong> places an <strong>order</strong>, which points at a <strong>pharmacy</strong> (<code>pharmacistId</code>) and lists <strong>medicines</strong> owned by that pharmacy.</li>
+        <li>Payment is either a Stripe record (<code>stripeSessionId</code> → <strong>PaymentOrder</strong>) or cash noted on the order itself.</li>
+        <li>Delivery adds a <strong>rider</strong> (<code>riderId</code>) and a set of timestamps <em>on the same order document</em> — there is deliberately no separate Delivery collection, because a delivery is a phase of an order, not a separate thing.</li>
+        <li>Completion writes <strong>RiderTransaction</strong> rows, which the weekly <strong>SettlementRecord</strong> is computed from.</li>
+        <li>The customer then writes a <strong>RiderReview</strong> tied to that one order, which updates the cached <code>rating</code> on the rider's <strong>User</strong>.</li>
+      </ul>
+
+      <h3>Mongoose methods actually used in this project</h3>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Method</th><th>What it does</th><th>A real place we use it</th></tr></thead>
+          <tbody>
+            <tr><td><code>find()</code></td><td>Get many documents matching a filter.</td><td>The customer's order list.</td></tr>
+            <tr><td><code>findById()</code></td><td>Get one document by its <code>_id</code>.</td><td>Loading an order before accepting it.</td></tr>
+            <tr><td><code>findOne()</code></td><td>Get one document by any filter.</td><td><code>Order.findOne({_id, riderId: req.user.id})</code> — id <em>and</em> ownership in one query.</td></tr>
+            <tr><td><code>create()</code></td><td>Insert a new document.</td><td>Creating the order, the message, the ledger row.</td></tr>
+            <tr><td><code>save()</code></td><td>Persist changes to a document you already loaded. Triggers <code>pre('save')</code> hooks.</td><td>Changing order status; hashing a password.</td></tr>
+            <tr><td><code>findOneAndUpdate()</code></td><td>Find and modify in one atomic operation.</td><td><strong>The stock deduction.</strong> This is the important one.</td></tr>
+            <tr><td><code>updateOne()</code> / <code>updateMany()</code></td><td>Modify without loading first.</td><td><code>$inc</code> the rider's delivery count; close a delivery's chat threads.</td></tr>
+            <tr><td><code>populate()</code></td><td>Swap a stored ObjectId for the real document.</td><td><code>.populate('riderId', 'name phone rating')</code> so the customer sees the rider's name, not an id.</td></tr>
+            <tr><td><code>select()</code></td><td>Choose which fields come back. <code>'+field'</code> re-adds a <code>select:false</code> one.</td><td><code>.select('+deliveryOTP')</code> — the OTP mechanism depends on this.</td></tr>
+            <tr><td><code>aggregate()</code></td><td>A multi-stage pipeline for grouping and totals.</td><td>Weekly settlement totals; a rider's average rating; revenue per month.</td></tr>
+            <tr><td><code>countDocuments()</code>, <code>distinct()</code>, <code>exists()</code></td><td>Count, list unique values, cheap existence check.</td><td>Admin stats; the list of weeks with activity; "does this rider hold a live order?"</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Operators you should be able to name: <code>$inc</code> (increment), <code>$set</code>, <code>$in</code> (match any of a list), <code>$gte</code> (the stock guard), <code>$ne</code>, <code>$or</code>.</p>
+    </section>
+
+    <!-- ═══════════════ 07 AUTH ═══════════════ -->
+    <section id="auth">
+      <div class="sec-head">
+        <span class="sec-num">07</span>
+        <h2>Authentication &amp; security</h2>
+        <p class="sec-sub">Examiners love this section. Know the difference between the two words in the title.</p>
+      </div>
+
+      <h3>The two words</h3>
+      <p><strong>Authentication = who are you?</strong> Proving identity, with email and password.<br>
+      <strong>Authorization = what are you allowed to do?</strong> Checking role and ownership <em>after</em> we know who you are.</p>
+
+      <h3>Signup and password hashing</h3>
+      <p>A password is <strong>never</strong> stored. In <code>models/User.js</code> a <code>pre('save')</code> hook runs before every save: if the password field changed, it generates a salt at cost factor 12 and replaces the password with its bcrypt hash. Cost 12 means roughly 4× more work per hash than the common default of 10 — slow enough to make brute-forcing expensive, fast enough that only login pays it.</p>
+      <p>The field is also declared <code>select: false</code>, so it never comes back from an ordinary query. Login has to ask for it explicitly with <code>.select('+password')</code>.</p>
+
+      <h3>Login and JWT</h3>
+      <ol>
+        <li><code>POST /api/auth/login</code> finds the user and calls <code>user.comparePassword(entered)</code> — a schema method wrapping <code>bcrypt.compare</code>.</li>
+        <li>Only <em>after</em> the password check does the enforcement gate run: banned → 403, suspended → 403, not yet approved → 403, deactivated staff → 403. <strong>The order matters</strong>: checking those first would tell an attacker which emails exist.</li>
+        <li><code>sendTokenResponse()</code> signs a JWT containing just <code>{ id: user._id }</code> and sets it as a cookie.</li>
+      </ol>
+      <p>The cookie is <code>httpOnly</code> (JavaScript cannot read it, so an XSS attack cannot steal it), <code>secure</code> in production (HTTPS only), <code>sameSite: strict</code> in production (blocks CSRF), and deliberately has <strong>no expiry</strong> — it is a session cookie, so closing the browser signs you out. That was a fix: a 7-day cookie meant the next person on a shared computer was still logged in as you.</p>
+
+      <h3>Protected APIs — the middleware chain</h3>
+      <p>Middleware is a checkpoint. Before the request reaches the main function, it can inspect it and stop it.</p>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Middleware</th><th>Question it asks</th><th>Failure</th></tr></thead>
+          <tbody>
+            <tr><td><code>protect</code></td><td>Is there a valid token? Is the account still banned/suspended?</td><td>401 / 403</td></tr>
+            <tr><td><code>authorize('admin')</code></td><td>Is <code>req.user.role</code> in the allowed list?</td><td>403</td></tr>
+            <tr><td><code>checkApproval</code></td><td>Has the admin approved this pharmacist?</td><td>403</td></tr>
+            <tr><td><code>approvedRider</code></td><td>Rider role + approved + not deactivated?</td><td>403 with a code</td></tr>
+            <tr><td><code>requireSubscription</code></td><td>Does this pharmacy have a live subscription?</td><td>403 <code>SUBSCRIPTION_REQUIRED</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="say">
+        <span class="say-label">The question you WILL be asked</span>
+        <p>"How do you make sure a customer cannot access an admin API?"</p>
+      </div>
+      <p><strong>Answer it in three layers</strong> — this is what separates a good answer from an average one:</p>
+      <ol>
+        <li><strong>The UI hides it.</strong> <code>AdminGuard</code> in <code>App.jsx</code> redirects any non-admin away from <code>/admin/*</code>. That is convenience, not security — anyone can call the API directly with Postman.</li>
+        <li><strong>The API refuses it.</strong> Every admin route is declared <code>router.get('/stats', protect, authorize('admin'), handler)</code>. <code>protect</code> loads the real user <em>from the database</em> using the id inside the signed token — so a customer cannot claim to be an admin, because the role is never read from anything the client sent. <code>authorize</code> then returns 403.</li>
+        <li><strong>Ownership is checked on top of role.</strong> Being a pharmacist is not enough to accept <em>any</em> order — the handler also checks <code>order.pharmacistId === req.user.id</code>. A rider's queries are written as <code>Order.findOne({ _id, riderId: req.user.id })</code>, so an id belonging to someone else simply returns "not found".</li>
+      </ol>
+
+      <h3>Other security measures actually in the code</h3>
+      <ul>
+        <li><strong>NoSQL injection guard.</strong> Login checks <code>areStrings(req.body, ['email','password'])</code>, so posting <code>{"email": {"$ne": null}}</code> is rejected instead of being used as a query operator.</li>
+        <li><strong>Rate limiting.</strong> <code>middleware/rateLimit.js</code> limits login, signup, OTP verification and route lookups. The OTP limiter is keyed on the <em>rider and order</em>, not the IP, so one attacker cannot lock out everyone behind the same proxy.</li>
+        <li><strong>Guarded file downloads.</strong> Uploads are <em>not</em> served statically. <code>/uploads/prescriptions/:file</code> checks you are the customer, the receiving pharmacist or an admin. Chat images check you are in that conversation. CNIC scans and licences check you own them. Only <code>/uploads/medicines</code> is public.</li>
+        <li><strong>Handover codes the rider cannot read.</strong> <code>select: false</code> on <code>deliveryOTP</code>, compared with <code>crypto.timingSafeEqual</code>, generated with <code>crypto.randomInt</code> (not <code>Math.random</code>), 15-minute TTL, 3 attempts, then a fraud flag.</li>
+        <li><strong>Money is never client-controlled.</strong> Prices, totals and the receiving pharmacy are all re-derived from the database.</li>
+        <li><strong>Append-only ledgers.</strong> A Mongoose plugin blocks updates and deletes on the financial collections.</li>
+        <li><strong>Socket security.</strong> The handshake verifies the same JWT and rejects banned accounts. Rooms are derived from <code>socket.user</code> — <strong>there is no client-driven room join</strong>, so nobody can subscribe to someone else's events.</li>
+        <li><strong>Instant eviction.</strong> Because a JWT cannot be un-signed, <code>revokeSession()</code> emits <code>session_revoked</code> and force-disconnects the sockets when an admin bans someone mid-session.</li>
+        <li><strong>Helmet, CORS whitelist, error sanitisation.</strong> A 500 returns "Server error" — Mongoose internals are logged, never returned.</li>
+      </ul>
+    </section>
+
+    <!-- ═══════════════ 08 REALTIME ═══════════════ -->
+    <section id="realtime">
+      <div class="sec-head">
+        <span class="sec-num">08</span>
+        <h2>Real-time with Socket.IO</h2>
+        <p class="sec-sub">One idea: the server can speak first.</p>
+      </div>
+
+      <h3>Why MedZone needs it</h3>
+      <p>Normal HTTP is one-way: the browser asks, the server answers. But a pharmacy needs to know about a new order <em>now</em>, not when they next refresh. A rider needs an offer within 30 seconds. A customer wants the marker to move. Socket.IO keeps a connection permanently open so the <strong>server can push</strong> without being asked.</p>
+
+      <h3>The shape of every real-time feature</h3>
+      <div class="chain-wrap">
+        <div class="chain">
+          <span>Someone acts</span><span>→ server emits to a ROOM</span><span class="hot">→ only that room's sockets receive it</span><span>→ SocketContext handler</span><span>→ React state updates</span>
+        </div>
+      </div>
+      <p>A <strong>room</strong> is just a named group of connections. Rooms are how we make sure a message reaches exactly the right people. On connect, <code>socket.js</code> puts every user into rooms based on <em>their own record</em>:</p>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Room</th><th>Who is in it</th><th>Used for</th></tr></thead>
+          <tbody>
+            <tr><td><code>user_&lt;id&gt;</code></td><td>Everyone, for themselves — all their open tabs.</td><td>Notifications, chat messages, delivery offers, the OTP.</td></tr>
+            <tr><td><code>pharmacy_&lt;managerId&gt;</code></td><td>The manager <em>and</em> all their cashiers.</td><td>New orders, status changes, rider position.</td></tr>
+            <tr><td><code>rider_zone_&lt;zone&gt;</code></td><td>All riders working one area.</td><td>Zone-wide announcements.</td></tr>
+            <tr><td><code>admin_fleet</code></td><td>Every logged-in admin.</td><td>The live fleet map.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Feature 1 — Notifications</h3>
+      <p>Anywhere something noteworthy happens, the backend calls <code>notifyUser()</code> or <code>notifyBranch()</code>. Each writes a durable <code>Notification</code> row <em>and</em> emits <code>newNotification</code> to the room. <code>SocketContext</code> raises a toast and bumps the unread badge. A 30-second poll runs as a fallback in case the socket dropped, with a "seen ids" set so nothing is announced twice.</p>
+
+      <h3>Feature 2 — Chat</h3>
+      <div class="chain-wrap">
+        <div class="chain">
+          <span>client emits <code>sendMessage</code></span><span>→ <code>assertSendable()</code></span><span class="hot">→ Message.create()</span><span>→ emit <code>newMessage</code> to <code>user_&lt;receiverId&gt;</code></span><span>→ also <code>messageSent</code> back to sender</span><span>→ Notification</span>
+        </div>
+      </div>
+      <p>The important detail is <code>assertSendable()</code>. Being a member of a thread is <em>not</em> enough — the permission rule is re-checked on <strong>every message</strong>. That is what closes a rider↔customer chat automatically when the delivery ends, and what makes "closed" mean read-only rather than deleted.</p>
+
+      <h3>Feature 3 — Rider GPS</h3>
+      <p>The rider app emits <code>rider_location</code> with an <code>orderId</code> and an index. The server verifies four things — is this a rider, do they own this order, is the order still live, does a route exist — then updates the shared route store and emits <code>rider_moved</code> to exactly three rooms: the customer, the pharmacy, and <code>admin_fleet</code>.</p>
+      <div class="note">
+        <span class="note-label">Good detail to mention</span>
+        <p>It is deliberately <strong>not</strong> broadcast to <code>rider_zone_&lt;zone&gt;</code>. That room holds every rider in the area, and one customer's delivery position is nobody else's business.</p>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 09 GPS ═══════════════ -->
+    <section id="gps">
+      <div class="sec-head">
+        <span class="sec-num">09</span>
+        <h2>The rider &amp; GPS system</h2>
+        <p class="sec-sub">The most impressive part of the project — and the part where you must be honest about what is simulated.</p>
+      </div>
+
+      <h3>The rider's day, in order</h3>
+      <ol>
+        <li><strong>Signup</strong> with CNIC, bike registration, guarantor CNIC and a payout account. The account starts <code>isActive: false</code> — <strong>an admin must approve it.</strong></li>
+        <li><strong>Clock in</strong> → <code>riderStatus: 'online'</code>. Only online riders appear in a manager's dropdown.</li>
+        <li><strong>Receives an offer</strong> — a modal with a countdown reading the <em>server's</em> deadline, showing the pharmacy, the payout, and how much cash to collect if COD.</li>
+        <li><strong>Accepts</strong> within 30 seconds → <code>on-delivery</code>, and two chat threads open.</li>
+        <li><strong>Arrives at the pharmacy</strong> (notifies the counter) and <strong>picks up</strong> → order becomes <strong>Dispatched</strong>.</li>
+        <li><strong>Live tracking starts here</strong> — see below.</li>
+        <li><strong>Arrives at the customer</strong> → the 4-digit code is issued to the customer.</li>
+        <li><strong>Verifies the code</strong> → then and only then can they mark it delivered.</li>
+        <li><strong>Delivered</strong> → ledger rows written, earnings updated, chats closed, route cleared, status back to <code>online</code>.</li>
+        <li><strong>Clocks out</strong> → 60 minutes to deposit any COD cash.</li>
+      </ol>
+
+      <h3>Exactly when live tracking starts and stops</h3>
+      <p>The effect in <code>rider/RiderHome.jsx</code> has this condition:</p>
+      <p><code>if (!socket || !active?._id || !active.riderPickedUpAt || active.otpVerified) return;</code></p>
+      <p>In plain English: <strong>tracking runs from the moment the order is picked up until the moment the OTP is verified.</strong> Not from acceptance — a rider walking to the pharmacy is not "on the road" — and not until delivery, because once the code is verified the rider is standing at the door and there is nothing left to track.</p>
+
+      <h3>How the position travels — the technical chain</h3>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Step</th><th>What happens</th></tr></thead>
+          <tbody>
+            <tr><td class="num">1</td><td>On pickup, the rider app calls <code>GET /api/rider/orders/:id/route</code>.</td></tr>
+            <tr><td class="num">2</td><td>The server resolves the two endpoints (<code>utils/geo.js</code>) and fetches a road route (<code>utils/osrm.js</code>): <strong>OSRM → OpenRouteService → straight line</strong>. It caches it in <code>utils/routeStore.js</code> — <em>once per order, not once per viewer</em>.</td></tr>
+            <tr><td class="num">3</td><td>The rider app gets back an array of <code>[lat, lng]</code> points and starts a <code>setInterval</code> every <strong>5 seconds</strong>, stepping an index forward so the whole route takes about 3 minutes.</td></tr>
+            <tr><td class="num">4</td><td>Each tick emits the socket event <code>rider_location { orderId, index }</code>.</td></tr>
+            <tr><td class="num">5</td><td>The server validates ownership and liveness, calls <code>updatePosition()</code> then <code>progressFor()</code>, which returns position, progress %, metres remaining and ETA seconds — <strong>all derived from the same index into the same array</strong>, so the customer, the pharmacy and the admin can never see three different numbers.</td></tr>
+            <tr><td class="num">6</td><td>It emits <code>rider_moved</code> to <code>user_&lt;customer&gt;</code>, <code>pharmacy_&lt;id&gt;</code> and <code>admin_fleet</code>.</td></tr>
+            <tr><td class="num">7</td><td>The customer's <code>LiveTracking.jsx</code> merges that into its cached snapshot; <code>DeliveryRouteMap.jsx</code> moves the 🛵 marker by CSS transform so it <strong>glides smoothly</strong> instead of teleporting every 5 seconds.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <span class="note-label">Say this before they ask — it is the honest answer</span>
+        <p>"<strong>The rider's position is simulated</strong>, not read from a real GPS chip. We advance an index along the order's real, road-following OSRM route. We chose that deliberately: the rider app runs in a desktop browser for the demo, and <code>navigator.geolocation</code> there returns one static, ISP-derived point that never moves — which would have made the tracking look broken rather than realistic. Everything <em>around</em> the position is real: the route comes from a real routing engine, the transport is real Socket.IO, the ETA is computed from real road distance and duration, and the customer's own location <em>is</em> real device GPS. To ship this, we would replace one <code>setInterval</code> in <code>RiderHome.jsx</code> with <code>navigator.geolocation.watchPosition</code> and send real coordinates instead of an index — the server, the socket, and every map would need no changes at all."</p>
+      </div>
+
+      <p>That last sentence is the strongest thing you can say about this feature. It shows you designed a clean boundary on purpose.</p>
+
+      <h3>Where the two map pins come from</h3>
+      <ul>
+        <li><strong>The pharmacy</strong>: its stored <code>latitude</code>/<code>longitude</code> → else geocode its address via Nominatim (and save the result) → else the centre of its zone → else Lahore.</li>
+        <li><strong>The customer</strong>: <code>Order.deliveryCoords</code> if set. The best source is the customer's own browser — <code>LiveTracking.jsx</code> calls <code>navigator.geolocation.getCurrentPosition</code> once per delivery and posts it to <code>/orders/:id/delivery-coords</code>, stamped <code>source: 'customer_gps'</code>, which is never downgraded afterwards. Failing that, geocode the typed address. Failing that, a <em>deterministic</em> ~1.5 km offset from the pharmacy, seeded from the order id so it is always the same point for that order.</li>
+      </ul>
+      <p><strong>Why the last fallback exists:</strong> Pakistani addresses like "133 main st, grw, grw" simply do not geocode. Without a fallback the map would draw a zero-length route and look broken.</p>
+
+      <h3>ETA</h3>
+      <p>Not guessed. The routing engine returns a real <code>duration</code> in seconds for the whole route; the ETA is <code>duration × (1 − progress)</code>. If both routing services fail, the straight-line fallback estimates at 20 km/h.</p>
+    </section>
+
+    <!-- ═══════════════ 10 FOUR FEATURES ═══════════════ -->
+    <section id="four">
+      <div class="sec-head">
+        <span class="sec-num">10</span>
+        <h2>Payment, chat, OTP &amp; reviews</h2>
+        <p class="sec-sub">Four short, self-contained explanations.</p>
+      </div>
+
+      <h3>Payment</h3>
+      <p>Two customer paths and one pharmacy path.</p>
+      <ul>
+        <li><strong>COD</strong> — the order is created straight away with <code>paymentStatus: 'COD'</code>. The rider collects <strong>medicine total + Rs 100 delivery fee</strong> at the door. That cash becomes a debt the rider owes MedZone, tracked as <code>depositStatus</code>.</li>
+        <li><strong>Online (Stripe)</strong> — we create a Checkout Session with one line item per medicine plus a separate "Delivery Fee" line, create a Pending order carrying the <code>stripeSessionId</code>, and redirect. Stripe hosts the card form, so no card data ever reaches us. The <code>checkout.session.completed</code> webhook — verified with Stripe's signature — flips it to <code>Paid</code>. If the session expires unused, stock is restored and the order is rejected. There is a minimum of Rs 150 for online payment.</li>
+        <li><strong>Pharmacy subscription</strong> — pharmacies and CEOs pay a monthly or yearly subscription through Stripe. <code>requireSubscription</code> then gates their action features. <em>(Cashier routes are deliberately never gated, or the POS would lock out mid-shift.)</em></li>
+      </ul>
+      <p><strong>The money split:</strong> Rs 100 delivery fee → rider keeps <strong>Rs 90 (90%)</strong>, MedZone keeps <strong>Rs 10 (10%)</strong>. Both rates live in <code>utils/riderPay.js</code>, and the commission is computed as <code>fee − riderCut(fee)</code> so the two halves always sum back to exactly the fee.</p>
+
+      <h3>Chat</h3>
+      <p>There are two kinds of thread. <strong>Direct threads</strong> — customer↔pharmacy, manager↔cashier, CEO↔manager, rider↔admin — last indefinitely. <strong>Order threads</strong> — rider↔customer and rider↔manager — are created automatically when a rider accepts, and closed automatically when the delivery ends. Closed means read-only: the messages survive as the record of what was said.</p>
+      <p>Messages travel over Socket.IO (text) or a REST upload (images). Typing indicators and online dots are also sockets. Presence is scoped: you are told who <em>of your own contacts</em> is online, never the whole platform's user list.</p>
+
+      <h3>OTP</h3>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><td>When generated?</td><td>When the rider taps "Arrived at customer" (<code>POST /rider/orders/:id/arrived-customer</code>).</td></tr>
+            <tr><td>How?</td><td><code>crypto.randomInt(0, 10000)</code>, zero-padded to 4 digits. Not <code>Math.random</code>, whose sequence is predictable.</td></tr>
+            <tr><td>Who sees it?</td><td><strong>Only the customer.</strong> Pushed to <code>user_&lt;customerId&gt;</code>. The rider gets a separate event that carries no digits, just "ask the customer".</td></tr>
+            <tr><td>How is it hidden?</td><td><code>select: false</code> on the schema field. It is absent from every query in the app except two: the customer reading their own order, and the rider's verify route.</td></tr>
+            <tr><td>How is it verified?</td><td>The rider types it. Checks run in order: expired (15 min)? attempts exhausted (3)? then <code>crypto.timingSafeEqual</code>.</td></tr>
+            <tr><td>Three failures?</td><td>A <strong>fraud flag</strong> is recorded against the rider and further guesses are refused. Only the <em>customer</em> can unlock it, by pressing Resend — because that proves they are actually present.</td></tr>
+            <tr><td>After success?</td><td><code>otpVerified: true</code>. The <code>delivered</code> route <strong>refuses to run</strong> without it. On completion the stored code is wiped.</td></tr>
+            <tr><td>Return code?</td><td>The mirror image: a different code sent only to the <strong>pharmacy manager</strong>, with its own separate attempt counter.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="say">
+        <span class="say-label">Say this</span>
+        <p>"The OTP is proof that the rider physically met the customer. That only works if the rider genuinely cannot obtain the code any other way — which is why the field is <code>select: false</code> and why the attempt limit refuses <em>before</em> comparing, not after."</p>
+      </div>
+
+      <h3>Reviews</h3>
+      <p>After delivery, a prompt appears on the customer's tracking card. <code>POST /api/reviews/rider</code> verifies four things: the order is yours, it was actually <code>Delivered</code>, it had a rider, and you have not rated it before — the last enforced by a <strong>unique index on <code>orderId</code></strong> so a double-click cannot create two.</p>
+      <p>The rider's <code>rating</code> and <code>totalReviews</code> on their User record are a <strong>cache</strong>, recomputed from scratch with an aggregate on every write. That is deliberate: if an admin deletes a fake review, the average returns to exactly the right value — which a running total could never do.</p>
+      <p>Then an automated policy runs (<code>utils/riderRating.js</code>):</p>
+      <ul>
+        <li>Average below <strong>2.5</strong>, with at least <strong>5</strong> reviews → an automatic warning, at most one per <strong>30 days</strong>.</li>
+        <li><strong>3 warnings</strong> inside 30 days → an automatic <strong>7-day suspension</strong>, lifted automatically by the sweep.</li>
+      </ul>
+      <p>Service warnings are kept in <code>User.warnings</code>, completely separate from <code>User.fraudFlags</code> (cash-handling). Mixing them would mean three bad reviews could trip the 3-flag automatic ban.</p>
+      <p>There is also a separate <strong>pharmacy</strong> review system (<code>Review</code> model), unique per customer per pharmacy, which feeds the "top pharmacies" list.</p>
+    </section>
+
+    <!-- ═══════════════ 11 ADMIN ═══════════════ -->
+    <section id="admin">
+      <div class="sec-head">
+        <span class="sec-num">11</span>
+        <h2>Admin &amp; management</h2>
+        <p class="sec-sub">The trust and money layer.</p>
+      </div>
+
+      <h3>What the admin can do</h3>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Area</th><th>Page</th><th>Capability</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Approvals</strong></td><td><code>AdminPharmacies</code>, <code>RiderRecords</code></td><td>Review uploaded documents (licence, CNIC, degree, bike registration) and approve, reject, or ask for a resubmission with notes.</td></tr>
+            <tr><td><strong>Enforcement</strong></td><td><code>PharmacyRecords</code>, <code>RiderRecords</code></td><td>Issue a warning → suspend → permanently ban. A ban overrides a suspension. Banning emits <code>session_revoked</code>, so the account is kicked out of its live socket immediately.</td></tr>
+            <tr><td><strong>Users</strong></td><td><code>AdminUsers</code></td><td>See all customers and staff; reset a pharmacy's password.</td></tr>
+            <tr><td><strong>Reviews</strong></td><td><code>AdminReviews</code></td><td>Read and delete pharmacy and rider reviews. Deleting a rider review recomputes their average.</td></tr>
+            <tr><td><strong>Payments</strong></td><td><code>Payments</code></td><td>Subscription status and payment history for every pharmacy.</td></tr>
+            <tr><td><strong>Live tracking</strong></td><td><code>RiderTrackingMap</code></td><td>Every active delivery on one map, from <code>GET /api/admin/fleet</code>, updated live through the <code>admin_fleet</code> room. Filterable by zone and rider.</td></tr>
+            <tr><td><strong>Cash control</strong></td><td><code>TodayRiderPayments</code></td><td>See COD held per rider, confirm deposits, raise fraud flags, open a police case.</td></tr>
+            <tr><td><strong>Settlements</strong></td><td><code>WeeklySettlement</code></td><td>Per week, per rider and per pharmacy: what is owed, what was paid, with a transaction reference and a proof screenshot. "Settle all" for a whole week.</td></tr>
+            <tr><td><strong>Shifts</strong></td><td><code>AdminShifts</code></td><td>Cashier and rider clock-in records.</td></tr>
+            <tr><td><strong>Branches</strong></td><td><code>BranchRequests</code></td><td>Approve a CEO's new-branch request, which creates the manager account.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>The settlement cycle — worth knowing precisely</h3>
+      <p>The working week runs <strong>Saturday → Thursday</strong> and is paid out on the following <strong>Friday</strong>. Every order is stamped with its cycle id (e.g. <code>2026-W35</code>) by a schema hook at creation, and the field is <code>immutable</code> — editing an old order can never move its money into a week that has already been paid out. Friday itself belongs to the <em>upcoming</em> cycle, because that day's books are being closed. All the date maths is done in Asia/Karachi time, so a server running in UTC produces the same week boundaries as a laptop in Lahore.</p>
+
+      <h3>The automatic COD escalation</h3>
+      <p>A cron job every 10 minutes checks riders who clocked out with cash outstanding:</p>
+      <div class="chain-wrap">
+        <div class="chain">
+          <span>clock out</span><span>+60 min: deadline</span><span>+1 h past: account deactivated</span><span class="hot">+24 h past: high-severity fraud flag</span><span>3 flags: permanent ban</span>
+        </div>
+      </div>
+      <p>Note the design detail: a deactivated rider can <em>still log in</em>, because they need a session to record the deposit that fixes the problem. <code>approvedRider</code> blocks every actual delivery action instead. That is deliberate, not an oversight.</p>
+
+      <h3>The CEO side</h3>
+      <p>A CEO owns a chain of branches. Each branch manager is a <code>pharmacist</code> user with <code>parentId</code> pointing at the CEO. The CEO can: see a chain dashboard, see revenue per branch, request a new branch (admin approves it and the manager account is created), toggle or delete managers, reset their passwords, see chain-wide inventory and expiry alerts, see top-performing employees, and chat with their managers. CEOs pay their own subscription.</p>
+    </section>
+
+    <!-- ═══════════════ 12 DEMO ═══════════════ -->
+    <section id="demo">
+      <div class="sec-head">
+        <span class="sec-num">12</span>
+        <h2>Your 10-minute demo plan</h2>
+        <p class="sec-sub">Open four browser windows before you start. Rehearse this twice.</p>
+      </div>
+
+      <div class="note">
+        <span class="note-label">Set up 10 minutes before you walk in</span>
+        <p><strong>Window 1</strong> Customer (normal) · <strong>Window 2</strong> Pharmacy manager (incognito) · <strong>Window 3</strong> Cashier (second incognito or another browser) · <strong>Window 4</strong> Rider · <strong>Window 5</strong> Admin.</p>
+        <p>Check first: both servers running, a pharmacy with stock, an approved online rider who is <strong>clocked in</strong>, and a cashier who is <strong>clocked in</strong>. If the rider is offline they will not appear in the dropdown and your demo stops dead.</p>
+      </div>
+
+      <h4>0:00 — Open with one sentence</h4>
+      <div class="say"><span class="say-label">Say</span><p>"MedZone is a pharmacy platform with three sides: customers ordering medicines, pharmacies running their counter and stock, and riders delivering. I'll take one order all the way through, across five accounts, in real time."</p></div>
+
+      <h4>0:30 — Customer browses and orders</h4>
+      <p>Pharmacies page → open one → add two medicines → cart → Checkout. Fill the address, choose <strong>COD</strong>, place the order.</p>
+      <div class="say"><span class="say-label">Say</span><p>"The cart is scoped to one pharmacy, because one order can only be fulfilled by one counter. And note that stock was deducted the instant I ordered — atomically, so two customers can't buy the same last box."</p></div>
+
+      <h4>1:30 — Show the pharmacy window WITHOUT refreshing</h4>
+      <p>Switch to the manager. The new order is already there.</p>
+      <div class="say"><span class="say-label">Say</span><p>"I haven't refreshed this window. The order arrived over a Socket.IO push into this pharmacy's own room."</p></div>
+      <p>Click <strong>Accept</strong>, then assign it to the cashier.</p>
+
+      <h4>2:30 — Cashier packs it</h4>
+      <p>Switch to the cashier: the order popped into their queue. Click <strong>Start Preparing</strong>, then <strong>Mark as Ready</strong>.</p>
+      <div class="say"><span class="say-label">Say</span><p>"A cashier can only hold one order at a time, so orders don't get muddled. And a rider cannot be assigned until the cashier has actually marked it Ready — that rule is enforced by a shared transition graph in the backend, not by hiding a button."</p></div>
+
+      <h4>3:30 — Manager offers it to a rider</h4>
+      <p>Back on the manager window, open the rider dropdown. Point at the rating, the current load and the outstanding-cash column. Assign.</p>
+      <div class="say"><span class="say-label">Say</span><p>"Riders are matched by delivery zone. This column is undeposited cash — if a rider is holding over Rs 5,000, the system refuses to give them another cash order."</p></div>
+
+      <h4>4:00 — Rider accepts inside 30 seconds</h4>
+      <p>Switch fast to the rider window: the offer modal is counting down. Accept it.</p>
+      <div class="say"><span class="say-label">Say</span><p>"Thirty seconds, counted down from a deadline stored on the server — so a slow phone can't buy extra time. If they don't answer, a cron job returns the order to the pool."</p></div>
+
+      <h4>4:45 — Pick up, and tracking begins</h4>
+      <p>Click <strong>Arrived at pharmacy</strong>, then <strong>Picked up</strong>.</p>
+      <div class="say"><span class="say-label">Say</span><p>"That moved the order to Dispatched — which the customer sees as 'Out for Delivery' — and this is the exact moment live tracking starts."</p></div>
+
+      <h4>5:15 — The live map (your best 90 seconds)</h4>
+      <p>Switch to the customer window → <strong>Live Tracking</strong>. Let it sit for a moment so the examiner sees the 🛵 marker actually move along the road line, and the ETA count down.</p>
+      <div class="say"><span class="say-label">Say</span><p>"The road route comes from OSRM, a real routing engine, cached once per order. Position updates every five seconds over the socket, and the ETA is real road duration times the distance remaining. I should be straight with you: <strong>the rider's position is simulated</strong> — we advance along the real route rather than reading a GPS chip, because the rider app is running in a desktop browser here and its geolocation returns one static point. Everything around it is real, and swapping in <code>watchPosition</code> on a phone would change one function on the client and nothing on the server."</p></div>
+
+      <h4>6:15 — Chat</h4>
+      <p>Open the chat from the tracking card, send "I'm at the black gate", show it appear instantly on the rider's screen.</p>
+      <div class="say"><span class="say-label">Say</span><p>"This thread was created automatically when the rider accepted, and it will close automatically the moment the delivery finishes — the rider can't message this customer afterwards."</p></div>
+
+      <h4>7:00 — Arrival and the OTP</h4>
+      <p>Rider window → <strong>Arrived at customer</strong>. Immediately switch to the customer window and show the 4-digit code. Put the two windows side by side.</p>
+      <div class="say"><span class="say-label">Say</span><p>"The code goes only to the customer. The rider's screen just says 'ask the customer for their code' — the field is <code>select: false</code> in the schema, so it doesn't exist in any rider-facing response. Three wrong guesses raises a fraud flag on the rider."</p></div>
+      <p>Type the code on the rider window. Click <strong>Mark as Delivered</strong>.</p>
+
+      <h4>8:00 — Delivered and reviewed</h4>
+      <p>Customer window shows "✅ Delivered!" and the review prompt. Give 5 stars and a comment.</p>
+      <div class="say"><span class="say-label">Say</span><p>"That wrote two ledger rows — the cash the rider collected and the fee they earned — and recomputed their rating. One review per order, enforced by a unique index."</p></div>
+
+      <h4>8:45 — Admin</h4>
+      <p>Admin window → <strong>Live Tracking</strong> map (mention it shows the whole fleet), then <strong>Rider Records</strong> (rating updated, deliveries +1), then <strong>Weekly Settlement</strong>.</p>
+      <div class="say"><span class="say-label">Say</span><p>"Deliveries settle on a Saturday-to-Thursday cycle, paid out Friday. The rider gets 90% of the delivery fee, MedZone keeps 10%, and every settlement needs a transaction reference and a proof screenshot. These ledger tables are append-only — a paid week cannot be quietly rewritten."</p></div>
+
+      <h4>9:30 — Close</h4>
+      <p>If you have 30 seconds spare, open <code>/api-docs</code>.</p>
+      <div class="say"><span class="say-label">Say</span><p>"The whole API is documented with Swagger, generated from comments on the routes themselves — and it's disabled in production so it isn't a reconnaissance aid."</p></div>
+    </section>
+
+    <!-- ═══════════════ 13 QUESTIONS ═══════════════ -->
+    <section id="viva">
+      <div class="sec-head">
+        <span class="sec-num">13</span>
+        <h2>Viva question bank</h2>
+        <p class="sec-sub">36 questions built from your actual code.</p>
+      </div>
+
+      <p class="qgroup-head">Project basics</p>
+      <div class="qa" data-q="1">
+        <p class="q">In one sentence, what is MedZone?</p>
+        <p class="a">A web platform where customers order medicines from nearby pharmacies and track a rider delivering them live — which also gives the pharmacy a full POS, inventory and staff system, and gives an admin the tools to approve, monitor and pay everyone.</p>
+      </div>
+      <div class="qa" data-q="2">
+        <p class="q">Why did you build it?</p>
+        <p class="a">Two real gaps. Customers can't tell which nearby pharmacy has their medicine in stock and at what price. And most small pharmacies run entirely on paper, so they have no way to sell online even if they want to.</p>
+      </div>
+      <div class="qa" data-q="3">
+        <p class="q">How many user roles, and why that many?</p>
+        <p class="a">Six: user, pharmacist, cashier, ceo, rider, admin. Each has genuinely different permissions and a separate dashboard. A cashier can run the till but not add medicines; a manager can dispatch but not approve a rider; only an admin can settle money.</p>
+        <p class="deeper"><b>If they dig deeper →</b> All six live in one <code>User</code> collection separated by a <code>role</code> field. That keeps authentication in one place — one login route, one JWT format — and lets Mongoose's conditional <code>required</code> functions enforce role-specific fields.</p>
+      </div>
+      <div class="qa" data-q="4">
+        <p class="q">What is the hardest part you built?</p>
+        <p class="a">The rider delivery flow, because it touches everything at once: a timed offer, a status graph, a live map, two chat threads, a handover code and a money ledger — and each has to stay correct if the rider closes the app halfway.</p>
+      </div>
+      <div class="qa" data-q="5">
+        <p class="q">How does the platform make money?</p>
+        <p class="a">Two ways. Pharmacies pay a monthly or yearly subscription for the management features, and MedZone takes 10% of every delivery fee.</p>
+      </div>
+
+      <p class="qgroup-head">Frontend</p>
+      <div class="qa" data-q="6">
+        <p class="q">Why React?</p>
+        <p class="a">Six dashboards share a lot of UI — headers, chat, notifications, maps. Components let us write those once. And React's state model fits an app where the screen has to change because of a socket push, not because the user clicked.</p>
+      </div>
+      <div class="qa" data-q="7">
+        <p class="q">What is Context used for?</p>
+        <p class="a">Three things that everything needs: <code>AuthContext</code> (who is logged in), <code>CartContext</code> (the shopping cart), <code>SocketContext</code> (one shared socket connection). Without it we'd be passing the same props down twenty levels.</p>
+      </div>
+      <div class="qa" data-q="8">
+        <p class="q">How does the frontend know the user is logged in after a refresh?</p>
+        <p class="a">It calls <code>GET /api/auth/me</code> on startup. The browser automatically attaches the httpOnly cookie, so the server can identify them. The frontend never stores the token itself — it can't, that's the point of httpOnly.</p>
+      </div>
+      <div class="qa" data-q="9">
+        <p class="q">How do you stop a customer from opening the admin dashboard?</p>
+        <p class="a">Two independent layers. <code>AdminGuard</code> in <code>App.jsx</code> redirects them in the UI, and every admin API route runs <code>authorize('admin')</code>. The second one is the real protection — the first is just so they don't see a broken page.</p>
+      </div>
+      <div class="qa" data-q="10">
+        <p class="q">How does the rider marker move smoothly if updates come every 5 seconds?</p>
+        <p class="a">React-Leaflet would jump the marker to each new position. So <code>DeliveryRouteMap.jsx</code> gives the Marker a frozen position and animates the underlying DOM element with a CSS transform, so it glides between points.</p>
+      </div>
+      <div class="qa" data-q="11">
+        <p class="q">Why one socket connection instead of one per page?</p>
+        <p class="a">A connection per page would mean reconnecting on every navigation and losing events in between. <code>SocketContext</code> holds one connection for the whole session and exposes its events through the <code>useSocket()</code> hook.</p>
+      </div>
+
+      <p class="qgroup-head">Backend &amp; API</p>
+      <div class="qa" data-q="12">
+        <p class="q">What is middleware, in your own words?</p>
+        <p class="a">A checkpoint. Before the request reaches the function that does the real work, middleware can inspect it and either let it through with <code>next()</code> or stop it with an error. We use it for authentication, roles, approval status and subscriptions.</p>
+        <p class="deeper"><b>If they dig deeper →</b> Order matters. <code>protect</code> must run before <code>authorize</code>, because <code>authorize</code> reads <code>req.user.role</code>, which <code>protect</code> is what sets.</p>
+      </div>
+      <div class="qa" data-q="13">
+        <p class="q">Walk me through what happens when the pharmacist accepts an order.</p>
+        <p class="a">Use §5 Example A. Say it as: button → service → axios → Express route → middleware chain → ownership check → transition check → <code>save()</code> → socket emits → response → both screens update.</p>
+      </div>
+      <div class="qa" data-q="14">
+        <p class="q">How do you prevent invalid status changes?</p>
+        <p class="a">Every transition goes through <code>validateTransition()</code> in <code>utils/orderFlow.js</code>, which holds a graph of legal moves. A terminal status can never be changed again, and Dispatched is reachable only from Ready — so a manager can't send a rider for an order the cashier hasn't packed.</p>
+      </div>
+      <div class="qa" data-q="15">
+        <p class="q">Why is the Stripe webhook registered before <code>express.json()</code>?</p>
+        <p class="a">Stripe's signature is computed over the exact raw bytes. If <code>express.json()</code> parses the body first, the raw form is gone and verification fails. So that one route uses <code>express.raw()</code> and is mounted first.</p>
+      </div>
+      <div class="qa" data-q="16">
+        <p class="q">What happens if two customers buy the last box at the same time?</p>
+        <p class="a">Only one succeeds. We use <code>Medicine.findOneAndUpdate({_id, stockQuantity: {$gte: qty}}, {$inc: {stockQuantity: -qty}})</code>. Checking and decrementing in a single atomic operation means there is no window between them for a race.</p>
+        <p class="deeper"><b>If they dig deeper →</b> If a later item in the same order fails, we manually restore what we already deducted (<code>restoreDeducted()</code>), because a standalone MongoDB has no multi-document transactions — those need a replica set.</p>
+      </div>
+      <div class="qa" data-q="17">
+        <p class="q">Why does an expired Stripe session reject the order?</p>
+        <p class="a">Because stock was reserved when the session was created. If the customer never pays, those units are lost from inventory. The <code>checkout.session.expired</code> webhook restores them and rejects the order.</p>
+      </div>
+      <div class="qa" data-q="18">
+        <p class="q">How is the API documented?</p>
+        <p class="a">Swagger, generated from JSDoc comments above each route, served at <code>/api-docs</code> with try-it-out enabled — and switched off in production, since it publishes the full endpoint inventory.</p>
+      </div>
+
+      <p class="qgroup-head">Database</p>
+      <div class="qa" data-q="19">
+        <p class="q">Why MongoDB instead of a relational database?</p>
+        <p class="a">Our core document is an order, and its shape genuinely varies — delivery, counter pickup and walk-in orders carry different fields. Embedding the items array inside the order also means one read gets the whole order. And adding a field later needs no migration.</p>
+        <p class="deeper"><b>If they dig deeper →</b> The honest trade-off is that we lose real foreign keys and, on a standalone server, multi-document transactions. We compensate with Mongoose <code>ref</code>s, indexes and manual compensating restores.</p>
+      </div>
+      <div class="qa" data-q="20">
+        <p class="q">Where does a delivery live in the database?</p>
+        <p class="a">On the order itself — <code>riderId</code> plus a set of timestamps: assigned, accepted, picked up, arrived, delivered. There is no separate Delivery collection, because a delivery is a phase of an order, not an independent entity.</p>
+      </div>
+      <div class="qa" data-q="21">
+        <p class="q">What does <code>populate()</code> do and what does it cost?</p>
+        <p class="a">It replaces a stored ObjectId with the real document — MongoDB's version of a JOIN. The cost is that it's a second query behind the scenes, so we always narrow it: <code>.populate('riderId', 'name phone rating')</code> rather than pulling the rider's whole record.</p>
+      </div>
+      <div class="qa" data-q="22">
+        <p class="q">Why did you add indexes?</p>
+        <p class="a">Without one, MongoDB scans every document. We index the fields we filter on constantly — <code>pharmacistId</code>, <code>customerId</code>, <code>orderStatus</code>, <code>riderId+orderStatus</code>, <code>stripeSessionId</code>, <code>settlement_week_id</code>. Some indexes are also <em>rules</em>: unique on <code>RiderReview.orderId</code> guarantees one review per delivery.</p>
+      </div>
+      <div class="qa" data-q="23">
+        <p class="q">What is an append-only model?</p>
+        <p class="a">A Mongoose plugin on the financial collections that blocks updates and deletes. <code>RiderTransaction</code>, <code>RiderDeposit</code> and <code>SettlementRecord</code> can only be added to. That means a paid week's books can never be quietly rewritten — a correction has to be a new row.</p>
+      </div>
+      <div class="qa" data-q="24">
+        <p class="q">Why is the rider's rating stored on the User if the reviews are a separate collection?</p>
+        <p class="a">It's a cache, so listing riders doesn't need an aggregate per rider. It's recomputed from scratch on every review write or deletion — so deleting a fake review restores the exact average, which an incremental counter could not.</p>
+      </div>
+
+      <p class="qgroup-head">Authentication &amp; security</p>
+      <div class="qa" data-q="25">
+        <p class="q">How are passwords stored?</p>
+        <p class="a">bcrypt hashes with a per-password salt at cost factor 12, applied in a <code>pre('save')</code> hook so no route can forget it. The field is <code>select: false</code>, so it never leaves the database by accident.</p>
+        <p class="deeper"><b>If they dig deeper →</b> bcrypt is chosen precisely because it's slow. A fast hash like SHA-256 lets an attacker try billions of guesses per second against a stolen database.</p>
+      </div>
+      <div class="qa" data-q="26">
+        <p class="q">Why store the JWT in a cookie rather than localStorage?</p>
+        <p class="a">An httpOnly cookie cannot be read by JavaScript, so an XSS bug cannot steal the session. localStorage is fully readable by any script on the page. The trade-off is CSRF, which we handle with <code>sameSite</code> and a CORS whitelist.</p>
+      </div>
+      <div class="qa" data-q="27">
+        <p class="q">Can you log a user out remotely?</p>
+        <p class="a">Not by invalidating the token — a JWT is stateless and stays valid until it expires. We handle it two ways: <code>protect</code> re-loads the user on <em>every</em> request and refuses banned or suspended accounts, and <code>revokeSession()</code> pushes a <code>session_revoked</code> socket event and force-disconnects them immediately.</p>
+        <p class="deeper"><b>If they dig deeper →</b> The proper fix is a <code>tokenVersion</code> field on the User that <code>protect</code> compares against a claim in the token. We know that; it isn't implemented.</p>
+      </div>
+      <div class="qa" data-q="28">
+        <p class="q">Someone finds the URL of another customer's prescription. What happens?</p>
+        <p class="a">They get a 403. Uploads aren't served statically — <code>/uploads/prescriptions/:filename</code> is a guarded route that looks up which order cites that file and allows only the customer who uploaded it, the receiving pharmacist, or an admin.</p>
+      </div>
+      <div class="qa" data-q="29">
+        <p class="q">Could a rider mark an order delivered without meeting the customer?</p>
+        <p class="a">No. The <code>delivered</code> route refuses unless <code>otpVerified</code> is true. The code is <code>select: false</code>, so it never appears in any rider-facing payload, and after three wrong guesses the route refuses to compare at all and flags the rider.</p>
+      </div>
+      <div class="qa" data-q="30">
+        <p class="q">How do you handle NoSQL injection?</p>
+        <p class="a">Login and admin-login check that email and password are actually strings, so posting <code>{"$ne": null}</code> as an email is rejected. Query parameters that reach a filter are coerced with an <code>asString()</code> helper.</p>
+      </div>
+
+      <p class="qgroup-head">Socket.IO</p>
+      <div class="qa" data-q="31">
+        <p class="q">How is a socket connection authenticated?</p>
+        <p class="a">An <code>io.use()</code> middleware runs on the handshake: it reads the same JWT cookie, verifies it, loads the user, and rejects banned or suspended accounts. An unauthenticated socket never connects at all.</p>
+      </div>
+      <div class="qa" data-q="32">
+        <p class="q">How do you make sure a socket event reaches only the right people?</p>
+        <p class="a">Rooms, and — importantly — rooms are joined <strong>by the server</strong> based on <code>socket.user</code>. There is deliberately no client-driven join handler, so a client cannot ask to subscribe to another pharmacy's room.</p>
+      </div>
+      <div class="qa" data-q="33">
+        <p class="q">What if the socket disconnects?</p>
+        <p class="a">Socket.IO reconnects automatically, and every state-changing event has a durable record behind it — notifications are database rows, and there's a 30-second poll as a fallback. The only thing lost is live position, which resumes on the next tick.</p>
+      </div>
+
+      <p class="qgroup-head">GPS &amp; maps</p>
+      <div class="qa" data-q="34">
+        <p class="q">Is the rider's location real GPS?</p>
+        <p class="a">No, and I'd rather say so up front. The position is simulated by advancing along the order's real OSRM route, because the rider app runs in a desktop browser where <code>navigator.geolocation</code> returns one static point. The route, the transport, the ETA and the customer's own location are all real, and replacing the simulation means changing one client function — the server and the maps need no changes.</p>
+      </div>
+      <div class="qa" data-q="35">
+        <p class="q">Where does the road route come from?</p>
+        <p class="a">OSRM's public demo server first, OpenRouteService as a fallback, and a straight line as the last resort so the map is never blank. It's fetched once per order and cached in memory, because ORS allows only 30 requests per 15 minutes per IP.</p>
+      </div>
+      <div class="qa" data-q="36">
+        <p class="q">How do you know where the customer is?</p>
+        <p class="a">Best case, their own browser: the Live Tracking page asks for geolocation once and posts it, stamped <code>customer_gps</code>, which is never overwritten by a worse source. Otherwise we geocode the typed address with Nominatim. If that fails — and Pakistani free-text addresses often do — we use a deterministic offset from the pharmacy so the demo still shows a plausible route.</p>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 14 REAL WORLD ═══════════════ -->
+    <section id="realworld">
+      <div class="sec-head">
+        <span class="sec-num">14</span>
+        <h2>Real-world scope</h2>
+        <p class="sec-sub">Where this could actually go, and what honestly stands in the way in Pakistan.</p>
+      </div>
+
+      <h3>Who could use it, and why they'd benefit</h3>
+      <ul>
+        <li><strong>Independent pharmacies</strong> — get software they could never commission, plus online orders as new revenue, plus a stock and expiry system that stops money rotting on the shelf.</li>
+        <li><strong>Pharmacy chains</strong> — the CEO view gives a real multi-branch console: revenue per branch, chain inventory, staff performance.</li>
+        <li><strong>Customers</strong> — stop phoning around. See stock and price across pharmacies, order at 2am, track the rider, keep a record of what was delivered.</li>
+        <li><strong>Riders</strong> — earnings that are recorded rather than remembered, a weekly settlement they can verify, a rating that builds into a reputation, and a rule set that protects them from disputes.</li>
+        <li><strong>The platform</strong> — subscriptions plus 10% of delivery fees. Both scale with usage, and the marginal cost of a new pharmacy is close to zero.</li>
+      </ul>
+
+      <h3>How it would scale</h3>
+      <p>Adding a pharmacy is a signup and an admin approval — no code changes. Adding a city means adding zone names, because riders are matched by <code>zone</code> rather than being tied to a branch. Technically, the ceiling is the single Node process: MongoDB scales out fine, but the in-memory route store, rate limiter and online-user map would have to move to Redis before you could run more than one server.</p>
+
+      <h3>The real gaps for Pakistan</h3>
+
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Gap</th><th>Current FYP situation</th><th>Needed for production</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>Addresses &amp; GPS</strong></td>
+              <td>Free-text address; Nominatim usually can't resolve it; we fall back to a deterministic point near the pharmacy.</td>
+              <td>Let the customer <em>drop a pin</em> on a map at checkout and save that as the authoritative point, plus landmark and floor fields. This is the single highest-value fix.</td>
+            </tr>
+            <tr>
+              <td><strong>Connectivity</strong></td>
+              <td>Assumes a stable connection; a dropped socket loses live position until it reconnects.</td>
+              <td>Offline queueing on the rider app, retries with backoff, and SMS as a fallback channel for the OTP and arrival alerts.</td>
+            </tr>
+            <tr>
+              <td><strong>COD dominance</strong></td>
+              <td>COD is fully supported, with a Rs 5,000 cap, a 60-minute deposit window and automatic escalation.</td>
+              <td>Real reconciliation against bank/wallet statements, cash-collection points, and a rider float or security deposit.</td>
+            </tr>
+            <tr>
+              <td><strong>Local payments</strong></td>
+              <td>Stripe only, in test mode, cards only. <strong>JazzCash and Easypaisa are not integrated</strong> — they exist only as text fields for rider payout accounts.</td>
+              <td>JazzCash/Easypaisa/Raast integration. Stripe is not even available to most Pakistani merchants, so this is a blocker, not a nice-to-have.</td>
+            </tr>
+            <tr>
+              <td><strong>Pharmacy inventory</strong></td>
+              <td>Stock is only accurate if the pharmacy enters and maintains it in MedZone.</td>
+              <td>Barcode scanning, CSV import, and integration with whatever the pharmacy already uses — otherwise the catalogue drifts from reality within a week.</td>
+            </tr>
+            <tr>
+              <td><strong>Prescription verification</strong></td>
+              <td>A prescription must be uploaded for restricted items, and we verify it is a real, unclaimed file. <strong>But no pharmacist is required to approve it before dispatch.</strong></td>
+              <td>A mandatory pharmacist review step that blocks the order until a licensed person signs off, with an audit trail of who approved what.</td>
+            </tr>
+            <tr>
+              <td><strong>Medicine regulation</strong></td>
+              <td>No DRAP integration, no controlled-substance register, no batch recall handling.</td>
+              <td>DRAP licence verification, a controlled-drugs register, recall broadcasts, and legally required record retention.</td>
+            </tr>
+            <tr>
+              <td><strong>Rider operations</strong></td>
+              <td>One rider, one order, assigned manually by the manager.</td>
+              <td>Automatic dispatch by distance and load, batching several orders into one trip, insurance, and cold-chain handling for insulin and vaccines.</td>
+            </tr>
+            <tr>
+              <td><strong>Customer trust</strong></td>
+              <td>Ratings, admin approval of pharmacies, and the OTP handover.</td>
+              <td>Verified counterfeit protection, a returns and refunds policy that actually issues money back, and a complaint escalation path.</td>
+            </tr>
+            <tr>
+              <td><strong>Urban traffic</strong></td>
+              <td>ETA is road duration from the routing engine, with no live traffic.</td>
+              <td>A traffic-aware routing provider, and ETAs learned from your own historical delivery times per area and time of day.</td>
+            </tr>
+            <tr>
+              <td><strong>Rural delivery</strong></td>
+              <td>Zones are Lahore neighbourhoods; the flat Rs 100 fee assumes short city trips.</td>
+              <td>Distance-based pricing, a hub-and-spoke model, or partnering with an existing courier outside the cities.</td>
+            </tr>
+            <tr>
+              <td><strong>Privacy</strong></td>
+              <td>Guarded downloads, masked rider-facing phone numbers with consent, role-scoped chat, no plaintext OTPs in notifications.</td>
+              <td>Encryption at rest for CNIC scans and prescriptions, a data-retention policy, and compliance with Pakistan's data protection framework.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 15 LIMITATIONS ═══════════════ -->
+    <section id="limits">
+      <div class="sec-head">
+        <span class="sec-num">15</span>
+        <h2>Limitations &amp; future work</h2>
+        <p class="sec-sub">All taken from the actual code. Being honest here scores better than pretending.</p>
+      </div>
+
+      <h3>Current limitations</h3>
+      <ol>
+        <li><strong>Rider location is simulated.</strong> We advance an index along a real route rather than reading a real GPS chip. Deliberate, for the reasons in §9 — but it is a simulation.</li>
+        <li><strong>Single-server only.</strong> The route cache, the rate limiter and the online-user map are all plain in-memory JavaScript <code>Map</code>s. Two server instances would disagree, and a restart clears them.</li>
+        <li><strong>No local payment methods.</strong> Stripe test mode, cards only. JazzCash and Easypaisa are stored as text for rider payouts but not integrated. There is no refund flow at all.</li>
+        <li><strong>No database transactions.</strong> Order creation deducts stock item by item and manually restores it on failure, because multi-document transactions need a MongoDB replica set.</li>
+        <li><strong>Prescriptions are collected but not clinically approved.</strong> We verify the file is real and unclaimed; no pharmacist sign-off is required before dispatch.</li>
+        <li><strong>A JWT cannot be revoked.</strong> Mitigated by re-checking the account on every request and force-disconnecting the socket, but a stolen token stays valid until it expires.</li>
+        <li><strong>Notifications are in-app only.</strong> No SMS, no email for the OTP, no push notifications. If the rider's tab is closed, they miss the 30-second offer.</li>
+        <li><strong>Flat Rs 100 delivery fee.</strong> Not distance-based, because addresses aren't reliable enough to measure a distance from.</li>
+        <li><strong>No automated test suite.</strong> There are a few hand-written verification scripts in <code>backend/test/</code>, not a proper CI test suite.</li>
+        <li><strong>The AI service is loosely coupled.</strong> A separate Python process on a hardcoded localhost URL, depending on free-tier LLM quotas.</li>
+      </ol>
+
+      <h3>Future improvements</h3>
+      <ol>
+        <li><strong>Real GPS on a mobile app.</strong> Replace the simulated ticker with <code>watchPosition</code>, or build a React Native rider app with background location. The server contract already accepts it.</li>
+        <li><strong>Redis + horizontal scaling.</strong> Move the route store, rate limiter and presence map to Redis, and add the Socket.IO Redis adapter so multiple servers share rooms.</li>
+        <li><strong>Local payment integration.</strong> JazzCash, Easypaisa and Raast, plus a real refund flow. The payment layer is already isolated in <code>routes/payments.js</code>.</li>
+        <li><strong>Pin-drop addresses.</strong> Let the customer place their exact location on a map at checkout. This alone would fix the ETA, the map, and distance-based pricing.</li>
+        <li><strong>Automatic dispatch.</strong> Assign the nearest available rider by distance and current load, instead of asking the manager to choose.</li>
+        <li><strong>Pharmacist prescription approval.</strong> A mandatory review step with an audit trail before a restricted order can be dispatched.</li>
+        <li><strong>SMS and push notifications.</strong> So an offer or an OTP reaches someone whose browser tab is closed.</li>
+        <li><strong>Automated testing and CI.</strong> Jest plus Supertest for the API, and a pipeline that runs them on every push.</li>
+      </ol>
+    </section>
+
+    <!-- ═══════════════ 16 CHEAT SHEET ═══════════════ -->
+    <section id="cheat">
+      <div class="sec-head">
+        <span class="sec-num">16</span>
+        <h2>Final crash-course cheat sheet</h2>
+        <p class="sec-sub">Read only this in the last hour.</p>
+      </div>
+
+      <div class="cheat">
+        <h3>MedZone in 30 seconds</h3>
+        <p>MedZone is a pharmacy platform. Customers order medicines from nearby pharmacies and watch a rider deliver them on a live map. Pharmacies get a POS, inventory and staff system. Riders get delivery jobs with a tracked ledger. An admin approves everyone, watches the fleet, and settles the money weekly. Built with React, Node/Express, MongoDB and Socket.IO.</p>
+
+        <hr>
+        <h3>MedZone in 1 minute</h3>
+        <p>Six roles share one system: customer, pharmacy manager, cashier, CEO, rider, admin. A customer builds a cart from one pharmacy and checks out, paying by cash or card through Stripe. The pharmacy accepts the order and assigns it to a cashier, who packs it and marks it Ready. The manager then offers it to a rider in that zone, who has 30 seconds to accept. On pickup the order becomes Dispatched and live tracking begins — the rider reports position every 5 seconds over Socket.IO, and the customer watches a marker glide along a real OSRM road route with a live ETA. They can chat. At the door a 4-digit code is issued to the customer only; the rider must type it correctly before the order can be marked delivered. That writes append-only ledger rows, updates the rider's earnings, and prompts the customer for a rating. Every Friday the admin settles the week: riders get 90% of the delivery fees, MedZone keeps 10%.</p>
+
+        <hr>
+        <h3>Complete system flow</h3>
+        <p><code>Browse → Cart → Checkout (COD | Stripe) → Pending → Manager accepts (Confirmed) → assigns cashier (Assigned) → cashier prepares (Preparing) → marks Ready → manager offers rider (30s) → rider accepts → picks up (Dispatched) → TRACKING STARTS → chat → arrives → OTP to customer → rider verifies → Delivered → ledger + review → admin weekly settlement</code></p>
+
+        <hr>
+        <h3>Main technologies</h3>
+        <p><strong>Frontend</strong> React 19, Vite, React Router 7, Axios, Socket.IO-client, Leaflet + React-Leaflet, Bootstrap.<br>
+        <strong>Backend</strong> Node.js, Express 4, Mongoose 8, Socket.IO 4, jsonwebtoken, bcryptjs, Multer, Stripe, Helmet, node-cron, Nodemailer, Swagger.<br>
+        <strong>Database</strong> MongoDB.<br>
+        <strong>External</strong> Stripe, OSRM, OpenRouteService, Nominatim, OpenStreetMap tiles.<br>
+        <strong>Separate service</strong> Python FastAPI on :8000 for PharmaBot and prescription OCR.</p>
+
+        <hr>
+        <h3>Most important files</h3>
+        <ul>
+          <li><code>backend/server.js</code> — wires everything up</li>
+          <li><code>backend/socket.js</code> — all real-time logic and rooms</li>
+          <li><code>backend/middleware/auth.js</code> — <code>protect</code> and <code>authorize</code></li>
+          <li><code>backend/routes/order.js</code> — the order lifecycle</li>
+          <li><code>backend/routes/rider.js</code> — the delivery lifecycle</li>
+          <li><code>backend/models/Order.js</code> — the hub of the data model</li>
+          <li><code>backend/models/User.js</code> — all six roles + bcrypt hook</li>
+          <li><code>src/App.jsx</code> — routes + role guards</li>
+          <li><code>src/context/SocketContext.jsx</code> — every live event on the client</li>
+          <li><code>src/pages/medzone/LiveTracking.jsx</code> — the customer map</li>
+          <li><code>src/rider/RiderHome.jsx</code> — the whole rider flow</li>
+        </ul>
+
+        <hr>
+        <h3>Most important APIs</h3>
+        <ul>
+          <li><code>POST /api/auth/login</code> — bcrypt compare → JWT in httpOnly cookie</li>
+          <li><code>POST /api/orders/user</code> — COD order + atomic stock deduction</li>
+          <li><code>POST /api/payments/create-checkout-session</code> — Stripe path</li>
+          <li><code>PUT /api/orders/:id/accept</code> — Pending → Confirmed</li>
+          <li><code>PUT /api/cashier/orders/:id/ready</code> — Preparing → Ready</li>
+          <li><code>PUT /api/orders/:id/assign-rider</code> — opens the 30-second window</li>
+          <li><code>POST /api/rider/orders/:id/picked-up</code> — Ready → Dispatched, tracking starts</li>
+          <li><code>POST /api/rider/orders/:id/arrived-customer</code> — issues the OTP</li>
+          <li><code>POST /api/rider/orders/:id/verify-delivery-otp</code> — the gate</li>
+          <li><code>POST /api/rider/orders/:id/delivered</code> — completes + writes the ledger</li>
+          <li><code>POST /api/reviews/rider</code> — one review per order</li>
+          <li><code>GET /api/admin/fleet</code> — every live delivery</li>
+        </ul>
+
+        <hr>
+        <h3>Database models</h3>
+        <p><strong>Core</strong> User, Order, Medicine.<br>
+        <strong>Communication</strong> Conversation, Message, Notification.<br>
+        <strong>Quality</strong> Review (pharmacy), RiderReview (rider).<br>
+        <strong>Money</strong> RiderTransaction, RiderDeposit, SettlementRecord, PharmacySettlement, PaymentOrder.<br>
+        <strong>Operations</strong> Shift, RiderShift, BranchRequest, ExpiryNotification.<br>
+        <strong>Remember:</strong> Order is the hub. Everything reaches everything else through it.</p>
+
+        <hr>
+        <h3>Socket.IO in four lines</h3>
+        <p>The handshake is authenticated with the same JWT cookie. Rooms are joined <em>by the server</em> from <code>socket.user</code> — never by the client. The four rooms are <code>user_&lt;id&gt;</code>, <code>pharmacy_&lt;managerId&gt;</code>, <code>rider_zone_&lt;zone&gt;</code> and <code>admin_fleet</code>. Key events: <code>order_update</code>, <code>newNotification</code>, <code>newMessage</code>, <code>new_order_assigned</code>, <code>delivery_otp_generated</code>, <code>rider_moved</code>.</p>
+
+        <hr>
+        <h3>GPS flow</h3>
+        <p><code>Pickup → GET /rider/orders/:id/route (OSRM → ORS → straight line, cached) → setInterval every 5s → socket emit rider_location {orderId, index} → server validates ownership + liveness → updatePosition → progressFor (position, %, metres, ETA) → emit rider_moved to customer, pharmacy, admin_fleet → LiveTracking merges it → DeliveryRouteMap glides the marker</code></p>
+        <p><strong>Starts</strong> at <code>riderPickedUpAt</code>. <strong>Stops</strong> at <code>otpVerified</code>. <strong>Position is simulated; route, transport, ETA and the customer's own GPS are real.</strong></p>
+
+        <hr>
+        <h3>OTP flow</h3>
+        <p><code>Rider taps Arrived → crypto.randomInt 4 digits → saved select:false → pushed to the CUSTOMER only → rider gets "ask for the code" with no digits → rider types it → checks expiry (15 min) then attempts (3) then timingSafeEqual → otpVerified → delivered route unlocked → code wiped</code></p>
+        <p>Three failures → fraud flag on the rider; only the customer's Resend clears it.</p>
+
+        <hr>
+        <h3>Payment flow</h3>
+        <p><strong>COD</strong> — order created as <code>COD</code>; rider collects total + Rs 100 at the door; that becomes rider debt tracked by <code>depositStatus</code>.<br>
+        <strong>Card</strong> — Stripe Checkout Session (medicines + a Delivery Fee line) → Pending order with <code>stripeSessionId</code> → customer pays on Stripe's page → signed webhook <code>checkout.session.completed</code> → <code>Paid</code>. Expired session → stock restored, order Rejected.<br>
+        <strong>Split</strong> — Rs 100 fee → rider Rs 90, MedZone Rs 10.</p>
+
+        <hr>
+        <h3>Biggest advantages</h3>
+        <ul>
+          <li>One system serving six roles, not a single-purpose app.</li>
+          <li>Real-time everywhere — orders, chat and tracking need no refresh.</li>
+          <li>Money is auditable: append-only ledgers stamped with a settlement week.</li>
+          <li>Security designed in: unreadable handover codes, guarded downloads, role-scoped chat, atomic stock, server-side pricing.</li>
+          <li>A working business model — subscriptions plus 10% commission.</li>
+        </ul>
+
+        <hr>
+        <h3>Biggest limitations</h3>
+        <ul>
+          <li>Rider position is simulated, not real GPS.</li>
+          <li>Single server — in-memory caches would need Redis to scale.</li>
+          <li>Stripe test mode only; no JazzCash/Easypaisa; no refunds.</li>
+          <li>Prescriptions collected but not clinically approved before dispatch.</li>
+          <li>No SMS or push notifications.</li>
+          <li>No automated test suite.</li>
+        </ul>
+
+        <hr>
+        <h3>Pakistan real-world scope</h3>
+        <p>The highest-value fix is <strong>pin-drop addresses</strong> — free-text Pakistani addresses do not geocode, and that one change fixes the map, the ETA and distance pricing at once. The hardest blocker is <strong>payments</strong>: Stripe is largely unavailable to Pakistani merchants, so JazzCash/Easypaisa/Raast is mandatory, not optional. The biggest operational risk is <strong>COD cash handling</strong>, which is why the Rs 5,000 cap, the 60-minute deposit window and the automatic escalation chain already exist. And the biggest legal gap is <strong>prescription and DRAP compliance</strong>.</p>
+
+        <hr>
+        <h3>The 15 things you MUST remember</h3>
+        <ol class="must">
+          <li>Six roles: user, pharmacist, cashier, ceo, rider, admin — all in one <code>User</code> collection, separated by <code>role</code>.</li>
+          <li>Status chain: <strong>Pending → Confirmed → Assigned → Preparing → Ready → Dispatched → Delivered</strong>, enforced by <code>validateTransition()</code>.</li>
+          <li><strong>"Dispatched" is displayed as "Out for Delivery."</strong> It is a label, not a separate status.</li>
+          <li>A rider can only be assigned once the order is <strong>Ready</strong>, and the offer lasts <strong>30 seconds</strong>.</li>
+          <li><strong>Live tracking starts at pickup and stops when the OTP is verified.</strong></li>
+          <li>The rider's position is <strong>simulated</strong> along a real OSRM route — say this before they ask.</li>
+          <li>The OTP goes <strong>only to the customer</strong>; <code>select: false</code> is what makes that true.</li>
+          <li>The <code>delivered</code> route <strong>refuses</strong> to run unless <code>otpVerified</code> is true.</li>
+          <li>Stock is deducted atomically with <code>findOneAndUpdate</code> + <code>$gte</code>, and restored on reject, return or expired checkout.</li>
+          <li>Prices are <strong>always</strong> re-read from the database, never from the request body.</li>
+          <li>Passwords: bcrypt cost 12 in a <code>pre('save')</code> hook. Token: JWT in an <strong>httpOnly session cookie</strong>.</li>
+          <li>Three security layers: UI guard → <code>authorize(role)</code> → <strong>ownership check</strong> in the handler.</li>
+          <li>Socket rooms are joined by the <strong>server</strong> from <code>socket.user</code>; there is no client-driven join.</li>
+          <li>Delivery fee <strong>Rs 100</strong> → rider <strong>Rs 90</strong>, MedZone <strong>Rs 10</strong>. COD cap <strong>Rs 5,000</strong>. Week runs <strong>Sat→Thu</strong>, settled <strong>Friday</strong>.</li>
+          <li>Financial tables are <strong>append-only</strong> — a settled week can never be quietly rewritten.</li>
+        </ol>
+      </div>
+
+      <p class="endnote">Written from the MedZone codebase as it stands. Where something is simulated or unimplemented it is marked as such — say those things plainly in the viva; examiners reward an accurate account of your own work far more than an inflated one. Good luck.</p>
+    </section>
+
+  </main>
+</div>
+
+</body>
+</html>

@@ -282,10 +282,15 @@ function PharmacyRecords() {
     return (
         <div className="admin-page">
             <div className="page-header">
-                <h1>Pharmacy Records</h1>
-                <p>{showPending
-                    ? 'Pharmacist and CEO signups awaiting approval'
-                    : 'Full credentials and documents for every approved pharmacy'}</p>
+                <div>
+                    <h1>Pharmacy Records</h1>
+                    <p>{showPending
+                        ? 'Pharmacist and CEO signups awaiting approval'
+                        : 'Full credentials and documents for every approved pharmacy'}</p>
+                </div>
+                <div className="page-header-actions">
+                    <span className="count-pill">{filtered.length} shown</span>
+                </div>
             </div>
 
             {error && <div className="error-message">{error}</div>}
@@ -298,18 +303,47 @@ function PharmacyRecords() {
                 ))}
             </div>
 
-            <input
-                type="text"
-                placeholder="Search by name, email, or license number..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                style={{ width: '100%', maxWidth: '420px', padding: '10px 14px', borderRadius: '8px',
-                    border: '1px solid #e2e8f0', fontSize: '0.9rem', margin: '16px 0', boxSizing: 'border-box' }}
-            />
+            <div className="admin-toolbar">
+                <div className="search-wrapper">
+                    <i className="bi bi-search"></i>
+                    {/*
+                      name + autoComplete are load-bearing, not cosmetic. The record
+                      modal below mounts a bare <input type="password"> for the admin
+                      password reset; Chrome's password manager pairs a lone password
+                      field with the nearest preceding text input and silently
+                      autofills it with the saved account — this box, which then
+                      filtered every record off the page the moment the modal opened.
+                    */}
+                    <input
+                        type="text"
+                        name="pharmacy-records-search"
+                        autoComplete="off"
+                        placeholder="Search by name, email, or license number..."
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        className="search-input"
+                    />
+                </div>
+                {search && (
+                    <button type="button" className="btn-ghost" onClick={() => setSearch('')}>
+                        <i className="bi bi-x-circle"></i> Clear
+                    </button>
+                )}
+            </div>
 
             <div className="admin-content">
                 {filtered.length === 0 ? (
-                    <p className="no-data">{showPending ? 'No pending applications' : 'No pharmacy records found'}</p>
+                    <div className="empty-state">
+                        <div className="empty-icon"><i className="bi bi-folder2-open"></i></div>
+                        <h3>{showPending ? 'No pending applications' : 'No pharmacy records found'}</h3>
+                        <p>
+                            {search
+                                ? `Nothing matches "${search}" — clear the search to see every record.`
+                                : showPending
+                                    ? 'New pharmacist and CEO signups will queue up here.'
+                                    : 'Approved pharmacies will appear here.'}
+                        </p>
+                    </div>
                 ) : (
                     <div className="pharmacist-grid">
                         {filtered.map((r) => {
@@ -355,7 +389,6 @@ function PharmacyRecords() {
 
                                 <div className="card-body">
                                     <p className="info-row"><i className="bi bi-envelope"></i><span>{r.email}</span></p>
-                                    <p className="info-row"><i className="bi bi-diagram-3"></i><span><strong>Scale:</strong> {scaleLabel(r)}</span></p>
                                     {r.branchName && (
                                         <p className="info-row"><i className="bi bi-shop"></i><span><strong>Branch:</strong> {r.branchName}</span></p>
                                     )}
@@ -368,6 +401,12 @@ function PharmacyRecords() {
                                         <p className="info-row"><i className="bi bi-calendar-check"></i><span><strong>Approved:</strong> {new Date(r.createdAt).toLocaleDateString()}</span></p>
                                     )}
                                 </div>
+
+                                {!showPending && (
+                                    <div className="card-cta">
+                                        View full record <i className="bi bi-chevron-right"></i>
+                                    </div>
+                                )}
 
                                 {showPending && (
                                     <>
@@ -618,6 +657,8 @@ function PharmacyRecords() {
 
                                         <div className="record-reset-row">
                                             <input type="password" placeholder="New password (min 6 chars)"
+                                                name="pharmacy-record-new-password"
+                                                autoComplete="new-password"
                                                 value={resetPasswordValue}
                                                 onChange={(e) => setResetPasswordValue(e.target.value)} />
                                             <button className="btn-approve" disabled={actionLoading} onClick={handleResetPassword}>

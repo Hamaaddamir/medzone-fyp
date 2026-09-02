@@ -52,13 +52,13 @@
     margin-bottom: 24px;
 }
 
+/* Solid rather than gradient-clipped text: it renders consistently across
+   browsers and matches the flat, professional tone of the rest of the app. */
 .pharmacies-page-title {
-    font-size: 2rem;
-    font-weight: 900;
-    background: linear-gradient(135deg, #059669 0%, #10b981 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+    font-size: 1.9rem;
+    font-weight: 800;
+    color: #064e3b;
+    letter-spacing: -0.5px;
     margin-bottom: 8px;
     line-height: 1.2;
 }
@@ -129,6 +129,13 @@
 }
 .ph-search-clear:hover { background: #e5e7eb; color: #111827; }
 
+.ph-hero-meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
 .ph-result-count {
     font-size: 0.85rem;
     color: #6b7280;
@@ -138,6 +145,27 @@
     border: 1px solid #e5f3ee;
     padding: 8px 14px;
     border-radius: 10px;
+}
+
+.ph-view-map-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: white;
+    border: 1px solid #a7f3d0;
+    color: #059669;
+    font-weight: 700;
+    font-size: 0.85rem;
+    cursor: pointer;
+    white-space: nowrap;
+    padding: 8px 14px;
+    border-radius: 10px;
+    transition: all 0.18s ease;
+}
+
+.ph-view-map-btn:hover {
+    background: #ecfdf5;
+    border-color: #6ee7b7;
 }
 
 /* Loading */
@@ -508,204 +536,308 @@
 
 /* ===========================
    PHARMACY GRID
-   =========================== */
+   ===========================
+   Each card is a flex column with three fixed-height zones (identity, rating,
+   details) and an action row pinned to the bottom with margin-top:auto. The
+   address is clamped to two lines inside a block of fixed height, so a long
+   address changes nothing about the card's overall size and every card in a row
+   lines up exactly. */
 .pharmacies-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-    gap: 22px;
-    padding: 32px 40px;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 20px;
+    padding: 28px 40px 44px;
+    align-items: stretch;
 }
 
-/* Pharmacy Card */
 .pharmacy-card {
     background: #ffffff;
-    border-radius: 18px;
-    overflow: hidden;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
-    border: 1.5px solid #e5f3ee;
+    /* A clearly visible outline — these cards sit on a near-white page, so a
+       faint hairline made them read as floating text rather than as cards. */
+    border: 1px solid #cfe6dc;
+    border-radius: 16px;
+    padding: 22px 20px 20px;
+    box-shadow: 0 1px 2px rgba(6, 78, 59, 0.05);
     cursor: pointer;
-    transition: all 0.28s ease;
-}
-
-.pharmacy-card:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 18px 40px rgba(16, 185, 129, 0.17);
-    border-color: #6ee7b7;
-}
-
-.pharmacy-card-header {
-    background: linear-gradient(135deg, #059669 0%, #10b981 60%, #34d399 100%);
-    height: 80px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    overflow: hidden;
-}
-
-.ph-card-pattern {
-    position: absolute;
-    inset: 0;
-    background-image: radial-gradient(circle at 20% 50%, rgba(255,255,255,0.08) 0%, transparent 60%),
-                      radial-gradient(circle at 80% 20%, rgba(255,255,255,0.1) 0%, transparent 50%);
-}
-
-.ph-card-header-icon {
-    font-size: 2.4rem;
-    position: relative;
-    z-index: 1;
-    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));
-}
-
-.pharmacy-card-body {
-    padding: 20px 18px 18px;
-}
-
-.pharmacy-avatar {
-    width: 54px;
-    height: 54px;
-    background: linear-gradient(135deg, #059669, #10b981);
-    border-radius: 50%;
-    border: 3px solid white;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.4rem;
-    margin: -27px 0 12px;
-    box-shadow: 0 6px 16px rgba(16, 185, 129, 0.4);
-}
-
-.pharmacy-card-name {
-    font-size: 1.1rem;
-    font-weight: 800;
-    color: #111827;
-    margin-bottom: 4px;
-    line-height: 1.3;
-}
-
-.pharmacy-card-rating {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 4px;
-}
-
-.pharmacy-card-rating .stars {
-    display: inline-flex;
-    gap: 1px;
-}
-
-.pharmacy-card-rating .star-icon {
-    font-size: 0.85rem;
-}
-
-.pharmacy-card-rating .rating-text {
-    font-size: 0.78rem;
-    color: #6b7280;
-    font-weight: 500;
-}
-
-.pharmacy-card-owner {
-    font-size: 0.82rem;
-    color: #6b7280;
-    margin-bottom: 12px;
-}
-
-.pharmacy-card-info {
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin-bottom: 12px;
-    background: #f8fffe;
-    border-radius: 10px;
-    padding: 10px 12px;
-    border: 1px solid #e5f3ee;
+    height: 100%;
+    min-width: 0;
+    position: relative;
+    overflow: hidden;
 }
 
-.pharmacy-info-item {
+/* Permanent brand rail across the top of every card: it gives the outline a
+   starting point and marks the card as MedZone-verified stock. */
+.pharmacy-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #059669, #34d399);
+}
+
+.pharmacy-card:hover,
+.pharmacy-card:focus-visible {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 30px rgba(6, 78, 59, 0.13);
+    border-color: #6ee7b7;
+    outline: none;
+}
+
+/* ── Identity row ── */
+.ph-card-top {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 0.8rem;
-    color: #4b5563;
+    gap: 12px;
+    margin-bottom: 12px;
 }
 
-.ph-info-dot {
-    width: 6px;
-    height: 6px;
-    background: #10b981;
+.ph-card-avatar {
+    width: 46px;
+    height: 46px;
     border-radius: 50%;
+    background: linear-gradient(135deg, #047857, #10b981);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.98rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.26);
+}
+
+.ph-card-identity {
+    flex: 1;
+    min-width: 0;
+}
+
+/* Two lines, always — a short name and a long one leave the card identical. */
+.ph-card-name {
+    font-size: 1.02rem;
+    font-weight: 800;
+    color: #111827;
+    line-height: 1.3;
+    margin: 0 0 3px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: calc(1.02rem * 1.3 * 2);
+    word-break: break-word;
+}
+
+.ph-card-owner {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.78rem;
+    color: #6b7280;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ph-card-owner i {
+    color: #9ca3af;
     flex-shrink: 0;
 }
 
-.ph-verified-badge {
+.ph-card-verified {
+    align-self: flex-start;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    font-size: 0.72rem;
+    gap: 5px;
+    font-size: 0.7rem;
     font-weight: 700;
-    color: #059669;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #047857;
     background: #ecfdf5;
     border: 1px solid #a7f3d0;
-    padding: 3px 10px;
-    border-radius: 20px;
-    margin-bottom: 14px;
+    border-radius: 999px;
+    padding: 4px 10px;
+    margin-bottom: 12px;
+}
+
+.ph-card-verified i {
+    font-size: 0.8rem;
+}
+
+/* ── Rating ── */
+.ph-card-rating {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid #f1f5f9;
+    min-height: 20px;
+}
+
+.ph-card-rating .stars {
+    display: inline-flex;
+    gap: 1px;
+    flex-shrink: 0;
+}
+
+.ph-card-rating .star-icon {
+    font-size: 0.88rem;
+}
+
+.ph-card-rating .rating-text {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 0.78rem;
+    color: #6b7280;
+    min-width: 0;
+}
+
+.ph-card-rating .rating-text strong {
+    color: #111827;
+    font-weight: 800;
+    font-size: 0.85rem;
+}
+
+.ph-card-rating .rating-count {
+    color: #9ca3af;
+    white-space: nowrap;
+}
+
+.ph-card-rating .rating-text-empty {
+    color: #9ca3af;
+}
+
+/* ── Details ── */
+.ph-card-details {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.ph-detail {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 0.8rem;
+    color: #4b5563;
+    line-height: 1.5;
+    min-width: 0;
+}
+
+.ph-detail i {
+    color: #10b981;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    flex-shrink: 0;
+    width: 14px;
+    text-align: center;
+}
+
+.ph-detail-text {
+    min-width: 0;
+    word-break: break-word;
+}
+
+.ph-detail-nowrap {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* The address is the one field that varies wildly in length. Two lines, then
+   an ellipsis; the full text stays in the tooltip and on the detail page. */
+.ph-detail-address .ph-detail-text {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.ph-detail-address {
+    min-height: calc(0.8rem * 1.5 * 2);
+}
+
+/* ── Actions ── */
+.pharmacy-card-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 16px;
+    border-top: 1px solid #f1f5f9;
 }
 
 .btn-view-pharmacy {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    width: 100%;
+    gap: 7px;
+    flex: 1;
+    min-width: 0;
     background: linear-gradient(135deg, #059669, #10b981);
     color: white;
     border: none;
-    padding: 10px;
-    border-radius: 10px;
-    font-size: 0.88rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    box-shadow: 0 4px 10px rgba(16, 185, 129, 0.25);
-}
-
-.btn-view-pharmacy:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 6px 16px rgba(16, 185, 129, 0.35);
-}
-
-.pharmacy-card-actions {
-    display: flex;
-    gap: 8px;
-    margin-top: 0;
-}
-
-.pharmacy-card-actions .btn-view-pharmacy {
-    flex: 1;
-}
-
-.btn-chat-pharmacy {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    padding: 10px 14px;
-    background: white;
-    color: #059669;
-    border: 2px solid #10b981;
-    border-radius: 10px;
+    padding: 11px 12px;
+    border-radius: 11px;
     font-size: 0.85rem;
-    font-weight: 600;
+    font-weight: 700;
+    font-family: inherit;
     cursor: pointer;
     transition: all 0.2s ease;
+    box-shadow: 0 3px 9px rgba(16, 185, 129, 0.24);
     white-space: nowrap;
 }
 
-.btn-chat-pharmacy:hover {
+.btn-view-pharmacy:hover {
+    filter: brightness(1.06);
+    box-shadow: 0 6px 16px rgba(16, 185, 129, 0.32);
+}
+
+.btn-icon-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    padding: 0;
+    border-radius: 11px;
+    font-size: 0.92rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    line-height: 1;
+}
+
+.btn-chat-pharmacy {
     background: #ecfdf5;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);
+    color: #059669;
+    border: 1px solid #a7f3d0;
+}
+
+.btn-chat-pharmacy:hover {
+    background: #d1fae5;
+    border-color: #6ee7b7;
+}
+
+.btn-directions {
+    background: #eff6ff;
+    color: #2563eb;
+    border: 1px solid #bfdbfe;
+}
+
+.btn-directions:hover {
+    background: #dbeafe;
+    border-color: #93c5fd;
 }
 
 /* Empty state */
@@ -918,9 +1050,9 @@
     }
 
     .pharmacies-grid {
-        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
         gap: 16px;
-        padding: 24px;
+        padding: 22px 24px 34px;
     }
 
     .pharmacy-detail-page {
@@ -968,40 +1100,26 @@
     }
 
     .pharmacies-grid {
-        grid-template-columns: 1fr 1fr;
-        gap: 12px;
+        grid-template-columns: 1fr;
+        gap: 14px;
+        padding: 16px 16px 30px;
+    }
+
+    .pharmacy-card {
         padding: 16px;
     }
 
-    .pharmacy-card-header {
-        height: 64px;
+    .ph-card-avatar {
+        width: 42px;
+        height: 42px;
+        font-size: 0.92rem;
     }
 
-    .pharmacy-card-body {
-        padding: 14px;
-    }
-
-    .pharmacy-avatar {
-        width: 44px;
-        height: 44px;
-        margin: -22px 0 10px;
-        font-size: 1.1rem;
-    }
-
-    .pharmacy-card-name {
-        font-size: 0.95rem;
-    }
-
-    .pharmacy-card-owner {
-        font-size: 0.75rem;
-    }
-
-    .pharmacy-card-info {
-        display: none;
-    }
-
-    .ph-verified-badge {
-        display: none;
+    /* On a single-column phone layout nothing sits beside the card, so the name
+       no longer has to reserve two lines to stay aligned with a neighbour. */
+    .ph-card-name {
+        font-size: 0.98rem;
+        min-height: 0;
     }
 
     .pharmacy-detail-page {
@@ -1034,6 +1152,10 @@
 
 @media (max-width: 400px) {
     .pharmacies-grid {
-        grid-template-columns: 1fr;
+        padding: 14px 12px 24px;
+    }
+
+    .pharmacy-card-actions {
+        gap: 6px;
     }
 }

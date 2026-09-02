@@ -14,11 +14,21 @@
   align-items: center;
 }
 
-.logo {
-  font-size: 1.75rem;
-  font-weight: 700;
+/* The brand lockup itself is styled by MedZoneLogo.css; this anchor only has to
+   stop the global link styles from underlining or recolouring it. */
+.logo,
+.logo-pharmacist {
+  display: inline-flex;
+  align-items: center;
   color: white;
-  letter-spacing: -0.5px;
+  text-decoration: none;
+  transition: opacity 0.18s ease;
+}
+
+.logo:hover,
+.logo-pharmacist:hover {
+  opacity: 0.92;
+  color: white;
 }
 
 /* Authentication Section */
@@ -189,13 +199,6 @@
   align-items: center;
 }
 
-.logo-pharmacist {
-  font-size: 1.75rem;
-  font-weight: 700;
-  color: white;
-  letter-spacing: -0.5px;
-}
-
 .profile-icon-button {
   background: rgba(255, 255, 255, 0.15);
   border: none;
@@ -230,11 +233,6 @@
    RESPONSIVE HEADER
    =========================== */
 @media (max-width: 575px) {
-  .logo,
-  .logo-pharmacist {
-    font-size: 1.35rem;
-  }
-
   .btn-login {
     padding: 5px 12px;
     font-size: 13px;

@@ -157,7 +157,8 @@ function AdminReviews() {
                                             <td>{review.pharmacyId?.pharmacyName || 'Unknown Pharmacy'}</td>
                                             <td>
                                                 <span className="rating-stars">
-                                                    <span className="star-icon filled">{renderStars(review.rating)}</span>
+                                                    {/* renderStars already returns the .star-icons wrapper. */}
+                                                    {renderStars(review.rating)}
                                                     <span className="rating-number">{review.rating}/5</span>
                                                 </span>
                                             </td>

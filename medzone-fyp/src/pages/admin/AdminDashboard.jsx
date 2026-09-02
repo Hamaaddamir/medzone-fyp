@@ -130,33 +130,47 @@ function AdminDashboard() {
         }
     };
 
+
     if (loading) {
-        return <div className="admin-loading">Loading dashboard...</div>;
+        return (
+            <div className="admin-loading">
+                <span className="loading-spinner"></span>
+                Loading dashboard...
+            </div>
+        );
     }
 
     if (error) {
         return (
             <div className="admin-page">
-                <div className="error-message">{error}</div>
+                <div className="error-message">
+                    <i className="bi bi-exclamation-triangle-fill"></i>
+                    {error}
+                </div>
             </div>
         );
     }
 
     return (
         <div className="admin-page">
-            <div className="admin-dashboard-accent"></div>
             <div className="page-header admin-dashboard-header">
-                <h1>Dashboard</h1>
-                <span className="admin-dashboard-date">
-                    {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-                </span>
+                <div>
+                    <h1>Dashboard</h1>
+                    <p>Platform overview for {user?.name || 'the MeDZone team'}</p>
+                </div>
+                <div className="page-header-actions">
+                    <span className="admin-dashboard-date">
+                        <i className="bi bi-calendar3"></i>
+                        {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                    </span>
+                </div>
             </div>
 
             {/* Top Stats Row */}
             <div className="dashboard-stats-grid">
                 <div className="dashboard-stat-card stat-blue">
                     <div className="stat-icon-circle">
-                        <span className="stat-icon-emoji">👥</span>
+                        <i className="bi bi-people-fill" style={{ color: '#2563eb' }}></i>
                     </div>
                     <div className="stat-info">
                         <h3>Total Users</h3>
@@ -167,7 +181,7 @@ function AdminDashboard() {
 
                 <div className="dashboard-stat-card stat-green">
                     <div className="stat-icon-circle">
-                        <span className="stat-icon-emoji">🏥</span>
+                        <i className="bi bi-hospital-fill" style={{ color: '#059669' }}></i>
                     </div>
                     <div className="stat-info">
                         <h3>Total Pharmacies</h3>
@@ -178,14 +192,14 @@ function AdminDashboard() {
 
                 <div className="dashboard-stat-card stat-orange">
                     <div className="stat-icon-circle">
-                        <span className="stat-icon-emoji">🔔</span>
+                        <i className="bi bi-hourglass-split" style={{ color: '#d97706' }}></i>
                     </div>
                     <div className="stat-info">
                         <h3>Pending Approvals</h3>
                         <p className="stat-number">
                             {stats?.pendingApprovals || 0}
                             {stats?.pendingApprovals > 0 && (
-                                <span className="pending-badge">{stats.pendingApprovals}</span>
+                                <span className="pending-badge">Action needed</span>
                             )}
                         </p>
                         <span className="stat-label">Awaiting review</span>
@@ -194,7 +208,7 @@ function AdminDashboard() {
 
                 <div className="dashboard-stat-card stat-purple">
                     <div className="stat-icon-circle">
-                        <span className="stat-icon-emoji">💰</span>
+                        <i className="bi bi-cash-stack" style={{ color: '#7c3aed' }}></i>
                     </div>
                     <div className="stat-info">
                         <h3>Total Revenue</h3>
@@ -205,7 +219,7 @@ function AdminDashboard() {
 
                 <div className="dashboard-stat-card stat-gold">
                     <div className="stat-icon-circle">
-                        <span className="stat-icon-emoji">⭐</span>
+                        <i className="bi bi-star-fill" style={{ color: '#ea580c' }}></i>
                     </div>
                     <div className="stat-info">
                         <h3>Platform Rating</h3>
@@ -239,7 +253,7 @@ function AdminDashboard() {
                             ))
                         ) : (
                             <div className="empty-state">
-                                <div className="empty-icon">📋</div>
+                                <div className="empty-icon"><i className="bi bi-clipboard2"></i></div>
                                 <h3>No Recent Activity</h3>
                                 <p>Actions will appear here as they happen.</p>
                             </div>
@@ -256,20 +270,24 @@ function AdminDashboard() {
                     </div>
                     <div className="quick-actions">
                         <Link to="/admin/pharmacies" className="btn-action btn-action-primary">
-                            <span className="action-icon">🏥</span>
+                            <span className="action-icon"><i className="bi bi-hospital-fill"></i></span>
                             Approve Pharmacies
+                            <i className="bi bi-chevron-right action-arrow"></i>
                         </Link>
                         <Link to="/admin/reviews" className="btn-action btn-action-blue">
-                            <span className="action-icon">⭐</span>
+                            <span className="action-icon"><i className="bi bi-star-fill"></i></span>
                             View Reviews
+                            <i className="bi bi-chevron-right action-arrow"></i>
                         </Link>
                         <Link to="/admin/users" className="btn-action btn-action-indigo">
-                            <span className="action-icon">👥</span>
+                            <span className="action-icon"><i className="bi bi-people-fill"></i></span>
                             Manage Users
+                            <i className="bi bi-chevron-right action-arrow"></i>
                         </Link>
                         <Link to="/admin/payments" className="btn-action btn-action-amber">
-                            <span className="action-icon">💰</span>
+                            <span className="action-icon"><i className="bi bi-credit-card-2-front-fill"></i></span>
                             Track Payments
+                            <i className="bi bi-chevron-right action-arrow"></i>
                         </Link>
                     </div>
                 </div>

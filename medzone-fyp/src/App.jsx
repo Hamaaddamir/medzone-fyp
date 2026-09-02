@@ -35,7 +35,6 @@ import CheckoutPage from "./pages/medzone/CheckoutPage";
 // out of the entry bundle is what holds the main chunk under Vite's size budget.
 const AdminLayout = lazy(() => import("./pages/admin/AdminLayout"));
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
-const AdminStatistics = lazy(() => import("./pages/admin/AdminStatistics"));
 const AdminPharmacies = lazy(() => import("./pages/admin/AdminPharmacies"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
 const AdminReviews = lazy(() => import("./pages/admin/AdminReviews"));
@@ -237,7 +236,10 @@ function AppContent() {
   // prescription scanning. It has no place on a staff screen, so every staff
   // area is listed here. /cashier was missing, which is why the bubble showed up
   // over the till.
-  const hideChatPages = ["/login", "/signup", "/pending-approval", "/rider/signup", "/login-admin", "/admin-login", "/payment-success", "/payment-cancelled"];
+  // /medzone/explore-map is a full-height map: the floating bubble sits on top of
+  // the map controls and the pharmacy list, and there is nothing to ask PharmaBot
+  // on a screen whose whole job is picking a pin.
+  const hideChatPages = ["/login", "/signup", "/pending-approval", "/rider/signup", "/login-admin", "/admin-login", "/payment-success", "/payment-cancelled", "/medzone/explore-map"];
   const staffAreas = ["/pharmacist", "/admin", "/ceo", "/cashier", "/rider"];
   const hideChatWidget = hideChatPages.includes(location.pathname) ||
     staffAreas.some((area) => location.pathname.startsWith(area));
@@ -305,7 +307,6 @@ function AppContent() {
         <Route element={<AdminGuard />}>
           <Route path="/admin" element={<AdminLayout />}>
             <Route path="dashboard" element={<AdminDashboard />} />
-            <Route path="statistics" element={<AdminStatistics />} />
             <Route path="pharmacies" element={<AdminPharmacies />} />
             <Route path="users" element={<AdminUsers />} />
             <Route path="reviews" element={<AdminReviews />} />

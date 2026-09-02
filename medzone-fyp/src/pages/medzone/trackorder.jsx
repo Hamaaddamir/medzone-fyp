@@ -90,6 +90,32 @@ function getProgressWidth(orderStatus, steps = STATUS_STEPS) {
   return `${pct}%`;
 }
 
+// One plain sentence per status, so the header says where the order stands
+// without the customer having to decode the timeline. Pickup orders override the
+// two statuses whose wording would otherwise talk about delivery.
+const STATUS_NOTE = {
+  Pending: "Waiting for the pharmacy to accept your order.",
+  Confirmed: "The pharmacy has accepted your order.",
+  Assigned: "A pharmacy team member has picked up your order.",
+  Preparing: "Your medicines are being packed.",
+  Ready: "Your medicines are being packed.",
+  Dispatched: "Your rider is on the way to you.",
+  Delivered: "Delivered — thanks for ordering with MeDZone.",
+  Rejected: "The pharmacy could not fulfil this order.",
+  ready_for_pickup: "Ready at the counter — collect it whenever suits you.",
+  picked_up: "Collected — thanks for ordering with MeDZone.",
+};
+
+const PICKUP_STATUS_NOTE = {
+  Confirmed: "The pharmacy has accepted your order for collection.",
+  Assigned: "A pharmacy team member is packing your order.",
+};
+
+const statusNote = (order) =>
+  (isPickupOrder(order) && PICKUP_STATUS_NOTE[order.orderStatus]) ||
+  STATUS_NOTE[order.orderStatus] ||
+  "";
+
 function getPaymentBadge(status) {
   const map = { Paid: "payment-paid", COD: "payment-cod", Pending: "payment-pending" };
   return map[status] || "";
@@ -187,10 +213,17 @@ function TrackOrder() {
 
   return (
     <div className="trackorder-page">
-      <h2 className="trackorder-page-title">Track My Orders</h2>
-      <p className="trackorder-subtitle">
-        Monitor your order status in real-time
-      </p>
+      <div className="trackorder-header">
+        <div>
+          <h2 className="trackorder-page-title">Track My Orders</h2>
+          <p className="trackorder-subtitle">Follow every order from the counter to your door</p>
+        </div>
+        {!loading && !error && orders.length > 0 && (
+          <span className="trackorder-count">
+            {orders.length} order{orders.length === 1 ? "" : "s"}
+          </span>
+        )}
+      </div>
 
       {toast && (
         <div className="trackorder-toast">
@@ -222,7 +255,9 @@ function TrackOrder() {
       {!loading && !error && orders.length === 0 && (
         <div className="no-orders">
           <div className="no-orders-icon">📦</div>
-          <p>You haven't placed any orders yet.</p>
+          <h3>No orders yet</h3>
+          <p>Your orders will appear here as soon as you place one.</p>
+          <Link to="/medzone/pharmacies" className="btn-login-link">Browse Pharmacies</Link>
         </div>
       )}
 
@@ -233,11 +268,14 @@ function TrackOrder() {
             const pickup = isPickupOrder(order);
             const steps = stepsFor(order);
             const stepStatus = stepStatusFor(order);
+            const rider = order.riderId && typeof order.riderId === "object" ? order.riderId : null;
+            const riderLive = !pickup && idOf(order.riderId) && CHATTABLE.includes(order.orderStatus);
+            const items = getOrderItems(order);
             return (
               <div className="track-order-card" key={order._id}>
                 {/* Header */}
                 <div className="track-order-card-header">
-                  <div>
+                  <div className="track-order-headline">
                     <div className="track-order-id">Order #{order.orderId}</div>
                     <div className="track-order-date">
                       {new Date(order.createdAt).toLocaleDateString("en-PK", {
@@ -249,29 +287,43 @@ function TrackOrder() {
                     <span className={`badge ${pickup ? "badge-pickup" : "badge-delivery"}`}>
                       {pickup ? "🏪 Pickup" : "🚚 Delivery"}
                     </span>
-                    <span className={`badge ${getStatusBadge(order.orderStatus)}`}>
-                      {labelOf(order.orderStatus)}
-                    </span>
                     <span className={`badge ${getPaymentBadge(order.paymentStatus)}`}>
                       {order.paymentStatus}
                     </span>
                   </div>
                 </div>
 
+                {/* Current status, stated once and prominently, so the customer
+                    never has to read the timeline to know where things stand. */}
+                <div className={`track-status-strip ${getStatusBadge(order.orderStatus)}`}>
+                  <span className="track-status-icon">
+                    {isRejected ? "❌" : STEP_ICONS[order.orderStatus] || "📦"}
+                  </span>
+                  <div className="track-status-text">
+                    <span className="track-status-label">{labelOf(order.orderStatus)}</span>
+                    <span className="track-status-note">{statusNote(order)}</span>
+                  </div>
+                  <span className="track-status-total">Rs. {order.totalAmount}</span>
+                </div>
+
                 {pickup && order.orderStatus === "ready_for_pickup" && (
-                  <div className="pickup-banner">
-                    <span className="pickup-banner-icon">🎉</span>
-                    <span>
-                      Your order is ready! Collect it from{" "}
-                      <strong>{order.pickupAddress || "the pharmacy"}</strong>.
-                    </span>
+                  <div className="track-card-block">
+                    <div className="pickup-banner">
+                      <span className="pickup-banner-icon">🎉</span>
+                      <span>
+                        Your order is ready! Collect it from{" "}
+                        <strong>{order.pickupAddress || "the pharmacy"}</strong>.
+                      </span>
+                    </div>
                   </div>
                 )}
 
                 {pickup && (
-                  <div className="pickup-code">
-                    <div className="pickup-code-id">Order ID: #{order.orderId}</div>
-                    <div className="pickup-code-note">Show this at the counter</div>
+                  <div className="track-card-block">
+                    <div className="pickup-code">
+                      <div className="pickup-code-note">Show this at the counter</div>
+                      <div className="pickup-code-id">#{order.orderId}</div>
+                    </div>
                   </div>
                 )}
 
@@ -311,22 +363,58 @@ function TrackOrder() {
                     for this order, so it is safe to mount for every order.
                     Self-contained on purpose — it moves to the Live Tracking tab
                     in a later batch. */}
-                <DeliveryOtpCard order={order} />
+                <div className="track-card-block track-otp-slot">
+                  <DeliveryOtpCard order={order} />
+                </div>
 
-                {/* Message the rider, while they hold the order. Same migration
-                    reasoning as the OTP card: this is a mount point, not a page. */}
-                {idOf(order.riderId) && CHATTABLE.includes(order.orderStatus) && (
-                  <button
-                    type="button"
-                    className="track-chat-btn"
-                    onClick={() => setChatOrder(order)}
-                  >
-                    <span className="track-chat-icon">💬</span>
-                    Message {order.riderId?.name || "your rider"}
-                    {order.contactShareStatus === "requested" && (
-                      <span className="track-chat-dot" title="Your rider needs an answer" />
-                    )}
-                  </button>
+                {/* Your rider — who is bringing it, and every way to reach them.
+                    Only rendered once a rider actually holds the delivery. */}
+                {riderLive && (
+                  <div className="track-card-block">
+                    <div className="track-section-title">Your Rider</div>
+                    <div className="track-rider-panel">
+                      <div className="track-rider-id">
+                        {rider?.documents?.riderPhoto ? (
+                          <img
+                            className="track-rider-avatar"
+                            src={mediaUrl(rider.documents.riderPhoto)}
+                            alt={rider.name || "Your rider"}
+                          />
+                        ) : (
+                          <div className="track-rider-avatar track-rider-avatar-fallback">
+                            {(rider?.name || "R").trim().charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="track-rider-meta">
+                          <span className="track-rider-name">{rider?.name || "Your rider"}</span>
+                          <span className="track-rider-rating">
+                            ⭐ {(Number(rider?.rating) || 0).toFixed(1)} · MeDZone rider
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="track-rider-actions">
+                        <Link to="/medzone/live-tracking" className="track-rider-btn track-rider-btn-primary">
+                          🗺️ Live tracking
+                        </Link>
+                        <button
+                          type="button"
+                          className="track-rider-btn"
+                          onClick={() => setChatOrder(order)}
+                        >
+                          💬 Message
+                          {order.contactShareStatus === "requested" && (
+                            <span className="track-chat-dot" title="Your rider needs an answer" />
+                          )}
+                        </button>
+                        {rider?.phone && (
+                          <a className="track-rider-btn" href={`tel:${rider.phone}`}>
+                            📞 Call
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 )}
 
                 {/* Rate the delivery. Renders nothing unless the server says the
@@ -336,16 +424,20 @@ function TrackOrder() {
                 {/* Order Details grid */}
                 <div className="track-order-details">
                   <div className="track-detail-group">
-                    <h4>Order Info</h4>
+                    <div className="track-section-title">Order Summary</div>
                     <div className="track-detail-row">
                       <span className="label">Pharmacy</span>
-                      <span>{order.pharmacistId?.pharmacyName || "—"}</span>
+                      <span className="value">{order.pharmacistId?.pharmacyName || "—"}</span>
                     </div>
                     <div className="track-detail-row">
                       <span className="label">Contact</span>
-                      <span>{order.contactNumber || "—"}</span>
+                      <span className="value">{order.contactNumber || "—"}</span>
                     </div>
                     <div className="track-detail-row">
+                      <span className="label">Payment</span>
+                      <span className="value">{order.paymentStatus}</span>
+                    </div>
+                    <div className="track-detail-row track-detail-total">
                       <span className="label">Total</span>
                       <span className="track-total">Rs. {order.totalAmount}</span>
                     </div>
@@ -353,60 +445,67 @@ function TrackOrder() {
 
                   {/* Medicines */}
                   <div className="track-detail-group">
-                    <h4>Medicines</h4>
-                    {getOrderItems(order).map((item, i) => (
-                      <div className="track-med-item" key={item.medicineId || i}>
-                        <span className="track-med-name">
-                          {item.name}
-                          {item.requiresPrescription && (
-                            <span style={{ color: "#dc2626", marginLeft: "6px", fontWeight: 700 }}>Rx</span>
-                          )}
-                        </span>
-                        <span className="track-med-qty">x{item.quantity}</span>
-                        <span className="track-med-price">Rs. {item.unitPrice * item.quantity}</span>
-                      </div>
-                    ))}
+                    <div className="track-section-title">
+                      Medicines <span className="track-section-count">{items.length}</span>
+                    </div>
+                    <div className="track-med-list">
+                      {items.map((item, i) => (
+                        <div className="track-med-item" key={item.medicineId || i}>
+                          <span className="track-med-name">
+                            {item.name}
+                            {item.requiresPrescription && (
+                              <span className="track-med-rx" title="Prescription required">Rx</span>
+                            )}
+                          </span>
+                          <span className="track-med-qty">×{item.quantity}</span>
+                          <span className="track-med-price">Rs. {item.unitPrice * item.quantity}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
-                {/* Prescription */}
-                {order.hasPrescription && (
-                  <div className="track-address">
-                    <h4>Prescription</h4>
-                    <p>
-                      ✅ Prescription uploaded
-                      {order.prescriptionUrl && (
-                        <>
-                          {" — "}
-                          <a href={mediaUrl(order.prescriptionUrl)} target="_blank" rel="noopener noreferrer">
-                            View
-                          </a>
-                        </>
-                      )}
-                    </p>
-                  </div>
-                )}
+                <div className="track-order-details track-order-details-bottom">
+                  {/* Collection point — pickup orders carry no delivery address */}
+                  {pickup ? (
+                    <div className="track-address">
+                      <div className="track-section-title">Collect From</div>
+                      <p>{order.pickupAddress || order.pharmacistId?.pharmacyName || "The pharmacy counter"}</p>
+                    </div>
+                  ) : (
+                    // Coerced: a bare "" would render an empty text node and stop the
+                    // wrapper below from collapsing via :empty.
+                    !!order.deliveryAddress?.street && (
+                      <div className="track-address">
+                        <div className="track-section-title">Delivery Address</div>
+                        <p>
+                          {order.deliveryAddress.street}
+                          {order.deliveryAddress.city ? `, ${order.deliveryAddress.city}` : ""}
+                          {order.deliveryAddress.state ? `, ${order.deliveryAddress.state}` : ""}
+                          {order.deliveryAddress.zipCode ? ` - ${order.deliveryAddress.zipCode}` : ""}
+                        </p>
+                      </div>
+                    )
+                  )}
 
-                {/* Collection point — pickup orders carry no delivery address */}
-                {pickup && (
-                  <div className="track-address">
-                    <h4>Collect From</h4>
-                    <p>{order.pickupAddress || order.pharmacistId?.pharmacyName || "The pharmacy counter"}</p>
-                  </div>
-                )}
-
-                {/* Delivery Address */}
-                {!pickup && order.deliveryAddress?.street && (
-                  <div className="track-address">
-                    <h4>Delivery Address</h4>
-                    <p>
-                      {order.deliveryAddress.street}
-                      {order.deliveryAddress.city ? `, ${order.deliveryAddress.city}` : ""}
-                      {order.deliveryAddress.state ? `, ${order.deliveryAddress.state}` : ""}
-                      {order.deliveryAddress.zipCode ? ` - ${order.deliveryAddress.zipCode}` : ""}
-                    </p>
-                  </div>
-                )}
+                  {/* Prescription */}
+                  {order.hasPrescription && (
+                    <div className="track-address">
+                      <div className="track-section-title">Prescription</div>
+                      <p>
+                        ✅ Prescription uploaded
+                        {order.prescriptionUrl && (
+                          <>
+                            {" — "}
+                            <a href={mediaUrl(order.prescriptionUrl)} target="_blank" rel="noopener noreferrer">
+                              View
+                            </a>
+                          </>
+                        )}
+                      </p>
+                    </div>
+                  )}
+                </div>
               </div>
             );
           })}

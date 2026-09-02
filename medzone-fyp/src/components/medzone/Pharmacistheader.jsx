@@ -1,6 +1,7 @@
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
+import MedZoneLogo from "./MedZoneLogo";
 import "./header.css";
 
 function PharmacistHeader() {
@@ -46,7 +47,9 @@ function PharmacistHeader() {
 
       {/* Center: Logo */}
       <div className="header-center">
-        <div className="logo-pharmacist">MeDZone</div>
+        <div className="logo-pharmacist">
+          <MedZoneLogo tone="light" size="md" />
+        </div>
       </div>
 
       {/* Right: Profile/Logout Icon */}

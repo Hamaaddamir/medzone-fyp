@@ -503,7 +503,7 @@ function WeeklySettlement() {
                                         </div>
                                         <div style={{ textAlign: 'right', flexShrink: 0 }}>
                                             <div style={{ fontWeight: 700 }}>{money(o.totalAmount)}</div>
-                                            <span className={`badge ${o.paymentMethod === 'cod' ? 'pending' : 'approved'}`} style={{ marginTop: 3, display: 'inline-block' }}>
+                                            <span className={`badge ${o.paymentMethod === 'cod' ? 'pending' : 'approved'}`} style={{ marginTop: 3 }}>
                                                 {o.paymentMethod === 'cod' ? 'COD' : 'Online'}
                                             </span>
                                         </div>

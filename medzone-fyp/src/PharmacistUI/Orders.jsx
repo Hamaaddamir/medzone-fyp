@@ -19,6 +19,18 @@ const MANAGER_QUICK = [
   { icon: '↩️', label: 'Bring it back', text: 'Please bring the order back to the pharmacy.' },
 ];
 
+// Status tiles above the filter bar. Each `key` is a real value of the status
+// dropdown, so clicking a tile is exactly the same action as picking it there —
+// no second filtering path.
+const SUMMARY_TILES = [
+  { key: 'All', label: 'All Orders', icon: 'bi-inboxes', tone: 'slate', match: [] },
+  { key: 'Pending', label: 'Pending', icon: 'bi-hourglass-split', tone: 'amber', match: ['Pending'] },
+  { key: 'Confirmed', label: 'Confirmed', icon: 'bi-check2-circle', tone: 'blue', match: ['Confirmed'] },
+  { key: 'Preparing', label: 'Preparing', icon: 'bi-box-seam', tone: 'amber', match: ['Preparing'] },
+  { key: 'Ready', label: 'Ready', icon: 'bi-bag-check', tone: 'green', match: ['Ready'] },
+  { key: 'Dispatched', label: 'Out for Delivery', icon: 'bi-truck', tone: 'indigo', match: ['Dispatched'] },
+];
+
 function Orders() {
   const [orders, setOrders] = useState([]);
   const [filteredOrders, setFilteredOrders] = useState([]);
@@ -757,224 +769,275 @@ function Orders() {
     return null;
   };
 
-  // Bootstrap order ticket card
-  const renderOrderCard = (order) => (
-    <div key={order._id} className={`card order-card mb-3 ${getCardAccent(order.orderStatus)}`}>
-      {/* Card Header */}
-      <div className="card-header order-card-header d-flex justify-content-between align-items-center">
-        <span className="order-id-wrap">
-          <span className="order-id-prefix">Order #</span>
-          <span className="order-id-value">{order.orderId}</span>
-        </span>
-        <div className="d-flex gap-2">
-          <span className={`badge rounded-pill ${getOrderTypeBadge(order).cls}`}>
-            <span className="badge-dot" style={{ background: getOrderTypeBadge(order).dot }}></span>
-            {getOrderTypeBadge(order).label}
-          </span>
-          <span className={`badge rounded-pill ${getStatusBadge(order.orderStatus)}`}>
-            <span className="badge-dot" style={{ background: getStatusDot(order.orderStatus) }}></span>
-            {statusLabel(order.orderStatus)}
-          </span>
-          <span className={`badge rounded-pill ${getPaymentBadge(order.paymentStatus)}`}>
-            <span className="badge-dot" style={{ background: getPaymentDot(order.paymentStatus) }}></span>
-            {order.paymentStatus}
-          </span>
-          {orderHasPrescription(order) && (
-            <span className="badge rounded-pill" style={{ background: '#fee2e2', color: '#991b1b' }}>
-              <i className="bi bi-file-earmark-medical me-1"></i>Rx
+  // Order ticket card. Grouped top-to-bottom the way a manager reads one:
+  // who/what/how much → who is handling it → what is in the bag → where it goes
+  // → what to do next.
+  const renderOrderCard = (order) => {
+    const items = getOrderItems(order);
+    const itemCount = items.reduce((sum, i) => sum + (i.quantity || 0), 0);
+    const typeBadge = getOrderTypeBadge(order);
+    const handler = getHandlerName(order);
+
+    return (
+      <div key={order._id} className={`order-card ${getCardAccent(order.orderStatus)}`}>
+        {/* Card Header */}
+        <div className="order-card-header">
+          <div className="order-head-left">
+            <span className="order-id-wrap">
+              <span className="order-id-prefix">Order</span>
+              <span className="order-id-value">#{order.orderId}</span>
             </span>
-          )}
-        </div>
-      </div>
-
-      {/* Card Body */}
-      <div className="card-body order-card-body">
-        {/* Who is handling this order */}
-        <div className="handler-row">
-          <i className={`bi ${order.orderType === 'walkin' ? 'bi-cash-coin' : 'bi-person-badge'} me-1`}></i>
-          {order.orderType === 'walkin' ? 'Sold by: ' : 'Assigned to: '}
-          <strong className={getHandlerName(order) ? '' : 'handler-none'}>
-            {getHandlerName(order) || 'Not assigned'}
-          </strong>
-        </div>
-
-        {/* Who is carrying it. Only shown once a rider is involved, so pickup and
-            walk-in cards are unchanged. */}
-        {riderOf(order) && (
-          <div className="rider-row">
-            <i className="bi bi-scooter"></i>
-            Rider: <span className="rider-name">{getAssignedRiderName(order)}</span>
-            {!order.riderAcceptedAt && order.orderStatus === 'Ready' && (
-              <span className="rider-pending">· awaiting acceptance</span>
-            )}
-            {order.orderStatus === 'Dispatched' && order.otpVerified && (
-              <span className="rider-pending">· code verified</span>
-            )}
-            {/* The rider's thread for this delivery. Only offered while they hold
-                the order — the server refuses the thread otherwise, so a button
-                here would only produce an error. */}
-            {RIDER_CHATTABLE.includes(order.orderStatus) && order.riderAcceptedAt && (
-              <button
-                type="button"
-                className="btn-rider-chat"
-                title={`Message ${getAssignedRiderName(order)}`}
-                onClick={() => setChatOrder(order)}
-              >
-                <i className="bi bi-chat-dots-fill"></i> Chat
-              </button>
-            )}
+            <span className="order-head-time">
+              <i className="bi bi-calendar3"></i> {formatDate(order.createdAt)}
+            </span>
           </div>
-        )}
-
-        {/* Mini Stat Grid */}
-        <div className="stat-grid">
-          <div className="stat-box">
-            <span className="stat-icon" style={{ color: '#6b7280' }}>👤</span>
-            <div className="stat-label">Customer</div>
-            <div className="stat-value text-truncate">{order.customerName}</div>
-          </div>
-          <div className="stat-box">
-            <span className="stat-icon" style={{ color: '#3b82f6' }}>📞</span>
-            <div className="stat-label">Contact</div>
-            <div className="stat-value text-truncate">{order.contactNumber || 'N/A'}</div>
-          </div>
-          <div className="stat-box">
-            <span className="stat-icon" style={{ color: '#059669' }}>💰</span>
-            <div className="stat-label">Total</div>
-            <div className="stat-value total">Rs. {order.totalAmount}</div>
-          </div>
-          <div className="stat-box">
-            <span className="stat-icon" style={{ color: '#8b5cf6' }}>📅</span>
-            <div className="stat-label">Date</div>
-            <div className="stat-value">{formatDate(order.createdAt)}</div>
-          </div>
-        </div>
-
-        {/* Order Items */}
-        <div className="card-section">
-          <div className="section-header">
-            <span>🛒</span> Order Items
-          </div>
-          {getOrderItems(order).map((item, index) => (
-            <div key={item.medicineId || index} className="medicine-row">
-              <div className="d-flex align-items-center gap-2">
-                <span className="medicine-icon">💊</span>
-                <div>
-                  <div className="medicine-name">
-                    {item.name}
-                    {item.requiresPrescription && (
-                      <span title="Prescription required" style={{ color: '#dc2626', marginLeft: '6px', fontWeight: 700 }}>Rx</span>
-                    )}
-                  </div>
-                  <div className="medicine-price">Rs. {item.unitPrice} each</div>
-                </div>
-              </div>
-              <span className="medicine-qty">×{item.quantity}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Prescription */}
-        {order.prescriptionUrl && (
-          <div className="card-section">
-            <div className="section-header">
-              <span>📄</span> Prescription
-            </div>
-            <button
-              type="button"
-              className="btn-gradient"
-              style={{ background: 'linear-gradient(135deg,#dc2626,#ef4444)' }}
-              onClick={() => openPrescriptionViewer(order)}
-            >
-              <i className="bi bi-file-earmark-medical me-1"></i> View Prescription
-            </button>
-          </div>
-        )}
-
-        {/* Collection point / Delivery Address. A pickup order carries no
-            deliveryAddress at all, so it gets its own section rather than
-            rendering "undefined, undefined - undefined". */}
-        {isPickup(order) ? (
-          <div className="card-section">
-            <div className="section-header">
-              <span>🏪</span> Pickup Location
-            </div>
-            <div className="address-box">
-              <span className="address-pin">🏪</span>
-              <span className="address-text">
-                Collect from: {order.pickupAddress || 'the pharmacy counter'}
+          <div className="order-badge-row">
+            <span className={`badge rounded-pill ${typeBadge.cls}`}>
+              <span className="badge-dot" style={{ background: typeBadge.dot }}></span>
+              {typeBadge.label}
+            </span>
+            <span className={`badge rounded-pill ${getStatusBadge(order.orderStatus)}`}>
+              <span className="badge-dot" style={{ background: getStatusDot(order.orderStatus) }}></span>
+              {statusLabel(order.orderStatus)}
+            </span>
+            <span className={`badge rounded-pill ${getPaymentBadge(order.paymentStatus)}`}>
+              <span className="badge-dot" style={{ background: getPaymentDot(order.paymentStatus) }}></span>
+              {order.paymentStatus}
+            </span>
+            {orderHasPrescription(order) && (
+              <span className="badge rounded-pill badge-rx-pill">
+                <i className="bi bi-file-earmark-medical"></i> Rx
               </span>
+            )}
+          </div>
+        </div>
+
+        {/* Card Body */}
+        <div className="order-card-body">
+          {/* Customer / contact / total */}
+          <div className="stat-grid">
+            <div className="stat-box">
+              <div className="stat-label"><i className="bi bi-person"></i> Customer</div>
+              <div className="stat-value text-truncate">{order.customerName}</div>
+            </div>
+            <div className="stat-box">
+              <div className="stat-label"><i className="bi bi-telephone"></i> Contact</div>
+              <div className="stat-value text-truncate">{order.contactNumber || 'N/A'}</div>
+            </div>
+            <div className="stat-box">
+              <div className="stat-label"><i className="bi bi-bag"></i> Items</div>
+              <div className="stat-value">{itemCount} item{itemCount === 1 ? '' : 's'}</div>
+            </div>
+            <div className="stat-box stat-box-total">
+              <div className="stat-label"><i className="bi bi-cash-coin"></i> Total</div>
+              <div className="stat-value total">Rs. {order.totalAmount}</div>
             </div>
           </div>
-        ) : (
-          <div className="card-section">
-            <div className="section-header">
-              <span>📍</span> Delivery Address
-            </div>
-            {order.deliveryAddress?.street ? (
-              <div className="address-box">
-                <span className="address-pin">📍</span>
-                <span className="address-text">
-                  {order.deliveryAddress.street}, {order.deliveryAddress.city},{' '}
-                  {order.deliveryAddress.state} - {order.deliveryAddress.zipCode}
+
+          {/* Who is handling this order — cashier and, for deliveries, rider */}
+          <div className="assignment-strip">
+            <div className="assignment-item">
+              <span className="assignment-icon">
+                <i className={`bi ${order.orderType === 'walkin' ? 'bi-cash-coin' : 'bi-person-badge'}`}></i>
+              </span>
+              <div className="assignment-text">
+                <span className="assignment-label">{order.orderType === 'walkin' ? 'Sold by' : 'Cashier'}</span>
+                <span className={`assignment-value ${handler ? '' : 'is-none'}`}>
+                  {handler || 'Not assigned'}
                 </span>
               </div>
-            ) : (
-              <div className="address-box">
-                <span className="address-pin">📍</span>
-                <span className="address-text">No delivery address provided</span>
+            </div>
+
+            {riderOf(order) && (
+              <div className="assignment-item">
+                <span className="assignment-icon assignment-icon-rider">
+                  <i className="bi bi-scooter"></i>
+                </span>
+                <div className="assignment-text">
+                  <span className="assignment-label">Rider</span>
+                  <span className="assignment-value">
+                    {getAssignedRiderName(order)}
+                    {!order.riderAcceptedAt && order.orderStatus === 'Ready' && (
+                      <span className="rider-pending">· awaiting acceptance</span>
+                    )}
+                    {order.orderStatus === 'Dispatched' && order.otpVerified && (
+                      <span className="rider-verified">· code verified</span>
+                    )}
+                  </span>
+                </div>
+                {/* The rider's thread for this delivery. Only offered while they
+                    hold the order — the server refuses the thread otherwise, so a
+                    button here would only produce an error. */}
+                {RIDER_CHATTABLE.includes(order.orderStatus) && order.riderAcceptedAt && (
+                  <button
+                    type="button"
+                    className="btn-rider-chat"
+                    title={`Message ${getAssignedRiderName(order)}`}
+                    onClick={() => setChatOrder(order)}
+                  >
+                    <i className="bi bi-chat-dots-fill"></i> Chat
+                  </button>
+                )}
               </div>
             )}
           </div>
-        )}
-      </div>
 
-      {/* Action Footer */}
-      <div className="card-footer-bar">
-        {renderOrderActions(order)}
+          {/* Order Items */}
+          <div className="card-section">
+            <div className="section-header">
+              <i className="bi bi-basket2"></i> Order Items
+              <span className="section-count">{items.length}</span>
+            </div>
+            <div className="medicine-list">
+              {items.map((item, index) => (
+                <div key={item.medicineId || index} className="medicine-row">
+                  <div className="medicine-main">
+                    <div className="medicine-name">
+                      {item.name}
+                      {item.requiresPrescription && (
+                        <span className="medicine-rx" title="Prescription required">Rx</span>
+                      )}
+                    </div>
+                    <div className="medicine-price">Rs. {item.unitPrice} each</div>
+                  </div>
+                  <span className="medicine-qty">×{item.quantity}</span>
+                  <span className="medicine-line-total">Rs. {item.unitPrice * item.quantity}</span>
+                </div>
+              ))}
+            </div>
+            <div className="medicine-total-row">
+              <span>Order total</span>
+              <strong>Rs. {order.totalAmount}</strong>
+            </div>
+          </div>
+
+          <div className="order-detail-grid">
+            {/* Collection point / Delivery Address. A pickup order carries no
+                deliveryAddress at all, so it gets its own section rather than
+                rendering "undefined, undefined - undefined". */}
+            {isPickup(order) ? (
+              <div className="card-section">
+                <div className="section-header">
+                  <i className="bi bi-shop"></i> Pickup Location
+                </div>
+                <div className="address-box">
+                  <span className="address-pin"><i className="bi bi-geo-alt-fill"></i></span>
+                  <span className="address-text">
+                    Collect from: {order.pickupAddress || 'the pharmacy counter'}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="card-section">
+                <div className="section-header">
+                  <i className="bi bi-geo-alt"></i> Delivery Address
+                </div>
+                {order.deliveryAddress?.street ? (
+                  <div className="address-box">
+                    <span className="address-pin"><i className="bi bi-geo-alt-fill"></i></span>
+                    <span className="address-text">
+                      {order.deliveryAddress.street}, {order.deliveryAddress.city},{' '}
+                      {order.deliveryAddress.state} - {order.deliveryAddress.zipCode}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="address-box address-box-empty">
+                    <span className="address-pin"><i className="bi bi-geo-alt"></i></span>
+                    <span className="address-text">No delivery address provided</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Prescription */}
+            {order.prescriptionUrl && (
+              <div className="card-section">
+                <div className="section-header">
+                  <i className="bi bi-file-earmark-medical"></i> Prescription
+                </div>
+                <button
+                  type="button"
+                  className="btn-view-rx"
+                  onClick={() => openPrescriptionViewer(order)}
+                >
+                  <i className="bi bi-eye"></i> View Prescription
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Action Footer */}
+        <div className="card-footer-bar">
+          {renderOrderActions(order)}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="orders-page">
       {/* ── Page Header ── */}
       <div className="orders-header-bar">
-        <div className="d-flex align-items-center gap-2">
+        <div className="orders-header-main">
           <div className="orders-header-icon">
             <i className="bi bi-clipboard2-check"></i>
           </div>
           <div>
-            <h4 className="orders-title mb-0">Manage Orders</h4>
-            <small className="orders-subtitle">View, accept, reject and track customer orders</small>
+            <h4 className="orders-title">Manage Orders</h4>
+            <p className="orders-subtitle">View, accept, reject and track customer orders</p>
           </div>
         </div>
-        <div className="orders-accent"></div>
+        <button type="button" className="orders-refresh-btn" onClick={fetchOrders} disabled={loading}>
+          <i className="bi bi-arrow-clockwise"></i> Refresh
+        </button>
       </div>
 
       <div className="orders-content">
         {error && (
-          <div className="alert alert-danger py-2 small mb-3">
-            {error}
+          <div className="orders-alert orders-alert-error">
+            <i className="bi bi-exclamation-triangle-fill"></i>
+            <span>{error}</span>
           </div>
         )}
 
         {toast && (
-          <div className="alert alert-success py-2 small mb-3 d-flex align-items-center gap-2">
+          <div className="orders-alert orders-alert-success">
             <i className="bi bi-bell-fill"></i>
             <span>{toast}</span>
           </div>
         )}
 
+        {/* ── Live counts. Each tile sets the status filter this page already
+            has — a shortcut into the same dropdown, not a second filter. ── */}
+        <div className="orders-summary">
+          {SUMMARY_TILES.map((tile) => {
+            const count = tile.key === 'All'
+              ? orders.length
+              : orders.filter((o) => tile.match.includes(o.orderStatus)).length;
+            return (
+              <button
+                key={tile.key}
+                type="button"
+                className={`orders-summary-tile ${statusFilter === tile.key ? 'active' : ''} tone-${tile.tone}`}
+                onClick={() => setStatusFilter(tile.key)}
+              >
+                <span className="summary-icon"><i className={`bi ${tile.icon}`}></i></span>
+                <span className="summary-body">
+                  <span className="summary-count">{count}</span>
+                  <span className="summary-label">{tile.label}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* ── Filter Bar ── */}
         <div className="filter-bar">
-          <div className="filter-header">
-            <i className="bi bi-funnel"></i> Filters
-          </div>
           <div className="filter-row">
             <div className="filter-group">
               <label htmlFor="statusFilter" className="filter-label">
-                Order Status
+                <i className="bi bi-funnel"></i> Order Status
               </label>
               <div className="filter-select-wrapper">
                 <select
@@ -994,7 +1057,7 @@ function Orders() {
 
             <div className="filter-group">
               <label htmlFor="paymentFilter" className="filter-label">
-                Payment Status
+                <i className="bi bi-credit-card"></i> Payment Status
               </label>
               <div className="filter-select-wrapper">
                 <select
@@ -1011,14 +1074,19 @@ function Orders() {
             </div>
           </div>
 
-          {hasActiveFilters && (
-            <button
-              onClick={clearFilters}
-              className="clear-btn"
-            >
-              <i className="bi bi-x-circle me-1"></i> Clear Filters
-            </button>
-          )}
+          <div className="filter-foot">
+            <span className="filter-result-count">
+              <strong>{filteredOrders.length}</strong> of {orders.length} orders
+            </span>
+            {hasActiveFilters && (
+              <button
+                onClick={clearFilters}
+                className="clear-btn"
+              >
+                <i className="bi bi-x-circle"></i> Clear Filters
+              </button>
+            )}
+          </div>
         </div>
 
         {/* ── Content ── */}
@@ -1120,7 +1188,7 @@ function Orders() {
       {/* ── Scoped CSS overrides ── */}
       <style>{`
         .orders-page {
-          background: #f0f2f5;
+          background: #f1f5f9;
           min-height: 100vh;
           overflow-x: hidden;
           max-width: 1200px;
@@ -1131,18 +1199,30 @@ function Orders() {
         /* ── Page Header ── */
         .orders-header-bar {
           background: #ffffff;
-          border-bottom: 1px solid #e8eaed;
-          padding: 20px 24px;
+          border-bottom: 1px solid #e5e7eb;
+          padding: 18px 24px;
           margin-bottom: 20px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 14px;
+          flex-wrap: wrap;
+        }
+
+        .orders-header-main {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          min-width: 0;
         }
 
         .orders-header-icon {
-          width: 40px;
-          height: 40px;
-          border-radius: 10px;
+          width: 42px;
+          height: 42px;
+          border-radius: 12px;
           background: #ecfdf5;
           color: #059669;
-          font-size: 20px;
+          font-size: 19px;
           display: flex;
           align-items: center;
           justify-content: center;
@@ -1150,54 +1230,158 @@ function Orders() {
         }
 
         .orders-title {
-          font-size: 22px;
-          font-weight: 700;
-          color: #111827;
+          font-size: 20px;
+          font-weight: 800;
+          color: #0f172a;
+          margin: 0;
+          letter-spacing: -0.3px;
         }
 
         .orders-subtitle {
-          font-size: 13px;
-          color: #6b7280;
+          font-size: 12.5px;
+          color: #64748b;
+          margin: 2px 0 0;
         }
 
-        .orders-accent {
-          width: 40px;
-          height: 3px;
-          background: #10b981;
-          border-radius: 2px;
-          margin-top: 8px;
+        .orders-refresh-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          padding: 9px 15px;
+          background: #fff;
+          border: 1px solid #e5e7eb;
+          border-radius: 10px;
+          color: #334155;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.16s ease;
         }
+
+        .orders-refresh-btn:hover:not(:disabled) {
+          border-color: #10b981;
+          color: #047857;
+          background: #f0fdf4;
+        }
+
+        .orders-refresh-btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
         .orders-content {
-          padding: 0 24px 24px 24px;
+          padding: 0 24px 28px 24px;
+        }
+
+        /* ── Alerts ── */
+        .orders-alert {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          padding: 11px 15px;
+          border-radius: 11px;
+          font-size: 13px;
+          font-weight: 500;
+          margin-bottom: 14px;
+        }
+
+        .orders-alert-error {
+          background: #fef2f2;
+          border: 1px solid #fecaca;
+          color: #991b1b;
+        }
+
+        .orders-alert-success {
+          background: #ecfdf5;
+          border: 1px solid #a7f3d0;
+          color: #065f46;
+        }
+
+        /* ── Status summary tiles ── */
+        .orders-summary {
+          display: grid;
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+          gap: 10px;
+          margin-bottom: 16px;
+        }
+
+        .orders-summary-tile {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 12px 14px;
+          background: #fff;
+          border: 1px solid #e5e7eb;
+          border-radius: 12px;
+          cursor: pointer;
+          text-align: left;
+          transition: all 0.16s ease;
+          box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+          min-width: 0;
+        }
+
+        .orders-summary-tile:hover {
+          border-color: #cbd5e1;
+          transform: translateY(-1px);
+        }
+
+        .orders-summary-tile.active {
+          border-color: #10b981;
+          box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
+        }
+
+        .summary-icon {
+          width: 32px;
+          height: 32px;
+          border-radius: 9px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 14px;
+          flex-shrink: 0;
+        }
+
+        .tone-slate .summary-icon { background: #f1f5f9; color: #475569; }
+        .tone-amber .summary-icon { background: #fef3c7; color: #b45309; }
+        .tone-blue .summary-icon { background: #dbeafe; color: #1d4ed8; }
+        .tone-green .summary-icon { background: #d1fae5; color: #047857; }
+        .tone-indigo .summary-icon { background: #e0e7ff; color: #4338ca; }
+
+        .summary-body {
+          display: flex;
+          flex-direction: column;
+          min-width: 0;
+        }
+
+        .summary-count {
+          font-size: 18px;
+          font-weight: 800;
+          color: #0f172a;
+          line-height: 1.15;
+        }
+
+        .summary-label {
+          font-size: 11px;
+          font-weight: 600;
+          color: #94a3b8;
+          text-transform: uppercase;
+          letter-spacing: 0.4px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
 
         /* ── Filter Bar ── */
         .filter-bar {
           background: white;
-          border: 1px solid #e2e8f0;
-          border-radius: 16px;
-          padding: 20px 24px;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-          margin-bottom: 20px;
-        }
-
-        .filter-header {
-          font-size: 11px;
-          font-weight: 700;
-          color: #94a3b8;
-          text-transform: uppercase;
-          letter-spacing: 1px;
-          margin-bottom: 16px;
-          display: flex;
-          align-items: center;
-          gap: 8px;
+          border: 1px solid #e5e7eb;
+          border-radius: 14px;
+          padding: 16px 18px;
+          box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+          margin-bottom: 18px;
         }
 
         .filter-row {
           display: grid;
           grid-template-columns: 1fr 1fr;
-          gap: 16px;
+          gap: 14px;
         }
 
         .filter-group {
@@ -1207,9 +1391,11 @@ function Orders() {
         }
 
         .filter-label {
-          font-size: 13px;
-          font-weight: 600;
-          color: #475569;
+          font-size: 11px;
+          font-weight: 700;
+          color: #94a3b8;
+          text-transform: uppercase;
+          letter-spacing: 0.6px;
           display: flex;
           align-items: center;
           gap: 6px;
@@ -1223,13 +1409,13 @@ function Orders() {
           appearance: none;
           -webkit-appearance: none;
           width: 100%;
-          height: 44px;
-          padding: 0 40px 0 14px;
-          font-size: 14px;
+          height: 42px;
+          padding: 0 38px 0 13px;
+          font-size: 13.5px;
           font-weight: 500;
           color: #1e293b;
           background: #f8fafc;
-          border: 1px solid #e2e8f0;
+          border: 1px solid #e5e7eb;
           border-radius: 10px;
           cursor: pointer;
           transition: all 0.15s ease;
@@ -1254,19 +1440,39 @@ function Orders() {
           right: 14px;
           top: 50%;
           transform: translateY(-50%);
-          font-size: 10px;
-          color: #64748b;
+          font-size: 9px;
+          color: #94a3b8;
           pointer-events: none;
         }
 
+        .filter-foot {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          flex-wrap: wrap;
+          margin-top: 14px;
+          padding-top: 12px;
+          border-top: 1px solid #f1f5f9;
+        }
+
+        .filter-result-count {
+          font-size: 12.5px;
+          color: #64748b;
+        }
+
+        .filter-result-count strong { color: #0f172a; }
+
         .clear-btn {
-          margin-top: 16px;
-          padding: 8px 16px;
-          font-size: 13px;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 14px;
+          font-size: 12.5px;
           font-weight: 600;
           color: #64748b;
           background: transparent;
-          border: 1px solid #e2e8f0;
+          border: 1px solid #e5e7eb;
           border-radius: 8px;
           cursor: pointer;
           transition: all 0.15s ease;
@@ -1278,19 +1484,20 @@ function Orders() {
           border-color: #cbd5e1;
         }
 
-        /* ── Order Card Shell (unchanged) ── */
+        /* ── Order Card Shell ── */
         .order-card {
           background: #ffffff;
-          border: 1px solid #e8eaed;
-          border-radius: 12px;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
-          transition: transform 0.15s ease, box-shadow 0.15s ease;
+          border: 1px solid #e5e7eb;
+          border-radius: 14px;
+          box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+          transition: box-shadow 0.16s ease;
           overflow: hidden;
+          margin-bottom: 16px;
+          padding: 0;
         }
 
         .order-card:hover {
-          transform: translateY(-2px);
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+          box-shadow: 0 8px 22px rgba(16, 24, 40, 0.09);
         }
 
         .order-card.pending { border-left: 4px solid #f59e0b; }
@@ -1306,36 +1513,72 @@ function Orders() {
 
         /* ── Card Header ── */
         .order-card-header {
-          padding: 12px 16px;
-          border-bottom: 1px solid #f3f4f6;
-          background: #fafbfc;
+          padding: 13px 18px;
+          border-bottom: 1px solid #f1f5f9;
+          background: #fcfdfe;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+
+        .order-head-left {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+          min-width: 0;
         }
 
         .order-id-wrap {
           display: inline-flex;
           align-items: baseline;
-          gap: 4px;
+          gap: 5px;
         }
 
         .order-id-prefix {
-          font-size: 12px;
-          color: #9ca3af;
+          font-size: 11px;
+          color: #94a3b8;
+          text-transform: uppercase;
+          letter-spacing: 0.6px;
+          font-weight: 700;
         }
 
         .order-id-value {
           font-family: 'SF Mono', Monaco, monospace;
           font-size: 14px;
-          color: #374151;
-          font-weight: 600;
+          color: #0f172a;
+          font-weight: 700;
+        }
+
+        .order-head-time {
+          font-size: 12px;
+          color: #94a3b8;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+        }
+
+        .order-badge-row {
+          display: flex;
+          gap: 6px;
+          flex-wrap: wrap;
+          justify-content: flex-end;
         }
 
         .badge {
           font-weight: 600;
-          padding: 0.35em 0.65em;
-          font-size: 0.75em;
+          padding: 0.35em 0.7em;
+          font-size: 0.72rem;
           display: inline-flex;
           align-items: center;
           gap: 5px;
+        }
+
+        .badge-rx-pill {
+          background: #fee2e2;
+          color: #991b1b;
         }
 
         .badge-dot {
@@ -1348,195 +1591,366 @@ function Orders() {
 
         /* ── Card Body ── */
         .order-card-body {
-          padding: 16px;
+          padding: 16px 18px;
         }
 
         /* ── Mini Stat Grid ── */
         .stat-grid {
           display: grid;
-          grid-template-columns: repeat(4, 1fr);
-          gap: 12px;
-          margin-bottom: 16px;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 10px;
+          margin-bottom: 14px;
         }
 
         .stat-box {
-          background: #f8fafc !important;
-          border: 1px solid #cbd5e1 !important;
+          background: #f8fafc;
+          border: 1px solid #eef2f7;
           border-radius: 10px;
-          padding: 14px 16px;
+          padding: 11px 13px;
           min-width: 0;
         }
 
-        .stat-icon {
-          color: #475569 !important;
-          font-size: 18px !important;
-          margin-bottom: 6px !important;
-          display: block !important;
+        .stat-box.stat-box-total {
+          background: #f0fdf4;
+          border-color: #bbf7d0;
         }
 
         .stat-label {
-          color: #334155 !important;
-          font-size: 11px !important;
+          color: #94a3b8 !important;
+          font-size: 10.5px !important;
           text-transform: uppercase !important;
-          letter-spacing: 0.5px !important;
+          letter-spacing: 0.6px !important;
           margin-bottom: 4px !important;
-          display: block !important;
-          font-weight: 500 !important;
+          display: flex !important;
+          align-items: center;
+          gap: 5px;
+          font-weight: 700 !important;
         }
 
         .stat-value {
           color: #0f172a !important;
-          font-size: 15px !important;
+          font-size: 14px !important;
           font-weight: 700 !important;
           display: block !important;
         }
 
         .stat-value.total {
-          color: #059669 !important;
-          font-size: 18px !important;
+          color: #047857 !important;
+          font-size: 16px !important;
         }
 
-        /* Force dark text inside stat boxes regardless of inherited white */
-        .stat-box * {
-          color: inherit !important;
+        /* ── Assignment strip ── */
+        .assignment-strip {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+          gap: 10px;
+          margin-bottom: 16px;
         }
-        .stat-box .stat-label { color: #334155 !important; }
-        .stat-box .stat-value { color: #0f172a !important; }
-        .stat-box .stat-value.total { color: #059669 !important; }
+
+        .assignment-item {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          background: #ffffff;
+          border: 1px solid #e5e7eb;
+          border-radius: 10px;
+          padding: 9px 12px;
+          min-width: 0;
+        }
+
+        .assignment-icon {
+          width: 30px;
+          height: 30px;
+          border-radius: 9px;
+          background: #eef2ff;
+          color: #4338ca;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 13px;
+          flex-shrink: 0;
+        }
+
+        .assignment-icon-rider {
+          background: #ecfdf5;
+          color: #047857;
+        }
+
+        .assignment-text {
+          display: flex;
+          flex-direction: column;
+          min-width: 0;
+        }
+
+        .assignment-label {
+          font-size: 10.5px;
+          font-weight: 700;
+          color: #94a3b8;
+          text-transform: uppercase;
+          letter-spacing: 0.6px;
+        }
+
+        .assignment-value {
+          font-size: 13px;
+          font-weight: 700;
+          color: #0f172a;
+          word-break: break-word;
+        }
+
+        .assignment-value.is-none {
+          color: #94a3b8;
+          font-weight: 600;
+        }
+
+        .rider-pending { color: #b45309; font-weight: 600; font-size: 11.5px; margin-left: 4px; }
+        .rider-verified { color: #047857; font-weight: 600; font-size: 11.5px; margin-left: 4px; }
+
+        /* Chat with the rider carrying this order. */
+        .btn-rider-chat {
+          margin-left: auto;
+          background: #ecfdf5;
+          border: 1px solid #a7f3d0;
+          color: #065f46;
+          border-radius: 8px;
+          padding: 5px 11px;
+          font-size: 11.5px;
+          font-weight: 700;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          transition: background 0.15s ease;
+          flex-shrink: 0;
+        }
+
+        .btn-rider-chat:hover { background: #d1fae5; }
 
         /* ── Sections ── */
         .card-section {
           margin-bottom: 16px;
+          min-width: 0;
         }
 
+        .card-section:last-child { margin-bottom: 0; }
+
         .section-header {
-          font-size: 13px;
+          font-size: 11px;
           font-weight: 700;
-          color: #1e293b;
-          margin-bottom: 12px;
+          color: #94a3b8;
+          margin-bottom: 9px;
           display: flex;
           align-items: center;
-          gap: 8px;
+          gap: 7px;
+          text-transform: uppercase;
+          letter-spacing: 0.6px;
+        }
+
+        .section-count {
+          background: #f1f5f9;
+          color: #475569;
+          border-radius: 999px;
+          padding: 1px 8px;
+          font-size: 10.5px;
+          font-weight: 700;
+          letter-spacing: 0;
+        }
+
+        /* Address and prescription sit side by side when there is room. */
+        .order-detail-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+          gap: 14px;
         }
 
         /* ── Medicine Rows ── */
+        .medicine-list {
+          border: 1px solid #eef2f7;
+          border-radius: 10px;
+          overflow: hidden;
+        }
+
         .medicine-row {
           display: flex;
           justify-content: space-between;
           align-items: center;
-          padding: 12px 16px;
-          background: #f8fafc;
-          border: 1px solid #e2e8f0;
-          border-radius: 10px;
-          margin-bottom: 8px;
-          border-style: solid !important;
+          gap: 10px;
+          padding: 10px 14px;
+          background: #ffffff;
+          border-bottom: 1px solid #f1f5f9;
         }
 
-        .medicine-row:last-child {
-          margin-bottom: 0;
-        }
+        .medicine-row:nth-child(even) { background: #fcfdfe; }
+        .medicine-row:last-child { border-bottom: none; }
 
-        .medicine-icon {
-          font-size: 16px;
+        .medicine-main {
+          min-width: 0;
+          flex: 1;
         }
 
         .medicine-name {
           font-weight: 600;
-          color: #1e293b;
-          font-size: 14px;
+          color: #0f172a;
+          font-size: 13.5px;
+          word-break: break-word;
+        }
+
+        .medicine-rx {
+          color: #dc2626;
+          margin-left: 6px;
+          font-weight: 800;
+          font-size: 11px;
+          background: #fee2e2;
+          padding: 1px 6px;
+          border-radius: 5px;
         }
 
         .medicine-price {
-          font-size: 12px;
-          color: #64748b;
+          font-size: 11.5px;
+          color: #94a3b8;
           margin-top: 2px;
         }
 
         .medicine-qty {
-          background: #dbeafe;
-          color: #1e40af;
-          font-size: 12px;
+          background: #f1f5f9;
+          color: #475569;
+          font-size: 11.5px;
           font-weight: 700;
-          padding: 4px 12px;
+          padding: 3px 10px;
           border-radius: 999px;
           white-space: nowrap;
-        }
-
-        /* ── Address Box ── */
-        .address-box {
-          background: linear-gradient(135deg, #f0fdf4, #ffffff);
-          border: 1px solid #bbf7d0;
-          border-radius: 10px;
-          padding: 12px 16px;
-          display: flex;
-          align-items: flex-start;
-          gap: 10px;
-        }
-
-        .address-pin {
-          font-size: 16px;
           flex-shrink: 0;
         }
 
-        .address-text {
+        .medicine-line-total {
           font-size: 13px;
+          font-weight: 700;
+          color: #0f172a;
+          white-space: nowrap;
+          min-width: 74px;
+          text-align: right;
+        }
+
+        .medicine-total-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          margin-top: 9px;
+          padding: 9px 14px;
+          background: #f0fdf4;
+          border: 1px solid #bbf7d0;
+          border-radius: 10px;
+          font-size: 12.5px;
+          color: #065f46;
+          font-weight: 600;
+        }
+
+        .medicine-total-row strong { font-size: 15px; color: #047857; }
+
+        /* ── Address Box ── */
+        .address-box {
+          background: #f8fafc;
+          border: 1px solid #eef2f7;
+          border-radius: 10px;
+          padding: 11px 14px;
+          display: flex;
+          align-items: flex-start;
+          gap: 9px;
+          height: 100%;
+        }
+
+        .address-pin {
+          font-size: 14px;
+          flex-shrink: 0;
+          color: #10b981;
+          line-height: 1.5;
+        }
+
+        .address-box-empty .address-pin { color: #cbd5e1; }
+        .address-box-empty .address-text { color: #94a3b8; }
+
+        .address-text {
+          font-size: 12.5px;
           color: #334155;
           line-height: 1.6;
           font-weight: 500;
+          word-break: break-word;
+        }
+
+        .btn-view-rx {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          padding: 10px 16px;
+          border-radius: 10px;
+          border: 1px solid #fecaca;
+          background: #fef2f2;
+          color: #b91c1c;
+          font-size: 12.5px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: all 0.15s ease;
+        }
+
+        .btn-view-rx:hover {
+          background: #fee2e2;
+          border-color: #fca5a5;
         }
 
         /* ── Action Footer ── */
         .card-footer-bar {
           background: #f8fafc;
-          border-top: 1px solid #e2e8f0;
-          padding: 14px 16px;
+          border-top: 1px solid #e5e7eb;
+          padding: 14px 18px;
           display: flex;
           justify-content: space-between;
           align-items: center;
-          border-radius: 0 0 12px 12px;
+          gap: 10px;
         }
 
         .btn-gradient {
           border: none;
-          padding: 10px 24px;
-          border-radius: 8px;
+          padding: 10px 20px;
+          border-radius: 9px;
           font-weight: 600;
           font-size: 13px;
           color: white;
           cursor: pointer;
-          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
           transition: all 0.15s ease;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 4px;
+          gap: 5px;
+          white-space: nowrap;
         }
 
-        .btn-gradient:hover {
+        .btn-gradient:hover:not(:disabled) {
+          filter: brightness(1.07);
           transform: translateY(-1px);
-          filter: brightness(1.1);
         }
+
+        .btn-gradient:disabled { cursor: not-allowed; }
 
         .btn-accept {
-          background: linear-gradient(135deg, #10b981, #059669);
-          box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
+          background: #10b981;
+          box-shadow: 0 2px 7px rgba(16, 185, 129, 0.3);
         }
 
         .btn-reject {
-          background: linear-gradient(135deg, #ef4444, #dc2626);
-          box-shadow: 0 2px 8px rgba(239, 68, 68, 0.3);
+          background: #ef4444;
+          box-shadow: 0 2px 7px rgba(239, 68, 68, 0.3);
         }
 
         .btn-dispatch {
-          background: linear-gradient(135deg, #3b82f6, #2563eb);
-          box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
+          background: #3b82f6;
+          box-shadow: 0 2px 7px rgba(59, 130, 246, 0.3);
         }
 
         .btn-dispatch-waiting {
-          background: #e5e7eb;
-          color: #6b7280;
+          background: #f1f5f9;
+          color: #94a3b8;
           box-shadow: none;
           cursor: not-allowed;
+          border: 1px solid #e5e7eb;
         }
 
         .btn-dispatch-waiting:hover {
@@ -1545,22 +1959,57 @@ function Orders() {
         }
 
         .status-done {
-          display: flex;
+          display: inline-flex;
           align-items: center;
-          gap: 6px;
-          font-weight: 600;
-          font-size: 14px;
+          gap: 7px;
+          font-weight: 700;
+          font-size: 13.5px;
+          padding: 8px 14px;
+          border-radius: 9px;
         }
 
         .status-done.delivered {
-          color: #059669;
+          color: #047857;
+          background: #ecfdf5;
+          border: 1px solid #a7f3d0;
         }
 
         .status-done.rejected {
-          color: #dc2626;
+          color: #b91c1c;
+          background: #fef2f2;
+          border: 1px solid #fecaca;
         }
 
-        /* ── Assign to Cashier ── */
+        /* ── Return handover ── */
+        .return-incoming {
+          display: flex;
+          flex-direction: column;
+          gap: 7px;
+          background: #fffbeb;
+          border: 1px solid #fcd34d;
+          border-radius: 10px;
+          padding: 11px 14px;
+          width: 100%;
+        }
+
+        .return-incoming-head {
+          font-size: 13px;
+          font-weight: 700;
+          color: #92400e;
+        }
+
+        .return-incoming-code {
+          font-size: 13px;
+          color: #92400e;
+        }
+
+        .return-incoming-code strong {
+          font-family: 'SF Mono', Monaco, monospace;
+          font-size: 17px;
+          letter-spacing: 2px;
+        }
+
+        /* ── Assign controls ── */
         .assign-controls {
           align-items: center;
         }
@@ -1582,10 +2031,12 @@ function Orders() {
           font-weight: 500;
           color: #1e293b;
           background: #ffffff;
-          border: 1px solid #e2e8f0;
-          border-radius: 8px;
+          border: 1px solid #e5e7eb;
+          border-radius: 9px;
           cursor: pointer;
           transition: all 0.15s ease;
+          appearance: none;
+          -webkit-appearance: none;
         }
 
         .assign-select:hover {
@@ -1609,8 +2060,8 @@ function Orders() {
           right: 12px;
           top: 50%;
           transform: translateY(-50%);
-          font-size: 10px;
-          color: #64748b;
+          font-size: 9px;
+          color: #94a3b8;
           pointer-events: none;
         }
 
@@ -1619,121 +2070,70 @@ function Orders() {
           font-weight: 600;
         }
 
-        .btn-assign {
+        .btn-assign,
+        .btn-assign-rider {
           border: none;
-          background: #3b82f6;
           padding: 8px 18px;
-          border-radius: 8px;
+          border-radius: 9px;
           font-weight: 600;
           font-size: 13px;
           color: white;
           cursor: pointer;
-          box-shadow: 0 2px 6px rgba(59, 130, 246, 0.35);
           transition: all 0.15s ease;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 4px;
+          gap: 5px;
           white-space: nowrap;
           height: 40px;
         }
 
-        .btn-assign:hover:not(:disabled) {
-          transform: translateY(-1px);
-          filter: brightness(1.1);
-        }
-
-        .btn-assign:disabled {
-          background: #9ca3af;
-          box-shadow: none;
-          cursor: not-allowed;
+        .btn-assign {
+          background: #3b82f6;
+          box-shadow: 0 2px 6px rgba(59, 130, 246, 0.32);
         }
 
         /* Rider assignment. Green rather than the cashier control's blue, so the
            two Assign buttons on this page are never confused for one another. */
         .btn-assign-rider {
-          border: none;
           background: #10b981;
-          padding: 8px 18px;
-          border-radius: 8px;
-          font-weight: 600;
-          font-size: 13px;
-          color: white;
-          cursor: pointer;
-          box-shadow: 0 2px 6px rgba(16, 185, 129, 0.35);
-          transition: all 0.15s ease;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          gap: 4px;
-          white-space: nowrap;
-          height: 40px;
+          box-shadow: 0 2px 6px rgba(16, 185, 129, 0.32);
         }
 
+        .btn-assign:hover:not(:disabled),
         .btn-assign-rider:hover:not(:disabled) {
           transform: translateY(-1px);
-          filter: brightness(1.08);
+          filter: brightness(1.07);
         }
 
+        .btn-assign:disabled,
         .btn-assign-rider:disabled {
-          background: #9ca3af;
+          background: #cbd5e1;
           box-shadow: none;
           cursor: not-allowed;
         }
 
-        .rider-row {
-          font-size: 12.5px;
-          color: #4b5563;
-          margin-bottom: 8px;
-          display: flex;
-          align-items: center;
-          gap: 5px;
-          flex-wrap: wrap;
-        }
-
-        .rider-row .rider-name { font-weight: 700; color: #059669; }
-        .rider-row .rider-pending { color: #b45309; font-weight: 600; }
-
-        /* Chat with the rider carrying this order. margin-left:auto pushes it to
-           the right edge of the flex row rather than crowding the rider's name. */
-        .btn-rider-chat {
-          margin-left: auto;
-          background: #ecfdf5;
-          border: 1px solid #a7f3d0;
-          color: #065f46;
-          border-radius: 7px;
-          padding: 4px 11px;
-          font-size: 11.5px;
-          font-weight: 700;
-          cursor: pointer;
-          display: inline-flex;
-          align-items: center;
-          gap: 4px;
-          transition: background 0.15s ease;
-        }
-
-        .btn-rider-chat:hover { background: #d1fae5; }
-
         .assigned-info {
-          background: #eef2ff;
-          border: 1px solid #c7d2fe;
-          border-radius: 8px;
-          padding: 8px 14px;
+          background: #f8fafc;
+          border: 1px solid #e5e7eb;
+          border-radius: 10px;
+          padding: 9px 14px;
+          min-width: 0;
         }
 
         .assigned-to-text {
           font-size: 13px;
-          color: #1e1b4b;
+          color: #334155;
           font-weight: 500;
         }
 
         .assigned-to-text strong {
-          color: #1e40af;
+          color: #0f172a;
         }
 
         .waiting-note {
-          font-size: 12px;
-          color: #6b7280;
+          font-size: 11.5px;
+          color: #94a3b8;
           margin-top: 2px;
         }
 
@@ -1747,52 +2147,39 @@ function Orders() {
           font-weight: 600;
         }
 
-        .handler-row {
-          font-size: 13px;
-          color: #4b5563;
-          background: #f9fafb;
-          border: 1px solid #e5e7eb;
-          border-radius: 8px;
-          padding: 8px 12px;
-          margin-bottom: 14px;
-        }
-
-        .handler-row strong { color: #111827; }
-        .handler-row .handler-none { color: #9ca3af; font-weight: 600; }
-
         /* ── Empty State ── */
         .orders-empty-card {
           background: #ffffff;
-          border: 1px solid #e8eaed;
-          border-radius: 12px;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-          padding: 64px 24px;
+          border: 1px solid #e5e7eb;
+          border-radius: 14px;
+          box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+          padding: 60px 24px;
           text-align: center;
         }
 
         .orders-empty-icon {
-          width: 80px;
-          height: 80px;
-          margin: 0 auto 16px;
+          width: 72px;
+          height: 72px;
+          margin: 0 auto 14px;
           border-radius: 50%;
-          background: #f3f4f6;
-          color: #9ca3af;
-          font-size: 36px;
+          background: #f1f5f9;
+          color: #94a3b8;
+          font-size: 30px;
           display: flex;
           align-items: center;
           justify-content: center;
         }
 
         .orders-empty-title {
-          font-size: 18px;
-          font-weight: 600;
-          color: #374151;
-          margin: 0 0 8px 0;
+          font-size: 17px;
+          font-weight: 700;
+          color: #334155;
+          margin: 0 0 6px 0;
         }
 
         .orders-empty-text {
           font-size: 13px;
-          color: #9ca3af;
+          color: #94a3b8;
           margin: 0;
         }
 
@@ -1809,19 +2196,39 @@ function Orders() {
         }
 
         /* ── Responsive ── */
+        @media (max-width: 991.98px) {
+          .orders-summary {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+          }
+        }
+
         @media (max-width: 767.98px) {
           .orders-header-bar {
             padding: 16px;
           }
 
           .orders-content {
-            padding: 0 16px 16px 16px;
+            padding: 0 16px 20px 16px;
           }
 
           .stat-grid {
-            grid-template-columns: repeat(2, 1fr);
-            gap: 10px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 9px;
           }
+
+          .order-card-header {
+            padding: 12px 14px;
+          }
+
+          .order-badge-row {
+            justify-content: flex-start;
+          }
+
+          .order-card-body {
+            padding: 14px;
+          }
+
+          .medicine-line-total { min-width: 0; }
         }
 
         @media (max-width: 575.98px) {
@@ -1834,17 +2241,19 @@ function Orders() {
           }
 
           .orders-content {
-            padding: 0 12px 12px 12px;
+            padding: 0 12px 16px 12px;
           }
 
-          .stat-grid {
-            gap: 10px;
+          .orders-summary {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
           }
 
           .card-footer-bar {
             flex-direction: column;
             align-items: stretch;
             gap: 8px;
+            padding: 14px;
           }
 
           .card-footer-bar .btn-gradient {
@@ -1869,8 +2278,14 @@ function Orders() {
           }
 
           .assign-select,
-          .btn-assign {
+          .btn-assign,
+          .btn-assign-rider {
             width: 100%;
+          }
+
+          .medicine-row {
+            flex-wrap: wrap;
+            row-gap: 4px;
           }
         }
 
@@ -1880,7 +2295,7 @@ function Orders() {
           }
 
           .filter-bar {
-            padding: 16px;
+            padding: 14px;
           }
         }
       `}</style>

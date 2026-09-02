@@ -464,7 +464,12 @@ const CeoBranches = () => {
                 {resetId === m._id && (
                   <div style={{ marginTop: "12px", background: "#f8fafc", border: "1px solid #e2e8f0",
                     borderRadius: "8px", padding: "12px" }}>
+                    {/* autoComplete="new-password": a bare password field lets Chrome's
+                        password manager pair it with the nearest text input on the page
+                        and autofill that with the signed-in account. */}
                     <input type="password" placeholder="New password (min 6 chars)" value={newPassword}
+                      name="branch-manager-new-password"
+                      autoComplete="new-password"
                       onChange={(e) => setNewPassword(e.target.value)}
                       style={{ ...inputStyle, marginBottom: "8px" }} />
                     <div style={{ display: "flex", gap: "8px" }}>
