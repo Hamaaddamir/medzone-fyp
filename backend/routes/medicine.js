@@ -126,7 +126,7 @@ router.get('/search', async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to search medicines', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to search medicines' });
     }
 });
 
@@ -189,7 +189,7 @@ router.get('/compare/:name', async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to compare prices', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to compare prices' });
     }
 });
 
@@ -215,12 +215,10 @@ router.get('/best-deals', async (req, res) => {
 
         const searchTerm = escapeRegex(q.trim().slice(0, 100));
 
-        console.log('>>> /best-deals called with:', { q, lat, lon });
 
         // STEP 1: Find all approved pharmacist IDs
         const pharmacists = await User.find({ role: 'pharmacist', isApproved: true }).select('_id');
         const validIds = pharmacists.map(p => p._id.toString());
-        console.log('>>> Approved pharmacist IDs found:', validIds.length);
 
         // STEP 2: Find medicines WITHOUT populate, filtered by approved pharmacist IDs
         const medicines = await Medicine.find({
@@ -228,14 +226,17 @@ router.get('/best-deals', async (req, res) => {
             pharmacistId: { $in: validIds },
             expiryDate: { $gte: customerExpiryCutoff() },
         });
-        console.log('>>> Medicines found (no populate):', medicines.length);
 
-        // STEP 3: For each medicine, manually fetch the pharmacy
+        // STEP 3: Resolve every pharmacy in ONE query and index it by id.
+        // This was a User.findById per medicine — a search matching 40 rows made
+        // 40 round trips on a public, unauthenticated endpoint.
+        const pharmacies = await User.find({ _id: { $in: medicines.map((m) => m.pharmacistId) } })
+            .select('pharmacyName name address latitude longitude openingTime closingTime');
+        const pharmacyById = new Map(pharmacies.map((p) => [String(p._id), p]));
+
         const deals = [];
         for (const med of medicines) {
-            const pharmacy = await User.findById(med.pharmacistId).select(
-                'pharmacyName name address latitude longitude openingTime closingTime'
-            );
+            const pharmacy = pharmacyById.get(String(med.pharmacistId));
             if (!pharmacy) continue;
 
             const distanceKm = haversineKm(
@@ -270,7 +271,6 @@ router.get('/best-deals', async (req, res) => {
         deals.sort((a, b) => a.effectiveCost - b.effectiveCost);
         const topDeals = deals.slice(0, 4);
 
-        console.log('>>> Final scored results:', deals.map(s => ({ name: s.pharmacyName, price: s.price, stockField: s.inStock })));
 
         res.json({
             success: true,
@@ -324,7 +324,7 @@ router.get('/emergency', async (req, res) => {
         const availableMedicines = medicines.filter((medicine) => medicine.pharmacistId);
         res.json({ success: true, count: availableMedicines.length, data: availableMedicines });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch emergency medicines', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch emergency medicines' });
     }
 });
 
@@ -371,7 +371,7 @@ router.get('/', async (req, res) => {
         const medicines = await Medicine.find({ pharmacistId: req.user.id }).sort({ createdAt: -1 });
         res.json({ success: true, count: medicines.length, data: medicines });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch medicines', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch medicines' });
     }
 });
 
@@ -470,7 +470,7 @@ router.post('/', requireSubscription, uploadMedicineImage.single('image'), async
         const medicine = await Medicine.create(medicineData);
         res.status(201).json({ success: true, data: medicine, message: 'Medicine added successfully' });
     } catch (error) {
-        res.status(400).json({ success: false, message: 'Failed to add medicine', error: error.message });
+        res.status(400).json({ success: false, message: 'Failed to add medicine' });
     }
 });
 
@@ -518,7 +518,7 @@ router.get('/expiry-alerts', protect, authorize('pharmacist'), async (req, res) 
 
         res.json({ success: true, count: data.length, data });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch expiry alerts', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch expiry alerts' });
     }
 });
 
@@ -622,7 +622,7 @@ router.put('/:id', requireSubscription, uploadMedicineImage.single('image'), asy
         medicine = await Medicine.findByIdAndUpdate(req.params.id, updatePayload, { new: true, runValidators: true });
         res.json({ success: true, data: medicine, message: 'Medicine updated successfully' });
     } catch (error) {
-        res.status(400).json({ success: false, message: 'Failed to update medicine', error: error.message });
+        res.status(400).json({ success: false, message: 'Failed to update medicine' });
     }
 });
 
@@ -671,7 +671,7 @@ router.delete('/:id', requireSubscription, async (req, res) => {
         await medicine.deleteOne();
         res.json({ success: true, message: 'Medicine deleted successfully' });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to delete medicine', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to delete medicine' });
     }
 });
 

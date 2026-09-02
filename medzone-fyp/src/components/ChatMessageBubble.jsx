@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { mediaUrl } from '../services/api';
 import chatService from '../services/chat.service';
 import './ChatMessageBubble.css';
@@ -53,6 +54,10 @@ const formatTime = (value) => {
 export default function ChatMessageBubble({ message, isOwn, onRemove, onRedact }) {
   const activeMenuId = useSyncExternalStore(subscribeMenu, getOpenMenuId);
   const [copied, setCopied] = useState(false);
+  // Full-size view of an image message. There was no viewer at all before:
+  // clicking a photo opened the Copy/Delete menu, so an image could only ever
+  // be seen at its 260px thumbnail width.
+  const [viewerOpen, setViewerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [flipUp, setFlipUp] = useState(false);
   const wrapRef = useRef(null);
@@ -94,6 +99,24 @@ export default function ChatMessageBubble({ message, isOwn, onRemove, onRedact }
       window.removeEventListener('scroll', onScroll, true);
     };
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!viewerOpen) return undefined;
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setViewerOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+
+    // The thread behind the overlay must not scroll under it.
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [viewerOpen]);
 
   const isImage = !isDeleted && (message.messageType === 'image' || !!message.imageUrl);
   const withinDeleteWindow =
@@ -200,7 +223,26 @@ export default function ChatMessageBubble({ message, isOwn, onRemove, onRedact }
       }}
     >
       {isImage ? (
-        <img src={mediaUrl(message.imageUrl)} alt="Chat upload" className="chat-image" />
+        <button
+          type="button"
+          className="chat-image-btn"
+          aria-label="View image full size"
+          onClick={(e) => {
+            // Without this the click bubbles to the wrapper and opens the
+            // Copy/Delete menu instead, which is what made tapping a photo
+            // appear to do nothing useful.
+            e.stopPropagation();
+            // A long-press has already opened the menu; the click that follows
+            // the release must not also open the viewer on top of it.
+            if (suppressClick.current) {
+              suppressClick.current = false;
+              return;
+            }
+            setViewerOpen(true);
+          }}
+        >
+          <img src={mediaUrl(message.imageUrl)} alt="Chat upload" className="chat-image" />
+        </button>
       ) : (
         message.content
       )}
@@ -219,6 +261,45 @@ export default function ChatMessageBubble({ message, isOwn, onRemove, onRedact }
       >
         ⋯
       </button>
+
+      {viewerOpen && createPortal(
+        // Portalled to <body>: .chat-messages is an overflow container, so an
+        // overlay rendered inside the bubble would be clipped to the thread.
+        <div
+          className="cmb-viewer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Image preview"
+          onClick={() => setViewerOpen(false)}
+        >
+          <button
+            type="button"
+            className="cmb-viewer-close"
+            aria-label="Close image preview"
+            onClick={() => setViewerOpen(false)}
+          >
+            ×
+          </button>
+          <img
+            src={mediaUrl(message.imageUrl)}
+            alt="Chat upload"
+            className="cmb-viewer-img"
+            // Clicking the picture itself should not dismiss it — only the
+            // backdrop and the close button do.
+            onClick={(e) => e.stopPropagation()}
+          />
+          <a
+            className="cmb-viewer-open"
+            href={mediaUrl(message.imageUrl)}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => e.stopPropagation()}
+          >
+            Open in new tab
+          </a>
+        </div>,
+        document.body
+      )}
 
       {isOpen && (
         <div

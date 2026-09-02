@@ -27,7 +27,7 @@ const CeoLayout = () => {
     { to: "/ceo/expiry-alerts", icon: "bi bi-exclamation-triangle", label: "Expiry" },
     { to: "/ceo/subscription", icon: "bi bi-star-fill", label: "Subscription" },
     { to: "/ceo/notifications", icon: "bi bi-bell", label: "Notifications" },
-    { to: "/ceo/messages", icon: "bi bi-chat-dots", label: "Messages" },
+    { to: "/ceo/chat", icon: "bi bi-chat-dots", label: "Chat" },
   ];
   const isAllowed = (to) => to.includes("/subscription");
 
@@ -70,7 +70,7 @@ const CeoLayout = () => {
                 {disabled && <i className="bi bi-lock-fill me-1"></i>}
                 {link.label}
                 {link.label === "Notifications" && <UnreadBadge />}
-                {link.label === "Messages" && <UnreadBadge count={managerChat.unread} />}
+                {link.label === "Chat" && <UnreadBadge count={managerChat.unread} />}
               </NavLink>
             );
           })}

@@ -55,7 +55,6 @@ const PharmacistOrders = lazy(() => import("./PharmacistUI/Orders"));
 const PharmacistEmployees = lazy(() => import("./PharmacistUI/Employees"));
 const PharmacistBilling = lazy(() => import("./PharmacistUI/Billing"));
 const PharmacistSubscription = lazy(() => import("./PharmacistUI/Subscription"));
-const PharmacistChat = lazy(() => import("./PharmacistUI/chat"));
 const PharmacistNotifications = lazy(() => import("./PharmacistUI/Notifications"));
 const PharmacistProfile = lazy(() => import("./PharmacistUI/Profile"));
 const PharmacistExpiryAlerts = lazy(() => import("./PharmacistUI/ExpiryAlerts"));
@@ -67,7 +66,6 @@ const RiderOrders = lazy(() => import("./rider/RiderOrders"));
 const RiderPayments = lazy(() => import("./rider/RiderPayments"));
 const RiderProfile = lazy(() => import("./rider/RiderProfile"));
 const RiderSupport = lazy(() => import("./rider/RiderSupport"));
-const RiderChat = lazy(() => import("./rider/RiderChat"));
 const RiderNotifications = lazy(() => import("./rider/RiderNotifications"));
 
 const CashierLayout = lazy(() => import("./cashier/CashierLayout"));
@@ -82,10 +80,8 @@ const CeoBranches = lazy(() => import("./ceo/CeoBranches"));
 const CeoInventory = lazy(() => import("./ceo/CeoInventory"));
 const CeoExpiryAlerts = lazy(() => import("./ceo/CeoExpiryAlerts"));
 const CeoNotifications = lazy(() => import("./ceo/CeoNotifications"));
-const CeoMessages = lazy(() => import("./ceo/CeoMessages"));
-const PharmacistTeamChat = lazy(() => import("./PharmacistUI/TeamChat"));
-const CashierManagerChat = lazy(() => import("./cashier/ManagerChat"));
 const AdminNotifications = lazy(() => import("./pages/admin/AdminNotifications"));
+const ChatPage = lazy(() => import("./chat/ChatPage"));
 
 // Components
 import ChatWidget from "./components/ChatWidget";
@@ -300,7 +296,7 @@ function AppContent() {
             <Route path="payments" element={<RiderPayments />} />
             <Route path="profile" element={<RiderProfile />} />
             <Route path="support" element={<RiderSupport />} />
-            <Route path="chat" element={<RiderChat />} />
+            <Route path="chat" element={<ChatPage />} />
             <Route path="notifications" element={<RiderNotifications />} />
             <Route index element={<Navigate to="home" replace />} />
           </Route>
@@ -332,11 +328,11 @@ function AppContent() {
           <Route path="orders" element={<PharmacistOrders />} />
           <Route path="employees" element={<PharmacistEmployees />} />
           <Route path="billing" element={<PharmacistBilling />} />
-          <Route path="chat" element={<PharmacistChat />} />
+          <Route path="chat" element={<ChatPage />} />
           <Route path="notifications" element={<PharmacistNotifications />} />
-          {/* Merged into Team Chat — keep the old path working for bookmarks. */}
-          <Route path="ceo-messages" element={<Navigate to="/pharmacist/team-chat" replace />} />
-          <Route path="team-chat" element={<PharmacistTeamChat />} />
+          {/* Merged into the single Chat tab — keep old bookmarks working. */}
+          <Route path="ceo-messages" element={<Navigate to="/pharmacist/chat" replace />} />
+          <Route path="team-chat" element={<Navigate to="/pharmacist/chat" replace />} />
           <Route path="profile" element={<PharmacistProfile />} />
           <Route path="reviews" element={<PharmacistReviews />} />
           <Route path="subscription" element={<PharmacistSubscription />} />
@@ -347,7 +343,9 @@ function AppContent() {
           <Route path="pos" element={<PosScreen />} />
           <Route path="orders" element={<MyOrders />} />
           <Route path="notifications" element={<CashierNotifications />} />
-          <Route path="manager-chat" element={<CashierManagerChat />} />
+          <Route path="chat" element={<ChatPage />} />
+          {/* Merged into the single Chat tab — keep the old bookmark working. */}
+          <Route path="manager-chat" element={<Navigate to="/cashier/chat" replace />} />
           <Route index element={<Navigate to="pos" replace />} />
         </Route>
         <Route path="/ceo" element={<CeoGuard />}>
@@ -357,7 +355,9 @@ function AppContent() {
           <Route path="expiry-alerts" element={<CeoExpiryAlerts />} />
           <Route path="subscription" element={<CeoSubscription />} />
           <Route path="notifications" element={<CeoNotifications />} />
-          <Route path="messages" element={<CeoMessages />} />
+          <Route path="chat" element={<ChatPage />} />
+          {/* Renamed from "Messages" to the unified "Chat" tab — keep the old bookmark working. */}
+          <Route path="messages" element={<Navigate to="/ceo/chat" replace />} />
           <Route index element={<Navigate to="dashboard" replace />} />
         </Route>
 

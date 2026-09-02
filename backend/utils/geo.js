@@ -32,7 +32,20 @@ const MIN_GEOCODE_INTERVAL_MS = 1100;
 let lastGeocodeAt = 0;
 // Same address geocodes to the same point forever, so cache rather than re-ask —
 // this is what keeps repeated calls from queueing behind the 1 req/s throttle.
+//
+// Bounded: every distinct free-text address was retained for the life of the
+// process, so a caller feeding varied addresses grew this without limit. Map
+// preserves insertion order, which makes the oldest entry the first key.
+const GEOCODE_CACHE_MAX = 5000;
 const geocodeCache = new Map();
+
+const rememberGeocode = (query, value) => {
+    if (geocodeCache.size >= GEOCODE_CACHE_MAX) {
+        const oldest = geocodeCache.keys().next().value;
+        geocodeCache.delete(oldest);
+    }
+    geocodeCache.set(query, value);
+};
 
 /**
  * Resolve a free-text address to a point, or null if it can't be resolved.
@@ -60,10 +73,10 @@ export async function geocode(address) {
         const point = data?.[0]
             ? { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) }
             : null;
-        geocodeCache.set(query, point);
+        rememberGeocode(query, point);
         return point;
     } catch {
-        geocodeCache.set(query, null);
+        rememberGeocode(query, null);
         return null;
     }
 }

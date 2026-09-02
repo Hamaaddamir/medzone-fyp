@@ -2,10 +2,10 @@
 // fixed endpoints over real HTTP, then removes everything it created.
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
-import User from './models/User.js';
-import Medicine from './models/Medicine.js';
-import Order from './models/Order.js';
-import Conversation from './models/Conversation.js';
+import User from '../models/User.js';
+import Medicine from '../models/Medicine.js';
+import Order from '../models/Order.js';
+import Conversation from '../models/Conversation.js';
 
 dotenv.config();
 const API = 'http://localhost:5000/api';
@@ -281,21 +281,26 @@ console.log('\n=== 4. Private uploads are authenticated ===');
 
 console.log('\n=== 12. Admin reject is scoped to pending pharmacists ===');
 {
-    // createAdmin.js seeds admin123; fall back to the audit password if it was changed.
+    // Admin credentials come from the environment. They used to be a hardcoded
+    // 'admin123' matching the seed script's committed default — which is exactly
+    // the credential that should not exist in the repository. With none supplied
+    // the block below falls through to its non-admin assertion, so the suite
+    // still runs and still proves the endpoint is role-guarded.
     const adminLogin = async () => {
-        for (const pw of ['admin123', PW]) {
-            const r = await fetch(`${API}/auth/login`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: 'admin@medzone.com', password: pw }),
-            });
-            const c = (r.headers.getSetCookie?.() || []).map((x) => x.split(';')[0]).find((x) => x.startsWith('token='));
-            if (c) return { cookie: c };
-        }
-        return null;
+        const email = process.env.ADMIN_EMAIL;
+        const password = process.env.ADMIN_PASSWORD;
+        if (!email || !password) return null;
+
+        const r = await fetch(`${API}/auth/login`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password }),
+        });
+        const c = (r.headers.getSetCookie?.() || []).map((x) => x.split(';')[0]).find((x) => x.startsWith('token='));
+        return c ? { cookie: c } : null;
     };
     const asAdmin = await adminLogin();
     if (!asAdmin) {
-        console.log('  SKIP  admin password unknown — asserting via a non-admin caller instead');
+        console.log('  SKIP  ADMIN_EMAIL/ADMIN_PASSWORD not set — asserting via a non-admin caller instead');
         const r = await call(asManager, 'DELETE', `/admin/pharmacists/${customer._id}/reject`);
         check('non-admin cannot call the reject endpoint', r.status === 403, `${r.status}`);
     } else {

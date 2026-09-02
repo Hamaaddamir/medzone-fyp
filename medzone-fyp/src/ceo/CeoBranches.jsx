@@ -1,5 +1,14 @@
 import { useEffect, useState, useCallback } from "react";
 import api from "../services/api";
+import { useAuth } from "../context/AuthContext";
+
+// Both names together, but not doubled up when a branch has no distinct
+// branchName of its own yet (the backend falls back branchName to
+// pharmacyName for older branches, so the two can be identical).
+const bothNames = (m) =>
+  m.pharmacyName && m.branchName && m.branchName !== m.pharmacyName
+    ? `${m.pharmacyName} — ${m.branchName}`
+    : (m.branchName || m.pharmacyName || "—");
 
 const fmtDate = (d) => {
   if (!d) return "N/A";
@@ -35,6 +44,7 @@ const statusBadgeStyle = (status) => {
 };
 
 const CeoBranches = () => {
+  const { user } = useAuth();
   const [branches, setBranches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -411,7 +421,7 @@ const CeoBranches = () => {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "10px" }}>
                   <div>
                     <div style={{ fontWeight: 800, color: "#111827", fontSize: "1.05rem" }}>{m.managerName}</div>
-                    <div style={{ fontSize: "0.85rem", color: "#6b7280" }}>{m.branchName}</div>
+                    <div style={{ fontSize: "0.85rem", color: "#6b7280" }}>{bothNames(m)}</div>
                     <div style={{ fontSize: "0.8rem", color: "#9ca3af", marginTop: "2px" }}>{m.email || "—"}</div>
                   </div>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.8rem",
@@ -643,6 +653,14 @@ const CeoBranches = () => {
               <div style={{ fontSize: "0.85rem", fontWeight: 800, color: "#16a34a", textTransform: "uppercase",
                 letterSpacing: "0.04em", margin: "0 0 10px" }}>Branch Info</div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px,1fr))", gap: "12px", marginBottom: "18px" }}>
+                <div>
+                  <label style={{ fontSize: "12px", fontWeight: 600, color: "#374151" }}>Pharmacy Name</label>
+                  <input value={user?.pharmacyName || ""} disabled
+                    style={{ ...inputStyle, marginTop: "4px", background: "#f3f4f6", color: "#6b7280", cursor: "not-allowed" }} />
+                  <div style={{ fontSize: "11px", color: "#9ca3af", marginTop: "3px" }}>
+                    Shared by every branch under your account
+                  </div>
+                </div>
                 <div>
                   <label style={{ fontSize: "12px", fontWeight: 600, color: "#374151" }}>Branch Name *</label>
                   <input name="branchName" value={requestForm.branchName} onChange={handleRequestChange}

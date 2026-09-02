@@ -5,6 +5,7 @@ import api from "../../services/api";
 import medicineService from "../../services/medicine.service";
 import pharmacyService from "../../services/pharmacy.service";
 import PrescriptionUpload from "../../components/medzone/PrescriptionUpload";
+import { PROVINCES, citiesFor, OTHER_CITY } from "../../utils/pakistanLocations";
 import "./user-medicines.css";
 
 const inputStyle = {
@@ -18,6 +19,12 @@ const inputStyle = {
   boxSizing: "border-box",
   fontFamily: "inherit",
 };
+
+// Flat delivery fee charged on every delivery order, mirroring
+// backend/utils/riderPay.js's DELIVERY_FEE — kept in sync manually since the
+// two runtimes can't share a module. Pickup orders never carry this fee: the
+// customer collects in person, no rider is ever assigned.
+const DELIVERY_FEE = 100;
 
 // Shared by the Delivery/Pickup toggle — mirrors the payment-method buttons below.
 const fulfillmentBtnStyle = {
@@ -47,6 +54,9 @@ function CheckoutPage() {
   const [fulfillment, setFulfillment] = useState("delivery"); // "delivery" | "pickup"
   const [pharmacy, setPharmacy] = useState(null);
   const [address, setAddress] = useState({ street: "", city: "", state: "", zipCode: "" });
+  // Whether the city field is showing the free-text "Other" fallback rather
+  // than the province's dropdown of major cities.
+  const [cityIsOther, setCityIsOther] = useState(false);
   const [contactNumber, setContactNumber] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("COD");
   const [prescriptionUrl, setPrescriptionUrl] = useState("");
@@ -124,9 +134,35 @@ function CheckoutPage() {
 
   const handleAddressChange = (field, value) => setAddress((prev) => ({ ...prev, [field]: value }));
 
+  // Changing province invalidates whatever city was picked for the old one.
+  const handleProvinceChange = (province) => {
+    setCityIsOther(false);
+    setAddress((prev) => ({ ...prev, state: province, city: "" }));
+  };
+
+  const handleCityChange = (value) => {
+    if (value === OTHER_CITY) {
+      setCityIsOther(true);
+      handleAddressChange("city", "");
+    } else {
+      setCityIsOther(false);
+      handleAddressChange("city", value);
+    }
+  };
+
   const isPickup = fulfillment === "pickup";
+  const deliveryFee = isPickup ? 0 : DELIVERY_FEE;
+  const grandTotal = total + deliveryFee;
 
   const handlePlaceOrder = async () => {
+    if (!isPickup && !address.state.trim()) {
+      alert("Please select your province.");
+      return;
+    }
+    if (!isPickup && !address.city.trim()) {
+      alert(cityIsOther ? "Please enter your city." : "Please select your city.");
+      return;
+    }
     if (!isPickup && !address.street.trim()) {
       alert("Please enter your delivery address.");
       return;
@@ -224,9 +260,15 @@ function CheckoutPage() {
               <span>Rs. {item.price * item.quantity}</span>
             </div>
           ))}
+          {!isPickup && (
+            <div className="order-summary-item">
+              <span>Delivery Fee</span>
+              <span>Rs. {deliveryFee}</span>
+            </div>
+          )}
           <div className="order-total-row">
             <span>Total</span>
-            <span>Rs. {total}</span>
+            <span>Rs. {grandTotal}</span>
           </div>
         </div>
 
@@ -278,13 +320,43 @@ function CheckoutPage() {
           </div>
         ) : (
           <div className="modal-form-group">
+            <label>Province *</label>
+            <select
+              value={address.state}
+              onChange={(e) => handleProvinceChange(e.target.value)}
+              style={{ ...inputStyle, marginBottom: "8px" }}
+            >
+              <option value="">Select province…</option>
+              {PROVINCES.map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+            </select>
+
+            <label>City *</label>
+            {cityIsOther ? (
+              <input
+                placeholder="Enter your city"
+                value={address.city}
+                onChange={(e) => handleAddressChange("city", e.target.value)}
+                style={{ ...inputStyle, marginBottom: "8px" }}
+                autoFocus
+              />
+            ) : (
+              <select
+                value={address.city}
+                onChange={(e) => handleCityChange(e.target.value)}
+                disabled={!address.state}
+                style={{ ...inputStyle, marginBottom: "8px" }}
+              >
+                <option value="">{address.state ? "Select city…" : "Select a province first"}</option>
+                {citiesFor(address.state).map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            )}
+
             <label>Delivery Address *</label>
-            <input placeholder="Street address" value={address.street} onChange={(e) => handleAddressChange("street", e.target.value)} style={{ ...inputStyle, marginBottom: "8px" }} />
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-              <input placeholder="City" value={address.city} onChange={(e) => handleAddressChange("city", e.target.value)} style={inputStyle} />
-              <input placeholder="State/Province" value={address.state} onChange={(e) => handleAddressChange("state", e.target.value)} style={inputStyle} />
-            </div>
-            <input placeholder="Zip/Postal code" value={address.zipCode} onChange={(e) => handleAddressChange("zipCode", e.target.value)} style={{ ...inputStyle, marginTop: "8px" }} />
+            <input placeholder="Street address" value={address.street} onChange={(e) => handleAddressChange("street", e.target.value)} style={inputStyle} />
           </div>
         )}
 
@@ -338,7 +410,7 @@ function CheckoutPage() {
           disabled={placingOrder || checkingStock || (needsPrescription && !prescriptionUrl)}
           style={{ marginTop: "16px" }}
         >
-          {placingOrder ? "Placing Order…" : `Place Order — Rs. ${total}`}
+          {placingOrder ? "Placing Order…" : `Place Order — Rs. ${grandTotal}`}
         </button>
       </div>
     </div>

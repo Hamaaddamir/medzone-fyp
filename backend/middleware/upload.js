@@ -97,3 +97,12 @@ export const uploadPrescription = multer({
     },
 });
 
+// ─── Weekly settlement proof (admin confirming a rider/pharmacy payout) ────
+// dest: uploads/settlements/
+// fileFilter: image only — it's a payment-app screenshot, never a PDF
+// limits: 5MB
+export const uploadSettlementProof = multer({
+    storage: buildStorage('settlements'),
+    ...commonOptions,
+});
+

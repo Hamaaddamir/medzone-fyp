@@ -57,13 +57,18 @@ const orderSchema = new mongoose.Schema({
             required: true,
             min: 1,
         },
+        // Floors match `totalAmount` above. The routes recompute both from the
+        // Medicine document rather than trusting the body, so this is a backstop
+        // against a future writer, not the primary defence.
         unitPrice: {
             type: Number,
             required: true,
+            min: 0,
         },
         totalPrice: {
             type: Number,
             required: true,
+            min: 0,
         },
         requiresPrescription: {
             type: Boolean,
@@ -166,8 +171,11 @@ const orderSchema = new mongoose.Schema({
     // from every Order.find(), including the rider's own delivery list — so the
     // rider could read the code they are supposed to obtain from the customer and
     // the whole proof-of-handover mechanism would be theatre. Only two callers
-    // may project these back: the customer reading their own order, and the
-    // manager's return-OTP notification.
+    // may project these back: the customer reading their own order
+    // (GET /api/orders/user/my), and the owning manager reading a return in
+    // progress (GET /api/orders/:id/return-code). The return code used to be
+    // delivered by writing it into a branch-wide notification instead, which put
+    // it in cleartext in front of every cashier and the CEO, permanently.
     deliveryOTP: {
         type: String,
         default: null,
@@ -186,9 +194,30 @@ const orderSchema = new mongoose.Schema({
         type: Boolean,
         default: false,
     },
-    // Wrong guesses so far. Three failures raise a fraud flag on the rider, so
-    // this has to persist across requests rather than live in memory.
+    // Wrong guesses so far against the DELIVERY code. Three failures raise a
+    // fraud flag on the rider and refuse further guesses, so this has to persist
+    // across requests rather than live in memory.
+    //
+    // Only the customer's own resend (routes/order.js) clears it. The rider's
+    // arrived-customer route deliberately does not: it is rider-triggered and
+    // repeatable, so resetting there handed the rider an unlimited guess budget.
     otpAttempts: {
+        type: Number,
+        default: 0,
+    },
+    // When the rider started a return. Non-sensitive (unlike returnOTP, which is
+    // select:false), so the manager's board can show a "return incoming" banner
+    // and offer to fetch the handover code on demand — the code itself no longer
+    // travels in a durable notification.
+    returnRequestedAt: {
+        type: Date,
+        default: null,
+    },
+    // The return flow's budget is tracked separately from the delivery one.
+    // Sharing a single counter meant starting a return reset a rider who had
+    // already burnt their delivery attempts, and that a rider could re-call the
+    // return route to restore the budget for the return code itself.
+    returnOtpAttempts: {
         type: Number,
         default: 0,
     },
@@ -273,8 +302,14 @@ const orderSchema = new mongoose.Schema({
 // forgotten.
 orderSchema.pre('save', async function (next) {
     if (!this.orderId) {
-        const count = await mongoose.model('Order').countDocuments();
-        this.orderId = `ORD${Date.now()}${count + 1}`;
+        // Derived from the document's own ObjectId rather than from a
+        // countDocuments(). The count was both racy and slow: two orders created
+        // in the same millisecond read the same count and produced an identical
+        // id, which the `unique` index then rejected with E11000 — after stock
+        // had already been deducted and, on the Stripe path, after a checkout
+        // session existed. It was also an unfiltered O(n) count on every single
+        // order creation. The ObjectId's tail is unique by construction.
+        this.orderId = `ORD${Date.now()}${this._id.toString().slice(-6).toUpperCase()}`;
     }
 
     // Assigned only when unset. `createdAt` is undefined on a brand-new document
@@ -306,6 +341,25 @@ orderSchema.index({ riderId: 1, depositStatus: 1 });
 // depositStatus index above cannot serve it.
 orderSchema.index({ riderId: 1, orderStatus: 1 });
 orderSchema.index({ settlement_week_id: 1 });
+
+// Looked up by the Stripe webhook on every checkout.completed / .expired event,
+// and by the payment-status poll — an unindexed scan on a payment-critical path.
+orderSchema.index({ stripeSessionId: 1 });
+
+// The cashier's own queue (routes/cashier.js my-orders, my-stats) and the
+// walk-in sales history behind the CEO and employee reports.
+orderSchema.index({ assignedTo: 1 });
+orderSchema.index({ soldBy: 1 });
+
+// Every CEO revenue aggregate groups by branch.
+orderSchema.index({ branchId: 1 });
+
+// The weekly pharmacy settlement aggregate.
+orderSchema.index({ pharmacistId: 1, settlement_week_id: 1 });
+
+// server.js resolves a prescription download by its stored URL before checking
+// authorisation, so this runs on every guarded file request.
+orderSchema.index({ prescriptionUrl: 1 });
 
 const Order = mongoose.model('Order', orderSchema);
 

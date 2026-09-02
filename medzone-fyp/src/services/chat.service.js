@@ -29,10 +29,17 @@ const chatService = {
         }
     },
 
-    // Get messages for a conversation
-    getMessages: async (conversationId) => {
+    // Get one page of a conversation's messages, newest page first.
+    //
+    // The server returns at most `limit` rows (oldest-first within the page)
+    // plus `hasMore` and `nextBefore`. Pass `nextBefore` back as `before` to walk
+    // further into the past. Unpaginated, a long-running thread shipped its
+    // entire transcript with two populate lookups per row.
+    getMessages: async (conversationId, { before, limit } = {}) => {
         try {
-            const response = await api.get(`/chat/messages/${conversationId}`);
+            const response = await api.get(`/chat/messages/${conversationId}`, {
+                params: { before, limit },
+            });
             return response.data;
         } catch (error) {
             throw error.response?.data || { message: 'Failed to fetch messages' };

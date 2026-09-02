@@ -192,3 +192,99 @@
 @media (max-width: 767.98px) {
   .mo-page { padding: 16px; }
 }
+
+/* ── "Mark as Ready" item confirmation modal ── */
+.mo-confirm-modal {
+  max-width: 460px;
+  text-align: left;
+}
+.mo-confirm-modal h3,
+.mo-confirm-modal p {
+  text-align: left;
+}
+.mo-modal-items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.mo-modal-item {
+  display: grid;
+  grid-template-columns: 1fr auto 70px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+.mo-modal-item-name {
+  font-weight: 600;
+  color: #111827;
+  font-size: 13.5px;
+}
+.mo-modal-item-expected {
+  font-size: 12px;
+  color: #6b7280;
+  white-space: nowrap;
+}
+.mo-modal-item-input {
+  width: 70px;
+  padding: 6px 8px;
+  border: 2px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 14px;
+  box-sizing: border-box;
+  font-family: inherit;
+}
+.mo-modal-item-input:focus {
+  outline: none;
+  border-color: #10b981;
+}
+.mo-modal-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+
+/* ─── Workflow notice ───────────────────────────────────────────────────── */
+/* "Finish order #X first" and similar. Distinct from the load-failure banner:
+   this is the app telling the cashier what to do next, not an error. */
+.mo-notice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 12px 14px;
+    border: 1px solid #fcd34d;
+    border-left: 4px solid #f59e0b;
+    border-radius: 8px;
+    background: #fffbeb;
+    color: #92400e;
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.mo-notice-icon {
+    font-size: 1.1rem;
+    line-height: 1;
+}
+
+.mo-notice-close {
+    margin-left: auto;
+    border: 0;
+    background: none;
+    color: #92400e;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 4px;
+}
+
+.mo-notice-close:hover {
+    color: #78350f;
+}

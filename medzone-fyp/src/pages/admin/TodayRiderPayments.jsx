@@ -22,6 +22,11 @@ function TodayRiderPayments() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [confirmingId, setConfirmingId] = useState(null);
+    // { [riderId]: outstandingAfter } — set right after a confirm whose deposit
+    // didn't fully clear what that rider owed, so the shortfall is visible long
+    // enough for the admin to decide whether to flag it. Cleared by a fresh fetch.
+    const [shortfalls, setShortfalls] = useState({});
+    const [flaggingId, setFlaggingId] = useState(null);
 
     const fetchRows = useCallback(async () => {
         setLoading(true);
@@ -44,11 +49,45 @@ function TodayRiderPayments() {
         try {
             const res = await api.put(`/admin/riders/confirm-deposit/${riderId}`);
             alert(res.data?.message || 'Confirmed');
+            const outstandingAfter = res.data?.reconciliation?.outstandingAfter || 0;
             await fetchRows();
+            // applyConfirmedDeposits credits partial deposits oldest-debt-first on
+            // purpose — a nonzero remainder isn't automatically fraud, it might just
+            // be a rider mid-way through a multi-day backlog. Surface it and let the
+            // admin decide, rather than auto-flagging every partial payment.
+            if (outstandingAfter > 0) {
+                setShortfalls((prev) => ({ ...prev, [riderId]: outstandingAfter }));
+            } else {
+                setShortfalls((prev) => {
+                    const next = { ...prev };
+                    delete next[riderId];
+                    return next;
+                });
+            }
         } catch (err) {
             alert(err.response?.data?.message || 'Failed to confirm deposit');
         } finally {
             setConfirmingId(null);
+        }
+    };
+
+    const flagShortfall = async (riderId, riderName, outstandingAfter) => {
+        setFlaggingId(riderId);
+        try {
+            await api.put(`/admin/riders/${riderId}/warning`, {
+                reason: `Deposit shortfall: Rs ${outstandingAfter} still outstanding after confirming today's deposit.`,
+                severity: 'medium',
+            });
+            alert(`${riderName} flagged for a deposit shortfall.`);
+            setShortfalls((prev) => {
+                const next = { ...prev };
+                delete next[riderId];
+                return next;
+            });
+        } catch (err) {
+            alert(err.response?.data?.message || 'Failed to flag rider');
+        } finally {
+            setFlaggingId(null);
         }
     };
 
@@ -115,6 +154,20 @@ function TodayRiderPayments() {
                                             </button>
                                         ) : (
                                             <span className="settled-note">Nothing to confirm</span>
+                                        )}
+                                        {shortfalls[r.riderId] > 0 && (
+                                            <div style={{ marginTop: 6 }}>
+                                                <div style={{ color: '#92400e', fontSize: '0.75rem', fontWeight: 600 }}>
+                                                    Rs {shortfalls[r.riderId]} still outstanding
+                                                </div>
+                                                <button
+                                                    className="btn-reject"
+                                                    disabled={flaggingId === r.riderId}
+                                                    onClick={() => flagShortfall(r.riderId, r.name, shortfalls[r.riderId])}
+                                                >
+                                                    {flaggingId === r.riderId ? 'Flagging…' : '🚩 Flag Shortfall'}
+                                                </button>
+                                            </div>
                                         )}
                                     </td>
                                 </tr>

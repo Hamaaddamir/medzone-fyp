@@ -15,11 +15,13 @@ router.get('/', async (req, res) => {
             role: 'pharmacist',
             isApproved: true,
         })
-            .select('name email pharmacyName licenseNumber address phone latitude longitude openingTime closingTime role isApproved createdAt')
+            // No `email`. This endpoint is unauthenticated, so returning every
+            // approved pharmacist's login address handed anyone a ready-made
+            // account list to spray against POST /api/auth/login. licenseNumber
+            // and phone stay: both are deliberately shown in the UI as public
+            // trust signals (see pages/medzone/pharmacies.jsx).
+            .select('name pharmacyName licenseNumber address phone latitude longitude openingTime closingTime role isApproved createdAt')
             .sort({ createdAt: -1 });
-
-        console.log('Found pharmacies:', pharmacies.length);
-        console.log('Pharmacy names:', pharmacies.map(p => ({ name: p.pharmacyName, role: p.role, isApproved: p.isApproved })));
 
         // Calculate average rating and review count for each pharmacy
         const pharmacyIds = pharmacies.map(p => p._id);
@@ -58,7 +60,7 @@ router.get('/', async (req, res) => {
             data,
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch pharmacies', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch pharmacies' });
     }
 });
 
@@ -73,7 +75,9 @@ router.get('/:id', async (req, res) => {
             _id: req.params.id,
             role: 'pharmacist',
             isApproved: true,
-        }).select('name pharmacyName branchName address phone latitude longitude openingTime closingTime');
+            // licenseNumber matches the list endpoint — PharmacyDetail renders it
+            // and was showing a dash because this projection omitted it.
+        }).select('name pharmacyName branchName licenseNumber address phone latitude longitude openingTime closingTime');
 
         if (!pharmacy) {
             return res.status(404).json({ success: false, message: 'Pharmacy not found' });
@@ -86,7 +90,7 @@ router.get('/:id', async (req, res) => {
         if (error.name === 'CastError') {
             return res.status(404).json({ success: false, message: 'Pharmacy not found' });
         }
-        res.status(500).json({ success: false, message: 'Failed to fetch pharmacy', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch pharmacy' });
     }
 });
 
@@ -117,7 +121,7 @@ router.get('/:id/medicines', async (req, res) => {
             data: medicines,
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch pharmacy medicines', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch pharmacy medicines' });
     }
 });
 

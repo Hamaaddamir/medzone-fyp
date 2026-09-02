@@ -13,6 +13,7 @@ import Conversation from './models/Conversation.js';
 import Message from './models/Message.js';
 import Order from './models/Order.js';
 import User from './models/User.js';
+import SettlementRecord from './models/SettlementRecord.js';
 import { protect } from './middleware/auth.js';
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
@@ -50,14 +51,26 @@ connectDB().then(() => {
 
 const app = express();
 
+// Behind a reverse proxy or load balancer every request arrives with the proxy's
+// address, so req.ip is the same value for the entire user base — and the auth
+// rate limiter keys on it, meaning one attacker's failed logins would lock out
+// everybody. 1 = trust exactly one hop, so X-Forwarded-For is read from our own
+// proxy rather than from whatever a client chooses to send.
+if (process.env.TRUST_PROXY_HOPS) {
+    app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS) || 1);
+}
+
 // ✅ CORS Configuration (MUST be before routes)
+//
+// The localhost origins are development conveniences and are dropped in
+// production: shipping them means anything able to bind localhost:3000 on a
+// user's machine is a permanently trusted credentialed origin.
+const devOrigins = process.env.NODE_ENV === 'production'
+    ? []
+    : ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:3000'];
+
 const corsOptions = {
-    origin: [
-        'http://localhost:5173',
-        'http://127.0.0.1:5173',
-        'http://localhost:3000',
-        process.env.FRONTEND_URL
-    ].filter(Boolean),
+    origin: [...devOrigins, process.env.FRONTEND_URL].filter(Boolean),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
@@ -159,6 +172,7 @@ const guardedUpload = (dir, authorize) => async (req, res) => {
 const PRESCRIPTIONS_DIR = path.resolve('uploads', 'prescriptions');
 const CHAT_DIR = path.resolve('uploads', 'chat');
 const DOCUMENTS_DIR = path.resolve('uploads', 'documents');
+const SETTLEMENTS_DIR = path.resolve('uploads', 'settlements');
 
 // Prescriptions: the customer who uploaded it, the pharmacist who received the
 // order, or an admin.
@@ -236,7 +250,32 @@ app.get(
     })
 );
 
-app.use('/uploads', express.static(path.resolve('uploads')));
+// Settlement proof screenshots: an admin always sees these; the rider or
+// pharmacy the settlement was paid to may see their own.
+app.get(
+    '/uploads/settlements/:filename',
+    protect,
+    guardedUpload(SETTLEMENTS_DIR, async (req, filename) => {
+        if (req.user.role === 'admin') return { ok: true };
+
+        const url = `/uploads/settlements/${filename}`;
+        const ownsIt = await SettlementRecord.exists({ entityId: req.user.id, screenshotUrl: url });
+        return ownsIt
+            ? { ok: true }
+            : { ok: false, status: 403, message: 'Not authorized to view this settlement proof' };
+    })
+);
+
+// Mounted on the catalogue folder ONLY, never on the whole tree.
+//
+// The guards above are Express routes, which match one literal path shape;
+// express.static is a mount, and serve-static normalises paths the router does
+// not. Mounting it at '/uploads' meant `/uploads//prescriptions/<file>.jpg` did
+// not match `/uploads/prescriptions/:filename`, fell through, and was then
+// normalised back and served with no `protect` at all — handing out
+// prescriptions, CNIC scans, licences and settlement proofs. Narrowing the mount
+// removes the fall-through path entirely rather than trying to out-normalise it.
+app.use('/uploads/medicines', express.static(path.resolve('uploads', 'medicines')));
 
 // ─── Swagger UI ────────────────────────────────────────────────────────────
 /**
@@ -257,8 +296,21 @@ app.use('/uploads', express.static(path.resolve('uploads')));
  *                 success: { type: boolean, example: true }
  *                 message: { type: string, example: MeDZone API is running }
  */
+// The docs publish the complete endpoint inventory, request schemas and example
+// payloads, with try-it-out enabled. That is a reconnaissance aid in production,
+// so it is served only in development unless explicitly switched on.
+const apiDocsEnabled = process.env.NODE_ENV !== 'production' || process.env.ENABLE_API_DOCS === 'true';
+
+const requireApiDocsEnabled = (req, res, next) => {
+    if (!apiDocsEnabled) {
+        return res.status(404).json({ success: false, message: 'Not found' });
+    }
+    next();
+};
+
 app.use(
     '/api-docs',
+    requireApiDocsEnabled,
     swaggerUi.serve,
     swaggerUi.setup(swaggerSpec, {
         customSiteTitle: 'MeDZone API Docs',
@@ -287,7 +339,7 @@ app.use(
 );
 
 // Serve raw JSON spec (useful for Postman import)
-app.get('/api-docs.json', (req, res) => {
+app.get('/api-docs.json', requireApiDocsEnabled, (req, res) => {
     res.setHeader('Content-Type', 'application/json');
     res.send(swaggerSpec);
 });
@@ -317,9 +369,27 @@ app.get('/', (req, res) => {
 // Error handler
 app.use((err, req, res, next) => {
     console.error('Error:', err);
-    res.status(err.status || 500).json({
+
+    // multer signals a rejected upload (wrong type, over the size limit) with a
+    // MulterError, which carries no `.status` — so those surfaced as 500s with
+    // the raw message rather than a 400.
+    if (err?.name === 'MulterError') {
+        const message = err.code === 'LIMIT_FILE_SIZE'
+            ? 'That file is too large. The limit is 5MB.'
+            : 'That file could not be accepted.';
+        return res.status(400).json({ success: false, message });
+    }
+    if (err?.message === 'Only image files are allowed' || err?.message === 'Only image and PDF files are allowed') {
+        return res.status(400).json({ success: false, message: err.message });
+    }
+
+    // Anything without an explicit status is unexpected, and its message is a
+    // Mongoose/driver internal — collection names, field paths, index names.
+    // Logged above, never returned.
+    const status = err?.status || 500;
+    res.status(status).json({
         success: false,
-        message: err.message || 'Server error',
+        message: status === 500 ? 'Server error' : (err.message || 'Request failed'),
     });
 });
 

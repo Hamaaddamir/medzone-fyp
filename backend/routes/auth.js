@@ -1,12 +1,28 @@
 import express from 'express';
 import User from '../models/User.js';
-import { sendTokenResponse } from '../utils/jwt.js';
+import { sendTokenResponse, verifyToken } from '../utils/jwt.js';
+import RiderShift from '../models/RiderShift.js';
 import { protect } from '../middleware/auth.js';
 import { authRateLimit } from '../middleware/rateLimit.js';
 import { uploadDocuments } from '../middleware/upload.js';
 import { areStrings } from '../utils/sanitize.js';
 
 const router = express.Router();
+
+/**
+ * Partially redact an email for logging.
+ *
+ * Every authentication outcome used to write the full address to stdout, so the
+ * logs accumulated a complete, harvestable list of registered accounts — the
+ * exact target list the login rate limiter exists to protect. Masking keeps the
+ * operational signal (you can still tell two accounts apart, and still see which
+ * outcome a given attempt hit) without leaving usable addresses behind.
+ */
+const maskEmail = (email) => {
+    if (typeof email !== 'string' || !email.includes('@')) return '<redacted>';
+    const [local, domain] = email.split('@');
+    return `${local.slice(0, 1)}***@${domain}`;
+};
 
 // Multer fields for pharmacist verification documents
 const documentUploadFields = [
@@ -94,7 +110,7 @@ router.post('/signup', authRateLimit({ windowMs: 15 * 60 * 1000, max: 20 }), (re
 }, async (req, res) => {
     try {
         const { name, email, password, role, businessScale, pharmacyName, licenseNumber, cnic, address } = req.body;
-        console.log('📝 Signup attempt:', { email, role: role || 'user', businessScale });
+        console.log('📝 Signup attempt:', { email: maskEmail(email), role: role || 'user', businessScale });
 
         if (!name || !email || !password) {
             console.log('❌ Signup failed: Missing required fields');
@@ -111,7 +127,7 @@ router.post('/signup', authRateLimit({ windowMs: 15 * 60 * 1000, max: 20 }), (re
 
         const existingUser = await User.findOne({ email });
         if (existingUser) {
-            console.log('❌ Signup failed: User already exists -', email);
+            console.log('❌ Signup failed: User already exists -', maskEmail(email));
             return res.status(400).json({ success: false, message: 'User already exists with this email' });
         }
 
@@ -165,7 +181,7 @@ router.post('/signup', authRateLimit({ windowMs: 15 * 60 * 1000, max: 20 }), (re
         }
 
         const user = await User.create(userData);
-        console.log('✅ User created:', { id: user._id, email: user.email, role: user.role, isApproved: user.isApproved });
+        console.log('✅ User created:', { id: user._id, email: maskEmail(user.email), role: user.role, isApproved: user.isApproved });
 
         // Pharmacist/CEO signups require admin approval — deliberately no token,
         // the same pattern routes/rider.js uses for rider signup. Signing them in
@@ -252,7 +268,7 @@ router.post('/signup', authRateLimit({ windowMs: 15 * 60 * 1000, max: 20 }), (re
 router.post('/login', authRateLimit(), async (req, res) => {
     try {
         const { email, password } = req.body;
-        console.log('🔐 Login attempt:', email);
+        console.log('🔐 Login attempt:', maskEmail(email));
 
         // The `areStrings` guard stops an operator object (e.g. `{ $ne: null }`)
         // being used as the lookup key. It is not an authentication bypass on its
@@ -264,13 +280,13 @@ router.post('/login', authRateLimit(), async (req, res) => {
 
         const user = await User.findOne({ email }).select('+password');
         if (!user) {
-            console.log('❌ Login failed: User not found -', email);
+            console.log('❌ Login failed: User not found -', maskEmail(email));
             return res.status(401).json({ success: false, message: 'Invalid credentials' });
         }
 
         const isMatch = await user.comparePassword(password);
         if (!isMatch) {
-            console.log('❌ Login failed: Invalid password -', email);
+            console.log('❌ Login failed: Invalid password -', maskEmail(email));
             return res.status(401).json({ success: false, message: 'Invalid credentials' });
         }
 
@@ -279,7 +295,7 @@ router.post('/login', authRateLimit(), async (req, res) => {
         // that account is banned or suspended — a wrong password still returns
         // the generic 401 above. A ban supersedes a suspension.
         if (user.isBanned) {
-            console.log('❌ Login blocked: account banned -', email);
+            console.log('❌ Login blocked: account banned -', maskEmail(email));
             return res.status(403).json({
                 success: false,
                 message: 'Your account has been permanently banned.',
@@ -289,7 +305,7 @@ router.post('/login', authRateLimit(), async (req, res) => {
             });
         }
         if (user.isSuspended) {
-            console.log('❌ Login blocked: account suspended -', email);
+            console.log('❌ Login blocked: account suspended -', maskEmail(email));
             return res.status(403).json({
                 success: false,
                 message: 'Your account has been suspended.',
@@ -299,23 +315,42 @@ router.post('/login', authRateLimit(), async (req, res) => {
             });
         }
 
-        // A pharmacist/CEO whose application is still pending never gets a token
-        // — mirrors the rider signup flow, which never issues one either.
+        // Any applicant whose account still needs sign-off — pharmacist, CEO, or
+        // rider — never gets a token. `isApproved` defaults to true only for
+        // user/admin (see models/User.js), so this is a no-op for both.
         // resubmitRequired is an explicit exemption: that account still needs to
         // log in to reach the document re-upload screen (ResubmitGate), so it is
         // not treated as blocked here even though isApproved is also false.
-        const needsApproval = user.role === 'pharmacist' || user.role === 'ceo';
-        if (needsApproval && !user.isApproved && !user.resubmitRequired) {
-            console.log('❌ Login blocked: account pending approval -', email);
+        if (!user.isApproved && !user.resubmitRequired) {
+            console.log('❌ Login blocked: account pending approval -', maskEmail(email));
             return res.status(403).json({
                 success: false,
-                message: 'Your account is pending admin approval.',
-                error: 'Your account is pending admin approval.',
+                message: 'Your account is pending admin approval. You will be notified once approved.',
+                error: 'Your account is pending admin approval. You will be notified once approved.',
                 code: 'ACCOUNT_PENDING_APPROVAL',
             });
         }
 
-        console.log('✅ Login successful:', { email: user.email, role: user.role, isApproved: user.isApproved });
+        // Deactivated staff (a manager can deactivate a cashier, a CEO a manager)
+        // must not sign in either. Riders are deliberately exempt from this one:
+        // `isActive` doubles as the automatic COD-deposit-overdue lockout (see
+        // utils/depositChecker.js's stage-2 escalation), which is meant to be
+        // self-resolving — the rider still needs to sign in to record a deposit
+        // via POST /rider/deposits. middleware/auth.js's `approvedRider` already
+        // blocks every actual delivery action while isActive is false, and every
+        // OTHER reason a rider's isActive goes false (ban, suspension, rejection)
+        // also flips isBanned/isSuspended/isApproved, all caught above already.
+        if (!user.isActive && user.role !== 'rider') {
+            console.log('❌ Login blocked: account inactive -', maskEmail(email));
+            return res.status(403).json({
+                success: false,
+                message: 'Your account has been deactivated. Contact your manager or admin.',
+                error: 'Your account has been deactivated. Contact your manager or admin.',
+                code: 'ACCOUNT_INACTIVE',
+            });
+        }
+
+        console.log('✅ Login successful:', { email: maskEmail(user.email), role: user.role, isApproved: user.isApproved });
         sendTokenResponse(user, 200, res);
     } catch (error) {
         console.error('Login error:', error);
@@ -350,7 +385,7 @@ router.post('/login', authRateLimit(), async (req, res) => {
 router.post('/admin-login', authRateLimit(), async (req, res) => {
     try {
         const { email, password } = req.body;
-        console.log('🔐 Admin login attempt:', email);
+        console.log('🔐 Admin login attempt:', maskEmail(email));
 
         // The `areStrings` guard stops an operator object (e.g. `{ $ne: null }`)
         // being used as the lookup key. It is not an authentication bypass on its
@@ -362,13 +397,13 @@ router.post('/admin-login', authRateLimit(), async (req, res) => {
 
         const user = await User.findOne({ email }).select('+password');
         if (!user) {
-            console.log('❌ Admin login failed: User not found -', email);
+            console.log('❌ Admin login failed: User not found -', maskEmail(email));
             return res.status(401).json({ success: false, message: 'Invalid credentials' });
         }
 
         // Block non-admin accounts — even if password is correct
         if (user.role !== 'admin') {
-            console.log('❌ Admin login rejected: Not an admin -', email);
+            console.log('❌ Admin login rejected: Not an admin -', maskEmail(email));
             return res.status(403).json({
                 success: false,
                 message: 'Access denied. This portal is for administrators only.',
@@ -377,11 +412,11 @@ router.post('/admin-login', authRateLimit(), async (req, res) => {
 
         const isMatch = await user.comparePassword(password);
         if (!isMatch) {
-            console.log('❌ Admin login failed: Invalid password -', email);
+            console.log('❌ Admin login failed: Invalid password -', maskEmail(email));
             return res.status(401).json({ success: false, message: 'Invalid credentials' });
         }
 
-        console.log('✅ Admin login successful:', email);
+        console.log('✅ Admin login successful:', maskEmail(email));
         sendTokenResponse(user, 200, res);
     } catch (error) {
         console.error('Admin login error:', error);
@@ -390,12 +425,51 @@ router.post('/admin-login', authRateLimit(), async (req, res) => {
 });
 
 // @route   POST /api/auth/logout  @access Private
-router.post('/logout', (req, res) => {
-    res.clearCookie('token', {
+router.post('/logout', async (req, res) => {
+    const clear = () => res.clearCookie('token', {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
         sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
     });
+
+    // A rider must clock out before logging out, or their shift runs open
+    // indefinitely: they keep showing in the manager's rider dropdown as
+    // available long after they have gone home, and the COD deposit deadline
+    // never starts. The rider layout already prompts for this, but a prompt is
+    // only a prompt — it is bypassed by a direct API call, and by any client
+    // that skips the UI. This is the rule; the modal is the courtesy.
+    //
+    // Deliberately NOT wrapped in `protect`: a caller whose token is expired,
+    // malformed or belongs to a deleted account must still be able to clear
+    // their cookie. Identify if possible, and fall through to clearing if not.
+    try {
+        const token = req.cookies?.token
+            || (req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null);
+        const decoded = token ? verifyToken(token) : null;
+
+        if (decoded?.id) {
+            const user = await User.findById(decoded.id).select('role isBanned isSuspended isActive');
+            // Only a rider in good standing is held to this. A banned, suspended
+            // or deactivated account is being pushed out, not choosing to leave —
+            // trapping them in a session they are barred from using would be a
+            // dead end, and admin eviction calls this same path.
+            const beingEvicted = user?.isBanned || user?.isSuspended || user?.isActive === false;
+            if (user?.role === 'rider' && !beingEvicted) {
+                const openShift = await RiderShift.exists({ riderId: user._id, isActive: true });
+                if (openShift) {
+                    return res.status(400).json({
+                        success: false,
+                        message: 'Clock out before logging out — your shift is still open.',
+                        code: 'SHIFT_OPEN',
+                    });
+                }
+            }
+        }
+    } catch {
+        // Anything unexpected here must not trap a user in a logged-in state.
+    }
+
+    clear();
     res.status(200).json({ success: true, message: 'Logged out successfully' });
 });
 

@@ -3,20 +3,23 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 import riderService from '../services/rider.service';
+import useRiderChatUnread from './useRiderChatUnread';
 import {
     getRiderState,
     subscribe,
     setRiderState,
     refreshRiderState,
+    clearOtpState,
 } from './riderStore';
 import './rider.css';
 
 // Data-driven like PharmacistNav's `links` array, so the bar is one map() rather
-// than five near-identical blocks.
+// than six near-identical blocks.
 const NAV = [
     { to: '/rider/home', icon: 'bi-geo-alt-fill', label: 'Home' },
     { to: '/rider/orders', icon: 'bi-box-seam', label: 'Orders' },
     { to: '/rider/payments', icon: 'bi-cash-coin', label: 'Payments' },
+    { to: '/rider/chat', icon: 'bi-chat-dots', label: 'Chat' },
     { to: '/rider/profile', icon: 'bi-person-circle', label: 'Profile' },
     { to: '/rider/support', icon: 'bi-life-preserver', label: 'Support' },
 ];
@@ -26,11 +29,12 @@ export default function RiderLayout() {
     const { unreadNotifCount } = useSocket();
     const navigate = useNavigate();
     const rider = useSyncExternalStore(subscribe, getRiderState);
+    const chatUnread = useRiderChatUnread();
+    const hasChatUnread = chatUnread.manager > 0 || chatUnread.customer > 0;
 
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [showClockOut, setShowClockOut] = useState(false);
-    const [money, setMoney] = useState({ codOwed: 0, capReached: false, isOverdue: false });
 
     useEffect(() => {
         if (!rider.loaded) refreshRiderState();
@@ -38,13 +42,14 @@ export default function RiderLayout() {
 
     // The COD banner has to be visible from every tab, not just Payments — it is
     // the reason a rider stops receiving cash orders, and they need to know that
-    // wherever they happen to be looking.
+    // wherever they happen to be looking. Written into the shared store (not
+    // local state) so RiderHome's offer popup can gate on the same cap value.
     useEffect(() => {
         let active = true;
         const load = async () => {
             try {
                 const res = await riderService.getPayments();
-                if (active && res?.data?.today) setMoney(res.data.today);
+                if (active && res?.data?.today) setRiderState(res.data.today);
             } catch {
                 // Non-fatal: the banner simply stays hidden.
             }
@@ -83,9 +88,40 @@ export default function RiderLayout() {
         }
     };
 
+    // Warn before a refresh or tab close leaves the shift running. The cashier
+    // layout has always done this; without it the rider's clock-out prompt was
+    // trivially skipped by just closing the tab, which is how shifts ended up
+    // open for hours with the rider still listed as available to managers.
+    useEffect(() => {
+        if (!rider.isActive) return undefined;
+        const onBeforeUnload = (e) => {
+            const message = 'You are still on shift. Clock out before leaving, or your shift stays open.';
+            e.preventDefault();
+            e.returnValue = message;
+            return message;
+        };
+        window.addEventListener('beforeunload', onBeforeUnload);
+        return () => window.removeEventListener('beforeunload', onBeforeUnload);
+    }, [rider.isActive]);
+
     const doLogout = async () => {
-        await logout();
-        navigate('/login');
+        try {
+            await logout();
+            navigate('/login');
+        } catch (err) {
+            // The server refuses to log out a rider whose shift is still open.
+            // The prompt below is the normal path there, but this catches the
+            // case where the client's own view of the shift was out of date.
+            if (err?.code === 'SHIFT_OPEN') {
+                setRiderState({ isActive: true });
+                setShowClockOut(true);
+                setError(err.message || 'Clock out before logging out.');
+                return;
+            }
+            // handleLogout calls this without awaiting, so anything rethrown
+            // here would surface as an unhandled rejection rather than as UI.
+            setError('Could not log out. Please try again.');
+        }
     };
 
     // A rider must close their shift before leaving, or it runs open indefinitely
@@ -103,6 +139,7 @@ export default function RiderLayout() {
         try {
             await riderService.clockOut();
             setRiderState({ isActive: false, clockIn: null, riderStatus: 'offline' });
+            clearOtpState();
             setShowClockOut(false);
             await doLogout();
         } catch (err) {
@@ -124,10 +161,17 @@ export default function RiderLayout() {
                 <div className="rdr-topbar-left">
                     <span className="rdr-hello">Rider</span>
                     <span className="rdr-name">{user?.name || 'Rider'}</span>
-                    <span className="rdr-shift-pill">
-                        <span className={`rdr-dot ${dotClass}`}></span>
-                        {statusLabel}
-                        {rider.isActive ? ' · on shift' : ''}
+                    <span className="rdr-status-row">
+                        <span className="rdr-shift-pill">
+                            <span className={`rdr-dot ${dotClass}`}></span>
+                            {statusLabel}
+                            {rider.isActive ? ' · on shift' : ''}
+                        </span>
+                        {rider.capReached && (
+                            <span className="rdr-badge rdr-badge-cod" title="Cash orders are blocked until pending COD is deposited">
+                                COD Blocked
+                            </span>
+                        )}
                     </span>
                 </div>
 
@@ -157,17 +201,21 @@ export default function RiderLayout() {
 
             {error && <div className="rdr-banner rdr-banner-danger"><i className="bi bi-exclamation-triangle-fill"></i>{error}</div>}
 
-            {money.isOverdue && (
+            {rider.isOverdue && (
                 <div className="rdr-banner rdr-banner-danger">
                     <i className="bi bi-clock-fill"></i>
-                    Your COD deposit is overdue. Deposit Rs {money.codOwed} now to keep your account active.
+                    Your COD deposit is overdue. Deposit Rs {rider.codOwed} now to keep your account active.
                 </div>
             )}
 
-            {!money.isOverdue && money.capReached && (
+            {!rider.isOverdue && rider.capReached && (
                 <div className="rdr-banner rdr-banner-warn">
                     <i className="bi bi-cash-stack"></i>
-                    Please clear today&apos;s pending payment to receive more cash orders.
+                    <span>
+                        Daily COD Cap Reached: Rs {rider.codOwed} / Rs 5,000. Please deposit pending COD to
+                        receive more cash orders.
+                    </span>
+                    <NavLink to="/rider/payments" className="rdr-banner-action">Go to Payments</NavLink>
                 </div>
             )}
 
@@ -184,6 +232,7 @@ export default function RiderLayout() {
                     >
                         <i className={`bi ${item.icon}`}></i>
                         {item.label}
+                        {item.label === 'Chat' && hasChatUnread && <span className="rdr-nav-dot"></span>}
                     </NavLink>
                 ))}
             </nav>
@@ -191,11 +240,13 @@ export default function RiderLayout() {
             {showClockOut && (
                 <div className="rdr-modal-overlay" onClick={() => !busy && setShowClockOut(false)}>
                     <div className="rdr-modal" onClick={(e) => e.stopPropagation()}>
-                        <h3>End your shift?</h3>
+                        <h3>Clock out before you log out</h3>
                         <p className="rdr-muted">
                             You are still on shift. Clocking out totals up today&apos;s cash and starts
-                            your 60-minute deposit deadline.
+                            your 60-minute deposit deadline. Until you do, managers still see you as
+                            available for deliveries.
                         </p>
+                        {error && <p className="rdr-modal-error">⚠️ {error}</p>}
                         <div className="rdr-btn-row">
                             <button className="rdr-btn rdr-btn-outline" disabled={busy} onClick={() => setShowClockOut(false)}>
                                 Stay on shift

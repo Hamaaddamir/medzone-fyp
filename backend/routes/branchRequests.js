@@ -6,7 +6,7 @@ import { protect, authorize, ceoOnly } from '../middleware/auth.js';
 import { uploadDocuments } from '../middleware/upload.js';
 import { sendManagerCredentials, sendResubmitRequest } from '../utils/email.js';
 import { notifyUser } from '../utils/notify.js';
-import { asString } from '../utils/sanitize.js';
+import { asString, areStrings } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -42,6 +42,16 @@ router.post(
                     success: false,
                     message: 'Please provide branch name and all manager credential fields',
                 });
+            }
+
+            // multer only parses multipart bodies, so a JSON request reaches here
+            // with req.body untouched and managerEmail can be an operator object.
+            // Both lookups below are equality matches — see utils/sanitize.js.
+            if (!areStrings(req.body, [
+                'branchName', 'branchAddress', 'managerName', 'managerEmail',
+                'managerPhone', 'managerDegree', 'managerLicenseNumber',
+            ])) {
+                return res.status(400).json({ success: false, message: 'Invalid input' });
             }
 
             const existingUser = await User.findOne({ email: managerEmail });
@@ -80,7 +90,7 @@ router.post(
 
             res.status(201).json({ success: true, message: 'Branch request submitted successfully', data: branchRequest });
         } catch (error) {
-            res.status(500).json({ success: false, message: 'Failed to submit branch request', error: error.message });
+            res.status(500).json({ success: false, message: 'Failed to submit branch request' });
         }
     }
 );
@@ -93,7 +103,7 @@ router.get('/my', protect, ceoOnly, async (req, res) => {
         const requests = await BranchRequest.find({ ceoId: req.user.id }).sort({ createdAt: -1 });
         res.json({ success: true, count: requests.length, data: requests });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to load branch requests', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to load branch requests' });
     }
 });
 
@@ -112,7 +122,7 @@ router.get('/', protect, authorize('admin'), async (req, res) => {
 
         res.json({ success: true, count: requests.length, data: requests });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to load branch requests', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to load branch requests' });
     }
 });
 
@@ -251,7 +261,7 @@ router.put('/:id/approve', protect, authorize('admin'), async (req, res) => {
         });
     } catch (error) {
         console.error(`❌ Branch approve failed for request ${req.params.id}: ${error.name}: ${error.message}\n${error.stack}`);
-        res.status(500).json({ success: false, message: 'Failed to approve branch request', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to approve branch request' });
     }
 });
 
@@ -276,7 +286,7 @@ router.put('/:id/reject', protect, authorize('admin'), async (req, res) => {
 
         res.json({ success: true, message: 'Branch request rejected', data: branchRequest });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to reject branch request', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to reject branch request' });
     }
 });
 
@@ -325,7 +335,7 @@ router.put('/:id/request-resubmit', protect, authorize('admin'), async (req, res
 
         res.json({ success: true, message: 'Resubmission requested from the CEO', data: branchRequest });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to request resubmission', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to request resubmission' });
     }
 });
 
@@ -372,7 +382,7 @@ router.put(
 
             res.json({ success: true, message: 'Documents resubmitted successfully', data: branchRequest });
         } catch (error) {
-            res.status(500).json({ success: false, message: 'Failed to resubmit documents', error: error.message });
+            res.status(500).json({ success: false, message: 'Failed to resubmit documents' });
         }
     }
 );

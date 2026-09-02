@@ -47,6 +47,10 @@ export default function OrderChatPanel({
   const [conversation, setConversation] = useState(null);
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
+  // Older-history paging: the thread opens on the newest page.
+  const [hasMore, setHasMore] = useState(false);
+  const [nextBefore, setNextBefore] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -91,6 +95,8 @@ export default function OrderChatPanel({
         const msgs = await chatService.getMessages(conv._id);
         if (cancelled) return;
         setMessages(msgs.data || []);
+        setHasMore(!!msgs.hasMore);
+        setNextBefore(msgs.nextBefore || null);
         await chatService.markAsRead(conv._id);
       } catch (err) {
         if (!cancelled) {
@@ -188,6 +194,27 @@ export default function OrderChatPanel({
 
   const peerOnline = Array.isArray(onlineUsers) && onlineUsers.includes(String(peerId));
 
+  const loadEarlier = async () => {
+    if (!conversation || !nextBefore || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await chatService.getMessages(conversation._id, { before: nextBefore });
+      const older = res.data || [];
+      // Prepend, skipping anything already held — a page boundary can overlap
+      // if a message was retracted between requests.
+      setMessages((prev) => {
+        const seen = new Set(prev.map((m) => m._id));
+        return [...older.filter((m) => !seen.has(m._id)), ...prev];
+      });
+      setHasMore(!!res.hasMore);
+      setNextBefore(res.nextBefore || null);
+    } catch {
+      // Leave the button in place so the reader can retry.
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   return (
     <div className="ocp-overlay" onClick={() => onClose?.()}>
       <section
@@ -215,6 +242,16 @@ export default function OrderChatPanel({
         {error && <div className="ocp-error">{error}</div>}
 
         <div className="chat-messages ocp-body">
+          {hasMore && !loading && (
+            <button
+              type="button"
+              className="chat-load-earlier"
+              onClick={loadEarlier}
+              disabled={loadingMore}
+            >
+              {loadingMore ? 'Loading…' : 'Load earlier messages'}
+            </button>
+          )}
           {loading ? (
             <div className="ocp-note">Opening chat…</div>
           ) : messages.length === 0 ? (

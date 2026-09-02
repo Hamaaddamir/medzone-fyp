@@ -1,5 +1,5 @@
-﻿import React, { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import React, { useState } from "react";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import api from "../../services/api";
 import { useAuth } from "../../context/AuthContext.jsx";
 import "./Auth.css";
@@ -24,14 +24,65 @@ const DOCUMENT_FIELDS = [
   { key: "degree", label: "Pharmacist Degree/Certificate", required: false, accept: "image/jpeg,image/png,application/pdf", hint: "jpg/jpeg/png/pdf" },
 ];
 
+// Wizard steps for rider signup
+const RIDER_STEPS = [
+  { num: 1, label: "Personal" },
+  { num: 2, label: "Vehicle & Zone" },
+  { num: 3, label: "Payout" },
+  { num: 4, label: "Documents" },
+];
+
+const RIDER_IMAGE_ACCEPT = "image/jpeg,image/png";
+const RIDER_DOC_ACCEPT = "image/jpeg,image/png,application/pdf";
+
+const RIDER_PHOTO_FIELD = {
+  key: "photo",
+  label: "Passport-size Photo",
+  accept: RIDER_IMAGE_ACCEPT,
+  hint: "jpg/jpeg/png",
+};
+
+// Document upload field definitions for riders. Field names/paths must match
+// riderUploadFields + DOCUMENT_PATHS in backend/routes/rider.js exactly.
+const RIDER_DOCUMENT_FIELDS = [
+  { key: "cnicFront", label: "CNIC Front", accept: RIDER_IMAGE_ACCEPT, hint: "jpg/jpeg/png" },
+  { key: "cnicBack", label: "CNIC Back", accept: RIDER_IMAGE_ACCEPT, hint: "jpg/jpeg/png" },
+  { key: "license", label: "Driving License", accept: RIDER_DOC_ACCEPT, hint: "jpg/jpeg/png/pdf" },
+  { key: "bikeRegistration", label: "Vehicle Registration", accept: RIDER_DOC_ACCEPT, hint: "jpg/jpeg/png/pdf" },
+  { key: "guarantorCnic", label: "Guarantor CNIC", accept: RIDER_IMAGE_ACCEPT, hint: "jpg/jpeg/png" },
+];
+
+const RIDER_ALL_FILE_FIELDS = [RIDER_PHOTO_FIELD, ...RIDER_DOCUMENT_FIELDS];
+
+const RIDER_VEHICLE_TYPES = [
+  { value: "bike", label: "Bike" },
+  { value: "scooter", label: "Scooter" },
+  { value: "car", label: "Car" },
+];
+
+const INITIAL_RIDER_DATA = {
+  name: "",
+  phone: "",
+  email: "",
+  password: "",
+  address: "",
+  guarantorPhone: "",
+  bankAccount: "",
+  jazzCash: "",
+  easyPaisa: "",
+  vehicleType: "bike",
+  zone: "",
+};
+
 export default function Signup() {
+  const location = useLocation();
   const [formData, setFormData] = useState({
     name: "",
     email: "",
     password: "",
     confirmPassword: "",
     contactNumber: "",
-    role: "user",
+    role: location.state?.presetRole === "rider" ? "rider" : "user",
     businessScale: "",
     pharmacyName: "",
     licenseNumber: "",
@@ -44,6 +95,18 @@ export default function Signup() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [step, setStep] = useState(1); // Current wizard step (pharmacist only)
+
+  // Rider signup: kept as its own state slice (separate field names/files from
+  // the pharmacist wizard above) rather than folding into `formData`/`documents`.
+  const [riderData, setRiderData] = useState(INITIAL_RIDER_DATA);
+  const [riderFiles, setRiderFiles] = useState({}); // { photo: File, cnicFront: File, ... }
+  const [riderFileErrors, setRiderFileErrors] = useState({});
+  const [riderFieldErrors, setRiderFieldErrors] = useState({});
+  const [riderStep, setRiderStep] = useState(1);
+  // null = not checked, true/false = available
+  const [riderPhoneAvailable, setRiderPhoneAvailable] = useState(null);
+  const [riderPhoneChecking, setRiderPhoneChecking] = useState(false);
+
   const { signup, isAuthenticated, user } = useAuth();
   const navigate = useNavigate();
 
@@ -59,6 +122,38 @@ export default function Signup() {
       }
     }
   }, [isAuthenticated, user, navigate]);
+
+  // Debounced phone availability check, scoped to riders (mirrors the backend's
+  // rider-only uniqueness check for `phone`).
+  React.useEffect(() => {
+    if (formData.role !== "rider") return undefined;
+    const phone = riderData.phone.replace(/[\s-]/g, "");
+    if (!PHONE_REGEX.test(phone)) {
+      setRiderPhoneAvailable(null);
+      setRiderPhoneChecking(false);
+      return undefined;
+    }
+
+    setRiderPhoneChecking(true);
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await api.get("/rider/check-phone", { params: { phone } });
+        if (active) setRiderPhoneAvailable(res.data?.available !== false);
+      } catch {
+        // A failed check must not block the form — the backend re-checks on
+        // submit and returns a field-level 400 if the number is taken.
+        if (active) setRiderPhoneAvailable(null);
+      } finally {
+        if (active) setRiderPhoneChecking(false);
+      }
+    }, 400);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [formData.role, riderData.phone]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -79,6 +174,13 @@ export default function Signup() {
     setDocuments({});
     setDocErrors({});
     setStep(1);
+    // Same reset for the rider wizard, so switching tabs never leaks state
+    // between roles.
+    setRiderData(INITIAL_RIDER_DATA);
+    setRiderFiles({});
+    setRiderFileErrors({});
+    setRiderFieldErrors({});
+    setRiderStep(1);
     setError("");
   };
 
@@ -91,7 +193,7 @@ export default function Signup() {
     if (fieldErrors.cnic) setFieldErrors((prev) => ({ ...prev, cnic: "" }));
   };
 
-  // ── Document file handling ──
+  // ── Document file handling (pharmacist) ──
   const handleFileChange = (key, file) => {
     if (!file) {
       setDocuments((prev) => {
@@ -127,7 +229,45 @@ export default function Signup() {
     if (file) handleFileChange(key, file);
   };
 
-  // ── Validators ──
+  // ── Document file handling (rider) ──
+  const handleRiderFileChange = (key, file) => {
+    if (!file) {
+      setRiderFiles((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      setRiderFileErrors((prev) => ({ ...prev, [key]: "" }));
+      return;
+    }
+
+    const field = RIDER_ALL_FILE_FIELDS.find((f) => f.key === key);
+    if (!field.accept.split(",").includes(file.type)) {
+      setRiderFileErrors((prev) => ({ ...prev, [key]: `Only ${field.hint} files are allowed` }));
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      setRiderFileErrors((prev) => ({ ...prev, [key]: "File must be 5MB or smaller" }));
+      return;
+    }
+
+    setRiderFiles((prev) => ({ ...prev, [key]: file }));
+    setRiderFileErrors((prev) => ({ ...prev, [key]: "" }));
+  };
+
+  const handleRiderDrop = (e, key) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files?.[0];
+    if (file) handleRiderFileChange(key, file);
+  };
+
+  const handleRiderChange = (e) => {
+    const { name, value } = e.target;
+    setRiderData((prev) => ({ ...prev, [name]: value }));
+    if (riderFieldErrors[name]) setRiderFieldErrors((prev) => ({ ...prev, [name]: "" }));
+  };
+
+  // ── Validators (pharmacist / user) ──
   const validateName = (value) => {
     if (!value.trim()) return "Name is required";
     if (value.trim().length < 2) return "Name must be at least 2 characters";
@@ -274,7 +414,73 @@ export default function Signup() {
     setFieldErrors((prev) => ({ ...prev, [field]: errorMsg }));
   };
 
-  // Wizard navigation
+  // ── Validators (rider) ──
+  const validateRiderPhoneValue = (value) => {
+    if (!value.trim()) return "Phone number is required";
+    if (!PHONE_REGEX.test(value.replace(/[\s-]/g, ""))) {
+      return "Enter a valid Pakistan number (03XX-XXXXXXX)";
+    }
+    return "";
+  };
+
+  const validateRiderStep = (stepNum) => {
+    const errors = {};
+    const fileErrs = {};
+
+    if (stepNum === 1) {
+      if (!riderData.name.trim()) errors.name = "Name is required";
+      else if (riderData.name.trim().length < 2) errors.name = "Name must be at least 2 characters";
+
+      errors.phone = validateRiderPhoneValue(riderData.phone);
+      if (!errors.phone && riderPhoneAvailable === false) {
+        errors.phone = "A rider is already registered with this number";
+      }
+
+      if (!riderData.email.trim()) errors.email = "Email is required";
+      else if (!EMAIL_REGEX.test(riderData.email.trim())) errors.email = "Please enter a valid email address";
+
+      if (!riderData.password) errors.password = "Password is required";
+      else if (riderData.password.length < 6) errors.password = "Password must be at least 6 characters";
+
+      if (!riderData.address.trim()) errors.address = "Address is required";
+    }
+
+    if (stepNum === 2) {
+      if (!RIDER_VEHICLE_TYPES.some((v) => v.value === riderData.vehicleType)) {
+        errors.vehicleType = "Select a vehicle type";
+      }
+      if (!riderData.zone.trim()) errors.zone = "Enter your delivery zone";
+    }
+
+    if (stepNum === 3) {
+      const hasBanking = [riderData.bankAccount, riderData.jazzCash, riderData.easyPaisa]
+        .some((v) => v.trim());
+      if (!hasBanking) {
+        errors.banking = "At least one payout method is required";
+      }
+      // Wallet numbers are phone numbers; validate any that were filled in.
+      ["jazzCash", "easyPaisa"].forEach((key) => {
+        if (riderData[key].trim() && !PHONE_REGEX.test(riderData[key].replace(/[\s-]/g, ""))) {
+          errors[key] = "Enter a valid Pakistan number (03XX-XXXXXXX)";
+        }
+      });
+    }
+
+    if (stepNum === 4) {
+      RIDER_ALL_FILE_FIELDS.forEach((field) => {
+        if (!riderFiles[field.key]) fileErrs[field.key] = `${field.label} is required`;
+      });
+      errors.guarantorPhone = validateRiderPhoneValue(riderData.guarantorPhone);
+    }
+
+    const cleanedErrors = Object.fromEntries(Object.entries(errors).filter(([, v]) => v));
+    setRiderFieldErrors((prev) => ({ ...prev, ...errors }));
+    setRiderFileErrors((prev) => ({ ...prev, ...fileErrs }));
+
+    return Object.keys(cleanedErrors).length === 0 && Object.keys(fileErrs).length === 0;
+  };
+
+  // Wizard navigation (pharmacist)
   const handleNext = () => {
     setError("");
     if (validateStep(step)) {
@@ -295,9 +501,74 @@ export default function Signup() {
     }
   };
 
+  // Wizard navigation (rider)
+  const handleRiderNext = () => {
+    setError("");
+    if (validateRiderStep(riderStep)) setRiderStep(riderStep + 1);
+  };
+
+  const handleRiderBack = () => {
+    setError("");
+    if (riderStep > 1) setRiderStep(riderStep - 1);
+  };
+
+  const handleRiderStepClick = (targetStep) => {
+    if (targetStep < riderStep) {
+      setError("");
+      setRiderStep(targetStep);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+
+    if (formData.role === "rider") {
+      // Re-validate every step, not just the last: a user can reach step 4 and
+      // then clear a field on an earlier one by navigating back.
+      for (let s = 1; s <= RIDER_STEPS.length; s += 1) {
+        if (!validateRiderStep(s)) {
+          setRiderStep(s);
+          return;
+        }
+      }
+
+      setLoading(true);
+      try {
+        const payload = new FormData();
+        payload.append("name", riderData.name.trim());
+        payload.append("phone", riderData.phone.replace(/[\s-]/g, ""));
+        payload.append("email", riderData.email.trim());
+        payload.append("password", riderData.password);
+        payload.append("address", riderData.address.trim());
+        payload.append("guarantorPhone", riderData.guarantorPhone.replace(/[\s-]/g, ""));
+        payload.append("bankAccount", riderData.bankAccount.trim());
+        payload.append("jazzCash", riderData.jazzCash.replace(/[\s-]/g, ""));
+        payload.append("easyPaisa", riderData.easyPaisa.replace(/[\s-]/g, ""));
+        payload.append("vehicleType", riderData.vehicleType);
+        payload.append("zone", riderData.zone.trim());
+
+        RIDER_ALL_FILE_FIELDS.forEach((field) => {
+          if (riderFiles[field.key]) payload.append(field.key, riderFiles[field.key]);
+        });
+
+        const res = await api.post("/rider/signup", payload, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+
+        // No token comes back — the account is unusable until an admin
+        // approves it, so there is no session to establish here.
+        navigate("/pending-approval", {
+          replace: true,
+          state: { message: res.data?.message || "Your request is under review." },
+        });
+      } catch (err) {
+        setError(err.response?.data?.message || "Signup failed. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
 
     if (!validateForm()) return;
 
@@ -366,6 +637,8 @@ export default function Signup() {
 
   const errorStyle = { color: "#dc2626", fontSize: "0.85rem", marginTop: "4px" };
   const errorInputStyle = { borderColor: "#dc2626" };
+  const okStyle = { color: "#059669", fontSize: "0.85rem", marginTop: "4px", display: "block" };
+  const hintStyle = { color: "#6b7280", fontSize: "0.8rem", marginTop: "4px", display: "block" };
 
   // Common input field renderer
   const renderField = ({ name, label, type = "text", value, onChange, onBlur, placeholder }) => {
@@ -548,6 +821,194 @@ export default function Signup() {
     </div>
   );
 
+  // Common rider input field renderer (own copy: reads/writes riderData + riderFieldErrors)
+  const renderRiderField = ({ name, label, type = "text", placeholder, autoComplete }) => (
+    <div className="form-group">
+      <label>{label}</label>
+      <input
+        name={name}
+        type={type}
+        value={riderData[name]}
+        onChange={handleRiderChange}
+        onBlur={() => validateRiderStep(riderStep)}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        style={riderFieldErrors[name] ? errorInputStyle : undefined}
+      />
+      {riderFieldErrors[name] && <span style={errorStyle}>{riderFieldErrors[name]}</span>}
+    </div>
+  );
+
+  const renderRiderUpload = (field) => {
+    const file = riderFiles[field.key];
+    const isImage = file && file.type.startsWith("image/");
+    const previewUrl = file && isImage ? URL.createObjectURL(file) : null;
+    return (
+      <div key={field.key} className="document-upload-field">
+        <label className="document-label">{field.label} *</label>
+        <div
+          className={`document-upload-box ${riderFileErrors[field.key] ? "has-error" : ""}`}
+          onClick={() => document.getElementById(`rider-doc-${field.key}`)?.click()}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => handleRiderDrop(e, field.key)}
+        >
+          <input
+            id={`rider-doc-${field.key}`}
+            type="file"
+            accept={field.accept}
+            style={{ display: "none" }}
+            onChange={(e) => handleRiderFileChange(field.key, e.target.files?.[0])}
+          />
+          {file ? (
+            <div className="document-file-preview">
+              {previewUrl ? (
+                <img src={previewUrl} alt={field.label} className="document-thumbnail" />
+              ) : (
+                <div className="document-pdf-icon">📄</div>
+              )}
+              <span className="document-file-name">{file.name}</span>
+              <span
+                className="document-remove"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleRiderFileChange(field.key, null);
+                }}
+              >
+                ✕
+              </span>
+            </div>
+          ) : (
+            <div className="document-upload-placeholder">
+              <span className="document-upload-icon">📤</span>
+              <span>Click or drag &amp; drop</span>
+              <span className="document-hint">{field.hint} · Max 5MB</span>
+            </div>
+          )}
+        </div>
+        {riderFileErrors[field.key] && <span className="document-error">{riderFileErrors[field.key]}</span>}
+      </div>
+    );
+  };
+
+  // ├─ Rider Step 1: Personal Info
+  const renderRiderStep1 = () => (
+    <div className="wizard-step fade-in">
+      <div className="wizard-step-title">Personal Information</div>
+      <div className="compact-grid">
+        {renderRiderField({ name: "name", label: "Full Name *", placeholder: "As printed on your CNIC", autoComplete: "name" })}
+        {renderRiderField({ name: "email", label: "Email *", type: "email", placeholder: "you@example.com", autoComplete: "email" })}
+        {renderRiderField({ name: "password", label: "Password *", type: "password", placeholder: "At least 6 characters", autoComplete: "new-password" })}
+
+        <div className="form-group">
+          <label>Phone Number *</label>
+          <input
+            name="phone"
+            type="tel"
+            value={riderData.phone}
+            onChange={handleRiderChange}
+            onBlur={() => validateRiderStep(1)}
+            placeholder="03XXXXXXXXX"
+            autoComplete="tel"
+            style={riderFieldErrors.phone ? errorInputStyle : undefined}
+          />
+          {riderFieldErrors.phone ? (
+            <span style={errorStyle}>{riderFieldErrors.phone}</span>
+          ) : riderPhoneChecking ? (
+            <span style={hintStyle}>Checking availability…</span>
+          ) : riderPhoneAvailable === true ? (
+            <span style={okStyle}>✓ This number is available</span>
+          ) : riderPhoneAvailable === false ? (
+            <span style={errorStyle}>A rider is already registered with this number</span>
+          ) : null}
+        </div>
+      </div>
+
+      {renderRiderField({ name: "address", label: "Address *", placeholder: "House, street, area, city", autoComplete: "street-address" })}
+
+      <div className="wizard-actions">
+        <button type="button" className="wizard-btn-next" onClick={handleRiderNext}>Next →</button>
+      </div>
+    </div>
+  );
+
+  // ├─ Rider Step 2: Vehicle & Zone
+  const renderRiderStep2 = () => (
+    <div className="wizard-step fade-in">
+      <div className="wizard-step-title">Vehicle &amp; Zone</div>
+      <div className="compact-grid">
+        <div className="form-group">
+          <label>Vehicle Type *</label>
+          <select
+            name="vehicleType"
+            value={riderData.vehicleType}
+            onChange={handleRiderChange}
+            style={riderFieldErrors.vehicleType ? errorInputStyle : undefined}
+          >
+            {RIDER_VEHICLE_TYPES.map((v) => (
+              <option key={v.value} value={v.value}>{v.label}</option>
+            ))}
+          </select>
+          {riderFieldErrors.vehicleType && <span style={errorStyle}>{riderFieldErrors.vehicleType}</span>}
+        </div>
+
+        {renderRiderField({ name: "zone", label: "Zone/Area Preference *", placeholder: "e.g. DHA, Lahore" })}
+      </div>
+
+      <div className="wizard-actions">
+        <button type="button" className="wizard-btn-back" onClick={handleRiderBack}>← Back</button>
+        <button type="button" className="wizard-btn-next" onClick={handleRiderNext}>Next →</button>
+      </div>
+    </div>
+  );
+
+  // ├─ Rider Step 3: Payout Details
+  const renderRiderStep3 = () => (
+    <div className="wizard-step fade-in">
+      <div className="wizard-step-title">
+        Payout Details
+        <span className="wizard-step-subtitle">At least one — this is how your earnings reach you</span>
+      </div>
+
+      {renderRiderField({ name: "bankAccount", label: "Bank Account Number", placeholder: "PK00 0000 0000 0000 0000" })}
+      {renderRiderField({ name: "jazzCash", label: "JazzCash Number", type: "tel", placeholder: "03XXXXXXXXX" })}
+      {renderRiderField({ name: "easyPaisa", label: "EasyPaisa Number", type: "tel", placeholder: "03XXXXXXXXX" })}
+
+      {riderFieldErrors.banking && <div className="error-message">{riderFieldErrors.banking}</div>}
+
+      <div className="wizard-actions">
+        <button type="button" className="wizard-btn-back" onClick={handleRiderBack}>← Back</button>
+        <button type="button" className="wizard-btn-next" onClick={handleRiderNext}>Next →</button>
+      </div>
+    </div>
+  );
+
+  // ├─ Rider Step 4: Documents
+  const renderRiderStep4 = () => (
+    <div className="wizard-step fade-in">
+      <div className="wizard-step-title">
+        Documents
+        <span className="wizard-step-subtitle">Upload clear images or PDFs for admin review</span>
+      </div>
+
+      <div className="documents-grid">{RIDER_ALL_FILE_FIELDS.map(renderRiderUpload)}</div>
+
+      {renderRiderField({ name: "guarantorPhone", label: "Guarantor Phone Number *", type: "tel", placeholder: "03XXXXXXXXX" })}
+
+      <div className="wizard-actions">
+        <button type="button" className="wizard-btn-back" onClick={handleRiderBack}>← Back</button>
+        <button type="submit" disabled={loading} className="wizard-btn-next">
+          {loading ? (
+            <>
+              <span className="auth-spinner"></span> Uploading...
+            </>
+          ) : (
+            "Create Account →"
+          )}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="auth-container signup-page">
       <div className="auth-card signup-card">
@@ -575,11 +1036,18 @@ export default function Signup() {
           >
             💊 Pharmacist
           </button>
+          <button
+            type="button"
+            className={`role-tab ${formData.role === "rider" ? "active" : ""}`}
+            onClick={() => handleRoleChange("rider")}
+          >
+            🛵 Rider
+          </button>
         </div>
 
         {error && <div className="error-message">{error}</div>}
 
-        {/* Step indicator (pharmacist only) */}
+        {/* Step indicator (pharmacist / rider only) */}
         {formData.role === "pharmacist" && (
           <div className="wizard-indicator">
             {STEPS.map((s) => {
@@ -603,12 +1071,42 @@ export default function Signup() {
           </div>
         )}
 
+        {formData.role === "rider" && (
+          <div className="wizard-indicator">
+            {RIDER_STEPS.map((s) => {
+              const isActive = riderStep === s.num;
+              const isCompleted = s.num < riderStep;
+              return (
+                <React.Fragment key={s.num}>
+                  {s.num > 1 && <div className={`wizard-line ${s.num <= riderStep ? "completed" : ""}`} />}
+                  <button
+                    type="button"
+                    className={`wizard-dot ${isActive ? "active" : ""} ${isCompleted ? "completed" : ""}`}
+                    onClick={() => handleRiderStepClick(s.num)}
+                    disabled={s.num > riderStep}
+                    title={isCompleted ? `Go back to ${s.label}` : s.label}
+                  >
+                    {isCompleted ? "✓" : s.num}
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="compact-form" noValidate>
           {formData.role === "pharmacist" ? (
             <>
               {step === 1 && renderStep1()}
               {step === 2 && renderStep2()}
               {step === 3 && renderStep3()}
+            </>
+          ) : formData.role === "rider" ? (
+            <>
+              {riderStep === 1 && renderRiderStep1()}
+              {riderStep === 2 && renderRiderStep2()}
+              {riderStep === 3 && renderRiderStep3()}
+              {riderStep === 4 && renderRiderStep4()}
             </>
           ) : (
             /* ── User flow (unchanged single-page) ── */

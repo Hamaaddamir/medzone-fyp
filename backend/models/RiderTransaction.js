@@ -58,6 +58,19 @@ const riderTransactionSchema = new mongoose.Schema({
 riderTransactionSchema.index({ rider_id: 1, settlement_week_id: 1 });
 riderTransactionSchema.index({ rider_id: 1, type: 1 });
 
+// One payout per rider per week, enforced by the database rather than by the
+// read-then-write check in routes/admin.js. That check is a TOCTOU: settling one
+// rider while a settle-all run is in flight had both callers pass `exists()` and
+// both insert, paying the rider twice — and because these rows are append-only,
+// the duplicate could not be removed afterwards.
+//
+// Partial, so it constrains only the payout rows: a rider legitimately has many
+// delivery_fee and cod_collected rows in the same week.
+riderTransactionSchema.index(
+    { rider_id: 1, settlement_week_id: 1, type: 1 },
+    { unique: true, partialFilterExpression: { type: 'settlement_paid' } }
+);
+
 applyAppendOnly(riderTransactionSchema, 'Rider transaction');
 
 const RiderTransaction = mongoose.model('RiderTransaction', riderTransactionSchema);

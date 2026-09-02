@@ -54,6 +54,9 @@ const paymentOrderSchema = new mongoose.Schema(
 paymentOrderSchema.index({ userId: 1 });
 paymentOrderSchema.index({ paymentStatus: 1 });
 
+// Resolved by session id on every Stripe webhook.
+paymentOrderSchema.index({ stripeSessionId: 1 });
+
 const PaymentOrder = mongoose.model('PaymentOrder', paymentOrderSchema);
 
 export default PaymentOrder;

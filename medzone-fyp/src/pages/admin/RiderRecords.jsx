@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import axios from 'axios';
 import api, { mediaUrl } from '../../services/api';
 import reviewService from '../../services/review.service';
 import StarRating from '../../components/StarRating';
@@ -187,6 +188,34 @@ function RiderRecords() {
     // Rating stats for the open record. GET /admin/riders/:id already returns
     // these, so this is only overwritten after a review is deleted.
     const [stats, setStats] = useState(null);
+    // Set only when the detail fetch itself fails — without this, a failed
+    // request looked identical to "this rider genuinely has no documents",
+    // since both left the Documents tab reading the (document-less) list row.
+    const [detailError, setDetailError] = useState('');
+    // { url, label } for the image lightbox — PDFs skip it and open directly,
+    // since browsers already render PDFs full-page on their own.
+    const [lightboxDoc, setLightboxDoc] = useState(null);
+
+    // The file route is auth-protected by cookie, not a public static mount, so
+    // a plain `<a download>` is silently ignored cross-origin by the browser —
+    // this fetches the bytes through an authenticated request instead and saves
+    // the result locally.
+    const downloadDoc = async (path, label) => {
+        try {
+            const res = await axios.get(mediaUrl(path), { responseType: 'blob', withCredentials: true });
+            const blobUrl = URL.createObjectURL(res.data);
+            const ext = path.slice(path.lastIndexOf('.'));
+            const link = document.createElement('a');
+            link.href = blobUrl;
+            link.download = `${label.replace(/\s+/g, '_')}${ext}`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(blobUrl);
+        } catch {
+            window.open(mediaUrl(path), '_blank', 'noopener');
+        }
+    };
 
     const fetchRecords = useCallback(async () => {
         setLoading(true);
@@ -265,15 +294,18 @@ function RiderRecords() {
         setSelected(record);
         setModalTab('profile');
         setStats(null);
+        setDetailError('');
         try {
             const res = await api.get(`/admin/riders/${record._id}`);
             if (res.data?.data) {
                 setSelected((prev) => (prev && prev._id === record._id ? res.data.data : prev));
                 setStats(res.data.data.reviewStats || null);
             }
-        } catch {
+        } catch (err) {
             // Leave the list row on screen — every tab but Work History renders
-            // fully from it, so a failed detail fetch is not worth an alert.
+            // fully from it — but flag it, since the list row never carries
+            // Work History, and (rarely) may be missing Documents too.
+            setDetailError(err.response?.data?.message || 'Could not load full rider details');
         }
     };
 
@@ -582,34 +614,64 @@ function RiderRecords() {
                             {modalTab === 'documents' && (
                                 <div className="record-section">
                                     <p className="record-section-title"><i className="bi bi-paperclip"></i> Documents</p>
+                                    {detailError && (
+                                        <p className="error-message" style={{ marginBottom: '10px' }}>
+                                            {detailError} — the summary below may be incomplete.
+                                        </p>
+                                    )}
                                     <div className="record-doc-grid">
                                         {DOCUMENT_FIELDS.map((field) => {
                                             const path = selected.documents?.[field.key];
-                                            if (!path) return null;
+                                            if (!path) {
+                                                return (
+                                                    <div key={field.key} className="record-doc record-doc-missing">
+                                                        <span className="record-doc-pdf">
+                                                            <i className="bi bi-file-earmark-x"></i>
+                                                        </span>
+                                                        {field.label}
+                                                        <span className="record-doc-missing-label">Not uploaded</span>
+                                                    </div>
+                                                );
+                                            }
                                             const isPdf = PDF_PATTERN.test(path);
+                                            const url = mediaUrl(path);
                                             return (
-                                                <a
-                                                    key={field.key}
-                                                    className="record-doc"
-                                                    href={mediaUrl(path)}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                >
+                                                <div key={field.key} className="record-doc">
                                                     {isPdf ? (
                                                         <span className="record-doc-pdf">
                                                             <i className="bi bi-file-earmark-pdf"></i>
                                                         </span>
                                                     ) : (
-                                                        <img src={mediaUrl(path)} alt={field.label} />
+                                                        <img
+                                                            src={url}
+                                                            alt={field.label}
+                                                            onClick={() => setLightboxDoc({ url, label: field.label })}
+                                                            style={{ cursor: 'zoom-in' }}
+                                                        />
                                                     )}
                                                     {field.label}
-                                                </a>
+                                                    <div className="record-doc-actions">
+                                                        <button
+                                                            type="button"
+                                                            className="record-doc-btn"
+                                                            onClick={() => (isPdf
+                                                                ? window.open(url, '_blank', 'noopener')
+                                                                : setLightboxDoc({ url, label: field.label }))}
+                                                        >
+                                                            View
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="record-doc-btn"
+                                                            onClick={() => downloadDoc(path, field.label)}
+                                                        >
+                                                            Download
+                                                        </button>
+                                                    </div>
+                                                </div>
                                             );
                                         })}
                                     </div>
-                                    {DOCUMENT_FIELDS.every((f) => !selected.documents?.[f.key]) && (
-                                        <p className="no-data">No documents uploaded</p>
-                                    )}
                                 </div>
                             )}
 
@@ -944,6 +1006,21 @@ function RiderRecords() {
                             )}
                         </div>
                     </div>
+                </div>
+            )}
+
+            {/* ─── Document lightbox ───────────────────────────────────── */}
+            {lightboxDoc && (
+                <div
+                    className="record-modal-overlay record-lightbox-overlay"
+                    onClick={() => setLightboxDoc(null)}
+                >
+                    <img
+                        src={lightboxDoc.url}
+                        alt={lightboxDoc.label}
+                        className="record-lightbox-img"
+                        onClick={(e) => e.stopPropagation()}
+                    />
                 </div>
             )}
 

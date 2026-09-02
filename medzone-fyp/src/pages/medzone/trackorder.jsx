@@ -18,18 +18,23 @@ const CHATTABLE = ["Ready", "Dispatched"];
 // id: String() on a populated object yields "[object Object]".
 const idOf = (ref) => (ref && typeof ref === "object" ? ref._id : ref);
 
-const STATUS_STEPS = ["Pending", "Confirmed", "Assigned", "Preparing", "Ready", "Dispatched", "Delivered"];
+// 5 steps, not 7: "Order Placed" (Pending) is dropped — nothing highlights
+// until the order is actually Confirmed — and Preparing/Ready collapse into
+// one "Being Prepared" step. The cashier and manager UIs (MyOrders.jsx,
+// PharmacistUI/Orders.jsx) keep Preparing/Ready distinct on purpose, since
+// they act on that difference; only this read-only customer view merges it.
+const STATUS_STEPS = ["Confirmed", "Assigned", "Preparing", "Dispatched", "Delivered"];
 // A pickup order never gets dispatched — it waits at the counter instead.
 // 'Assigned' is a real pickup status but not a step the customer cares about,
-// so it is folded into "Confirmed" by pickupStatusForSteps below.
-const PICKUP_STEPS = ["Pending", "Confirmed", "Preparing", "ready_for_pickup", "picked_up"];
+// so it is folded into "Confirmed" by stepStatusFor below. Same "Order
+// Placed" drop as the delivery steps, for consistency.
+const PICKUP_STEPS = ["Confirmed", "Preparing", "ready_for_pickup", "picked_up"];
 
 const STEP_ICONS = {
   Pending: "🕐",
   Confirmed: "✅",
   Assigned: "🧑‍💼",
   Preparing: "📦",
-  Ready: "🛍️",
   Dispatched: "🚚",
   Delivered: "📬",
   Rejected: "❌",
@@ -41,23 +46,30 @@ const STEP_ICONS = {
 // 'Dispatched' is relabelled rather than replaced with a new stored status: the
 // rider system already treats it as "on the road" everywhere (transitions, the
 // OTP gate, chat) and a second status for the same state would freeze an order
-// in it — see the Batch 4 plan.
+// in it — see the Batch 4 plan. 'Ready' shares "Being Prepared" with
+// 'Preparing' so the header badge and the timeline agree.
 const STATUS_LABEL = {
-  Pending: "Order Placed",
   ready_for_pickup: "Ready for Pickup",
   picked_up: "Picked Up",
   Dispatched: "Out for Delivery",
+  Preparing: "Being Prepared",
+  Ready: "Being Prepared",
 };
 const labelOf = (status) => STATUS_LABEL[status] || status;
 
 const isPickupOrder = (order) => order?.orderType === "pickup";
 const stepsFor = (order) => (isPickupOrder(order) ? PICKUP_STEPS : STATUS_STEPS);
 
-// Map a pickup order's real status onto the reduced step list. Without this,
-// an 'Assigned' pickup order would score indexOf() === -1 and render an empty
-// timeline with a 0% bar.
-const stepStatusFor = (order) =>
-  isPickupOrder(order) && order.orderStatus === "Assigned" ? "Confirmed" : order.orderStatus;
+// Map a real order status onto the reduced step list: a pickup order's
+// 'Assigned' folds into "Confirmed" (without this it would score
+// indexOf() === -1 and render an empty 0% timeline), and — for every
+// order — 'Ready' folds into "Preparing" so the two merge into one step.
+const stepStatusFor = (order) => {
+  if (isPickupOrder(order)) {
+    return order.orderStatus === "Assigned" ? "Confirmed" : order.orderStatus;
+  }
+  return order.orderStatus === "Ready" ? "Preparing" : order.orderStatus;
+};
 
 function getStepClass(step, orderStatus, steps = STATUS_STEPS) {
   if (orderStatus === "Rejected") {
@@ -146,7 +158,12 @@ function TrackOrder() {
     const match = orders.find((o) => String(o._id) === String(contactShare.orderId));
     if (match) setChatOrder(match);
     refetch();
-  }, [contactShare, orders, refetch]);
+    // `orders` is deliberately NOT a dependency. refetch() calls setOrders with a
+    // fresh array, so including it made this effect re-trigger itself and spin as
+    // fast as the network allowed for the whole time a contact-share request was
+    // outstanding. The effect only needs to run when the request itself arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contactShare, refetch]);
 
   // Keep the open panel's order in step with a refetch, so granting the number
   // (or the delivery completing) is reflected without reopening the sheet.

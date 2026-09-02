@@ -5,7 +5,7 @@ import User from '../models/User.js';
 import { protect, authorize, checkApproval } from '../middleware/auth.js';
 import { requireSubscription } from '../middleware/subscriptionGate.js';
 import { uploadPrescription } from '../middleware/upload.js';
-import { getIO, emitTo } from '../socket.js';
+import { emitTo } from '../socket.js';
 import { sendOrderConfirmation, sendOrderStatusUpdate } from '../utils/email.js';
 import {
     REVENUE_STATUSES,
@@ -19,14 +19,15 @@ import { asString } from '../utils/sanitize.js';
 import { generateOtp, isOtpExpired } from '../utils/otp.js';
 import { notifyUser, notifyBranch } from '../utils/notify.js';
 import { COD_CAP } from '../utils/riderPay.js';
-import { outstandingCodForRider } from '../utils/riderCod.js';
+import { outstandingCodForRider, UNDEPOSITED_COD_MATCH, COD_CASH_SUM } from '../utils/riderCod.js';
+import { previewUpdate } from '../utils/chatPreview.js';
 import Conversation from '../models/Conversation.js';
 import Message from '../models/Message.js';
 import RiderReview from '../models/RiderReview.js';
 import { LIVE_ORDER_STATUSES } from '../utils/chatGuard.js';
 import { resolveOrderEndpoints } from '../utils/geo.js';
 import { fetchRoute } from '../utils/osrm.js';
-import { getRoute, setRoute, progressFor } from '../utils/routeStore.js';
+import { getRoute, setRoute, progressFor, clearRoute } from '../utils/routeStore.js';
 
 // How long a rider has to answer an offer. Stored on the order as an absolute
 // deadline so the window survives a restart and cannot be extended by a slow push.
@@ -252,9 +253,17 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
             relatedId: order._id,
         });
 
+        // The notification alone only raised a toast: nothing in the client turns
+        // a `newNotification` into a refetch, so a brand-new order did not appear
+        // on the manager's Orders board until they refreshed the page.
+        emitTo(`pharmacy_${pharmacistId}`, 'order_update', {
+            orderId: order._id,
+            status: order.orderStatus,
+        });
+
         res.status(201).json({ success: true, count: 1, data: [order], message: 'Order placed successfully' });
     } catch (error) {
-        res.status(400).json({ success: false, message: 'Failed to place order', error: error.message });
+        res.status(400).json({ success: false, message: 'Failed to place order' });
     }
 });
 
@@ -366,7 +375,7 @@ router.get('/user/my', protect, authorize('user'), async (req, res) => {
 
         res.json({ success: true, count: data.length, data });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch orders', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch orders' });
     }
 });
 
@@ -637,8 +646,8 @@ router.put('/:id/pickup-complete', protect, authorize('pharmacist', 'cashier'), 
         order.orderStatus = 'picked_up';
         await order.save();
 
-        getIO().to(`user_${order.customerId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
-        getIO().to(`pharmacy_${order.pharmacistId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
+        emitTo(`user_${order.customerId}`, 'order_update', { orderId: order._id, status: order.orderStatus });
+        emitTo(`pharmacy_${order.pharmacistId}`, 'order_update', { orderId: order._id, status: order.orderStatus });
 
         // Both the customer and the branch manager want to know the handover
         // happened — the manager's copy is what closes the loop on their board.
@@ -653,7 +662,7 @@ router.put('/:id/pickup-complete', protect, authorize('pharmacist', 'cashier'), 
 
         res.json({ success: true, data: order, message: 'Order marked as picked up' });
     } catch (error) {
-        res.status(400).json({ success: false, message: 'Failed to complete pickup', error: error.message });
+        res.status(400).json({ success: false, message: 'Failed to complete pickup' });
     }
 });
 
@@ -806,10 +815,7 @@ router.post('/:id/contact-share', protect, authorize('user'), async (req, res) =
                     receiver: order.riderId,
                     content: text,
                 });
-                await Conversation.updateOne(
-                    { _id: thread._id },
-                    { $set: { lastMessage: text, lastMessageAt: new Date() } }
-                );
+                await Conversation.updateOne({ _id: thread._id }, { $set: previewUpdate(message) });
                 const populated = await Message.findById(message._id)
                     .populate('sender', 'name role pharmacyName')
                     .populate('receiver', 'name role pharmacyName');
@@ -948,6 +954,60 @@ router.use(checkApproval);
 
 /**
  * @swagger
+ * /api/orders/{id}/return-code:
+ *   get:
+ *     summary: Read the return handover code for one of this pharmacy's orders
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200: { description: The active return code }
+ *       404: { description: Order not found, or no return is in progress }
+ */
+// @route   GET /api/orders/:id/return-code  @access Private/Pharmacist
+//
+// The manager's counterpart to the customer's `+deliveryOTP` projection above,
+// and the second of the only two places that re-add a select:false handover
+// code. It exists because the code was previously delivered by writing it into
+// a branch-wide notification, which left it readable in cleartext forever; the
+// rider's return route now emits it live and this is the durable way back to it.
+router.get('/:id/return-code', async (req, res) => {
+    try {
+        const order = await Order.findOne({ _id: req.params.id, pharmacistId: req.user.id })
+            .select('+returnOTP');
+        if (!order) {
+            return res.status(404).json({ success: false, message: 'Order not found' });
+        }
+
+        // Same liveness rule the customer's delivery code uses: a code that has
+        // expired, or whose return has already closed, is not handed back.
+        const live = order.orderStatus === 'Dispatched'
+            && !!order.returnOTP
+            && !isOtpExpired(order.otpIssuedAt);
+        if (!live) {
+            return res.status(404).json({ success: false, message: 'No return is in progress for this order' });
+        }
+
+        res.json({
+            success: true,
+            data: {
+                orderId: String(order._id),
+                orderIdDisplay: order.orderId,
+                otp: order.returnOTP,
+                issuedAt: order.otpIssuedAt,
+            },
+        });
+    } catch (error) {
+        if (error.name === 'CastError') {
+            return res.status(404).json({ success: false, message: 'Order not found' });
+        }
+        console.error('Error fetching return code:', error);
+        res.status(500).json({ success: false, message: 'Failed to fetch return code' });
+    }
+});
+
+/**
+ * @swagger
  * /api/orders:
  *   get:
  *     summary: Get all orders for the logged-in pharmacist
@@ -1016,7 +1076,7 @@ router.get('/', async (req, res) => {
             .sort({ createdAt: -1 });
         res.json({ success: true, count: orders.length, data: orders });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch orders', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch orders' });
     }
 });
 
@@ -1076,8 +1136,8 @@ router.put('/:id/accept', requireSubscription, async (req, res) => {
         await order.save();
 
         // Room-based socket emits (real-time order update)
-        getIO().to(`user_${order.customerId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
-        getIO().to(`pharmacy_${order.pharmacistId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
+        emitTo(`user_${order.customerId}`, 'order_update', { orderId: order._id, status: order.orderStatus });
+        emitTo(`pharmacy_${order.pharmacistId}`, 'order_update', { orderId: order._id, status: order.orderStatus });
         console.log(`📡 Socket room emit: order_update → user_${order.customerId} & pharmacy_${order.pharmacistId} (${order.orderStatus})`);
 
         await notifyUser({
@@ -1090,7 +1150,7 @@ router.put('/:id/accept', requireSubscription, async (req, res) => {
 
         res.json({ success: true, data: order, message: 'Order accepted successfully' });
     } catch (error) {
-        res.status(400).json({ success: false, message: 'Failed to accept order', error: error.message });
+        res.status(400).json({ success: false, message: 'Failed to accept order' });
     }
 });
 
@@ -1150,13 +1210,17 @@ router.put('/:id/reject', requireSubscription, async (req, res) => {
         // units back or they are lost from inventory for good. Safe against a double
         // reject because validateTransition refuses to move an already-terminal order.
         await restoreOrderStock(order);
+        // A rejected order is closed, so its cached route is dead weight. Only the
+        // delivered and returned paths cleared this, which leaked one entry per
+        // order that was rejected after dispatch.
+        clearRoute(order._id);
 
         order.orderStatus = 'Rejected';
         await order.save();
 
         // Room-based socket emits (real-time order update)
-        getIO().to(`user_${order.customerId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
-        getIO().to(`pharmacy_${order.pharmacistId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
+        emitTo(`user_${order.customerId}`, 'order_update', { orderId: order._id, status: order.orderStatus });
+        emitTo(`pharmacy_${order.pharmacistId}`, 'order_update', { orderId: order._id, status: order.orderStatus });
         console.log(`📡 Socket room emit: order_update → user_${order.customerId} & pharmacy_${order.pharmacistId} (${order.orderStatus})`);
 
         await notifyUser({
@@ -1169,7 +1233,7 @@ router.put('/:id/reject', requireSubscription, async (req, res) => {
 
         res.json({ success: true, data: order, message: 'Order rejected successfully' });
     } catch (error) {
-        res.status(400).json({ success: false, message: 'Failed to reject order', error: error.message });
+        res.status(400).json({ success: false, message: 'Failed to reject order' });
     }
 });
 
@@ -1259,14 +1323,17 @@ router.put('/:id/status', requireSubscription, async (req, res) => {
 
         // Same reasoning as PUT /:id/reject — a rejection reached through this route
         // has to return the reserved stock too.
-        if (status === 'Rejected') await restoreOrderStock(order);
+        if (status === 'Rejected') {
+            await restoreOrderStock(order);
+            clearRoute(order._id);
+        }
 
         order.orderStatus = status;
         await order.save();
 
         // Room-based socket emits (real-time order update)
-        getIO().to(`user_${order.customerId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
-        getIO().to(`pharmacy_${order.pharmacistId}`).emit('order_update', { orderId: order._id, status: order.orderStatus });
+        emitTo(`user_${order.customerId}`, 'order_update', { orderId: order._id, status: order.orderStatus });
+        emitTo(`pharmacy_${order.pharmacistId}`, 'order_update', { orderId: order._id, status: order.orderStatus });
         console.log(`📡 Socket room emit: order_update → user_${order.customerId} & pharmacy_${order.pharmacistId} (${order.orderStatus})`);
 
         // Send order status update email to customer (non-critical)
@@ -1302,7 +1369,7 @@ router.put('/:id/status', requireSubscription, async (req, res) => {
 
         res.json({ success: true, data: order, message: 'Order status updated successfully' });
     } catch (error) {
-        res.status(400).json({ success: false, message: 'Failed to update order status', error: error.message });
+        res.status(400).json({ success: false, message: 'Failed to update order status' });
     }
 });
 
@@ -1368,7 +1435,7 @@ router.put('/:id/assign', requireSubscription, protect, authorize('pharmacist'),
         await order.save();
 
         // 9a. Emit to the cashier's personal room
-        getIO().to(`user_${cashierId}`).emit('order_assigned', {
+        emitTo(`user_${cashierId}`, 'order_assigned', {
             orderId: order._id,
             orderIdDisplay: order.orderId || order._id,
             customerName: order.customerName || 'Customer',
@@ -1390,7 +1457,7 @@ router.put('/:id/assign', requireSubscription, protect, authorize('pharmacist'),
         });
 
         // 9b. Emit to the pharmacy room so the manager sees the update
-        getIO().to(`pharmacy_${req.user.id}`).emit('order_update', {
+        emitTo(`pharmacy_${req.user.id}`, 'order_update', {
             orderId: order._id,
             status: 'Assigned',
             assignedTo: cashierId,
@@ -1404,7 +1471,7 @@ router.put('/:id/assign', requireSubscription, protect, authorize('pharmacist'),
             data: { orderId: order._id, assignedTo: cashierId, cashierName: cashier.name },
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to assign order', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to assign order' });
     }
 });
 
@@ -1466,12 +1533,14 @@ router.get('/riders/available', async (req, res) => {
                 {
                     $match: {
                         riderId: { $in: riderIds },
-                        paymentMethod: 'cod',
-                        orderStatus: 'Delivered',
-                        depositStatus: { $in: ['pending', 'late', 'fraud'] },
+                        ...UNDEPOSITED_COD_MATCH,
                     },
                 },
-                { $group: { _id: '$riderId', total: { $sum: '$totalAmount' } } },
+                // Must match outstandingCodForRider exactly: this figure drives
+                // the "cap reached" badge, and the cap itself is checked against
+                // that helper. Summing totalAmount alone showed a rider as under
+                // the cap and then refused the assignment.
+                { $group: { _id: '$riderId', total: COD_CASH_SUM } },
             ]),
         ]);
 
@@ -1614,6 +1683,9 @@ router.put('/:id/assign-rider', requireSubscription, async (req, res) => {
             totalAmount: order.totalAmount,
             deliveryFee: order.deliveryFee,
             isCod: order.paymentMethod === 'cod',
+            // The one true cash figure to collect at the door — medicine cost plus
+            // delivery fee — for a COD offer. Zero for prepaid, nothing to collect.
+            collectAmount: order.paymentMethod === 'cod' ? order.totalAmount + (order.deliveryFee || 0) : 0,
             pharmacyName: req.user.pharmacyName || req.user.branchName || req.user.name,
             assignedAt: now,
             // The rider app counts down to this rather than starting its own 30s

@@ -25,13 +25,14 @@ const openAuthChannel = () => {
   }
 };
 
-// A pharmacist/CEO whose application is pending must not be treated as
-// authenticated just because a stale cookie still resolves via /auth/me —
-// mirrors the login-route gate in routes/auth.js. resubmitRequired is the one
-// exception: that account still needs a session to reach the document
-// re-upload screen (ResubmitGate), so it is not locked out here.
-const isPendingApproval = (u) =>
-  !!u && (u.role === "pharmacist" || u.role === "ceo") && !u.isApproved && !u.resubmitRequired;
+// An applicant whose application is pending — pharmacist, CEO, or rider — must
+// not be treated as authenticated just because a stale cookie still resolves
+// via /auth/me — mirrors the login-route gate in routes/auth.js. `isApproved`
+// defaults to true only for user/admin (models/User.js), so this is inert for
+// them. resubmitRequired is the one exception: that account still needs a
+// session to reach the document re-upload screen (ResubmitGate), so it is not
+// locked out here.
+const isPendingApproval = (u) => !!u && !u.isApproved && !u.resubmitRequired;
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -210,8 +211,18 @@ export function AuthProvider({ children }) {
     // Tell backend to clear the cookie/session
     try {
       await api.post('/auth/logout');
-    } catch {
-      // Ignore error — still clear frontend
+    } catch (err) {
+      // A network failure must still clear the frontend — otherwise a user
+      // offline can never sign out. But a deliberate refusal is different: the
+      // server kept the cookie, so clearing local state here would leave the
+      // two disagreeing, showing a signed-out UI on a still-live session.
+      // Rethrow so the caller can act on it (the rider layout opens its
+      // clock-out prompt).
+      const code = err?.code || err?.response?.data?.code;
+      if (code === 'SHIFT_OPEN') {
+        throw err?.response?.data || err;
+      }
+      // Anything else: ignore and clear the frontend.
     }
 
     // Signing out drops the cookie every tab shares, so tell them before this one

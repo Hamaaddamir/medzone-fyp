@@ -50,6 +50,14 @@ const pharmacySettlementSchema = new mongoose.Schema({
 pharmacySettlementSchema.index({ pharmacy_id: 1, settlement_week_id: 1 });
 pharmacySettlementSchema.index({ pharmacy_id: 1, type: 1 });
 
+// One payout per pharmacy per week — same reasoning as RiderTransaction: the
+// read-then-write guard in routes/admin.js races between settle-one and
+// settle-all, and an append-only duplicate cannot be deleted.
+pharmacySettlementSchema.index(
+    { pharmacy_id: 1, settlement_week_id: 1, type: 1 },
+    { unique: true, partialFilterExpression: { type: 'settlement_paid' } }
+);
+
 applyAppendOnly(pharmacySettlementSchema, 'Pharmacy settlement');
 
 const PharmacySettlement = mongoose.model('PharmacySettlement', pharmacySettlementSchema);

@@ -23,8 +23,7 @@ router.get('/', async (req, res) => {
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to fetch notifications',
-            error: error.message,
+            message: 'Failed to fetch notifications'
         });
     }
 });
@@ -66,8 +65,7 @@ router.post('/', async (req, res) => {
     } catch (error) {
         res.status(400).json({
             success: false,
-            message: 'Failed to create notification',
-            error: error.message,
+            message: 'Failed to create notification'
         });
     }
 });
@@ -86,8 +84,7 @@ router.get('/unread-count', async (req, res) => {
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to get unread count',
-            error: error.message,
+            message: 'Failed to get unread count'
         });
     }
 });
@@ -112,8 +109,7 @@ router.get('/expiry', async (req, res) => {
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to fetch expiry notifications',
-            error: error.message,
+            message: 'Failed to fetch expiry notifications'
         });
     }
 });
@@ -132,8 +128,7 @@ router.get('/expiry/unread-count', async (req, res) => {
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to get expiry unread count',
-            error: error.message,
+            message: 'Failed to get expiry unread count'
         });
     }
 });
@@ -152,8 +147,7 @@ router.put('/expiry/read-all', async (req, res) => {
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to mark all expiry notifications as read',
-            error: error.message,
+            message: 'Failed to mark all expiry notifications as read'
         });
     }
 });
@@ -180,8 +174,7 @@ router.put('/expiry/:id/read', async (req, res) => {
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to mark expiry notification as read',
-            error: error.message,
+            message: 'Failed to mark expiry notification as read'
         });
     }
 });
@@ -208,8 +201,7 @@ router.put('/:id/read', async (req, res) => {
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to mark notification as read',
-            error: error.message,
+            message: 'Failed to mark notification as read'
         });
     }
 });
@@ -228,8 +220,7 @@ router.put('/read-all', async (req, res) => {
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to mark all as read',
-            error: error.message,
+            message: 'Failed to mark all as read'
         });
     }
 });
@@ -259,8 +250,7 @@ router.delete('/:id', async (req, res) => {
         }
         res.status(500).json({
             success: false,
-            message: 'Failed to delete notification',
-            error: error.message,
+            message: 'Failed to delete notification'
         });
     }
 });

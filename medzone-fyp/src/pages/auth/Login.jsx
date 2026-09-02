@@ -98,7 +98,8 @@ export default function Login() {
       if (
         data?.code === "ACCOUNT_SUSPENDED" ||
         data?.code === "ACCOUNT_BANNED" ||
-        data?.code === "ACCOUNT_PENDING_APPROVAL"
+        data?.code === "ACCOUNT_PENDING_APPROVAL" ||
+        data?.code === "ACCOUNT_INACTIVE"
       ) {
         setBlockInfo({
           code: data.code,
@@ -154,6 +155,8 @@ export default function Login() {
                   ? "🚫"
                   : blockInfo.code === "ACCOUNT_PENDING_APPROVAL"
                   ? "⏳"
+                  : blockInfo.code === "ACCOUNT_INACTIVE"
+                  ? "🔒"
                   : "⛔"}
               </span>
               <span>
@@ -161,6 +164,8 @@ export default function Login() {
                   ? "Account Permanently Banned"
                   : blockInfo.code === "ACCOUNT_PENDING_APPROVAL"
                   ? "Account Pending Approval"
+                  : blockInfo.code === "ACCOUNT_INACTIVE"
+                  ? "Account Deactivated"
                   : "Account Suspended"}
               </span>
             </div>

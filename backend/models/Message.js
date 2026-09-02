@@ -62,6 +62,10 @@ const messageSchema = new mongoose.Schema(
 // Index for fetching messages in a conversation
 messageSchema.index({ conversationId: 1, createdAt: 1 });
 
+// server.js resolves a chat image to its conversation before checking that the
+// requester is a participant — one lookup per image render.
+messageSchema.index({ imageUrl: 1 });
+
 const Message = mongoose.model('Message', messageSchema);
 
 export default Message;

@@ -136,6 +136,24 @@ body {
   overflow: hidden;
 }
 
+.dashboard-card-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
 .dashboard-card::before {
   content: '';
   position: absolute;
@@ -1577,4 +1595,35 @@ body {
 
 .expiry-critical {
   color: #dc2626 !important;
+}
+
+/* ─── Return incoming ───────────────────────────────────────────────────── */
+/* A rider is bringing an order back. The handover code is fetched on demand
+   (or arrives over the socket) and lives only in memory — it is deliberately
+   not stored in a notification where the whole branch could read it later. */
+.return-incoming {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid #fcd34d;
+    border-radius: 8px;
+    background: #fffbeb;
+}
+
+.return-incoming-head {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #92400e;
+}
+
+.return-incoming-code {
+    font-size: 0.9rem;
+    color: #78350f;
+}
+
+.return-incoming-code strong {
+    font-size: 1.35rem;
+    letter-spacing: 0.28em;
+    font-variant-numeric: tabular-nums;
 }

@@ -19,9 +19,21 @@ import {
 import './PosScreen.css';
 import './cashier.css';
 
+// The order the cashier currently has in hand, if any. This is a REMINDER, not
+// a lock: the till used to be disabled while an order was being packed, which
+// stopped the cashier doing the very job the lock was waiting on. Mirrors
+// CASHIER_IN_HAND_STATUSES in backend/routes/cashier.js.
+const CASHIER_IN_HAND_STATUSES = ['Preparing'];
+
 export default function PosScreen() {
   const { user } = useAuth();
-  const { inventoryUpdates, clearInventoryUpdate } = useSocket();
+  const { inventoryUpdates, clearInventoryUpdate, orderUpdateFlag } = useSocket();
+  // The assigned order this cashier is packing, if any. While one is in hand
+  // the till belongs to it: the basket is checked against the order rather than
+  // rung up as a walk-in.
+  const [orderInHand, setOrderInHand] = useState(null);
+  // Per-line "you picked X, the order wants Y" rows from a refused check.
+  const [mismatches, setMismatches] = useState([]);
 
   const shiftState = useSyncExternalStore(subscribe, getShiftState);
   const isShiftActive = shiftState.isActive;
@@ -65,6 +77,20 @@ export default function PosScreen() {
     };
     fetchMedicines();
   }, []);
+
+  // Which assigned order the cashier is packing right now, so the till can say
+  // so without getting in the way. Re-checked on mount and on every order event.
+  useEffect(() => {
+    let cancelled = false;
+    api.get('/cashier/my-orders')
+      .then((res) => {
+        if (cancelled) return;
+        const active = (res.data?.data || []).find((o) => CASHIER_IN_HAND_STATUSES.includes(o.orderStatus));
+        setOrderInHand(active || null);
+      })
+      .catch(() => { /* a missing reminder is harmless */ });
+    return () => { cancelled = true; };
+  }, [orderUpdateFlag]);
 
   // Real-time stock updates from socket
   useEffect(() => {
@@ -152,19 +178,26 @@ export default function PosScreen() {
         paymentMethod,
         totalAmount: cartTotal,
       });
-      const orderId = res.data?.orderId || res.data?.data?.orderId;
-      alert('Sale completed! Order #' + (orderId || ''));
+      setMismatches([]);
       // Snapshot the lines for the receipt before emptying the shared cart.
       setLastOrder({ ...res.data, cart: cart.slice(), paymentMethod });
       clearCart();
       setPaymentMethod(null);
       setShowReceipt(true);
+      // The basket matched the assigned order, so it is now Ready rather than a
+      // walk-in sale. Drop the reminder — the cashier is free for the next one.
+      if (res.data?.code === 'ORDER_READY') setOrderInHand(null);
     } catch (error) {
       const status = error.response?.status;
-      if (status === 409) {
-        alert('Not enough stock for ' + (error.response?.data?.message || 'this medicine'));
+      const data = error.response?.data;
+      if (data?.code === 'ORDER_MISMATCH') {
+        // Not a failure — the pick is wrong. Keep the basket exactly as it is so
+        // the cashier can correct the offending lines rather than start over.
+        setMismatches(Array.isArray(data.mismatches) ? data.mismatches : []);
+      } else if (status === 409) {
+        alert('Not enough stock for ' + (data?.message || 'this medicine'));
       } else {
-        alert('Sale failed: ' + (error.response?.data?.message || error.message));
+        alert('Sale failed: ' + (data?.message || error.message));
       }
     } finally {
       setLoading(false);
@@ -173,6 +206,7 @@ export default function PosScreen() {
 
   const startNewSale = () => {
     setShowReceipt(false);
+    setMismatches([]);
     setLastOrder(null);
     clearCart();
     setPaymentMethod(null);
@@ -182,6 +216,11 @@ export default function PosScreen() {
   const receiptItems = lastOrder?.cart || [];
   const receiptTotal = receiptItems.reduce((sum, ci) => sum + ci.price * ci.quantity, 0);
   const receiptMethod = lastOrder?.paymentMethod || paymentMethod || 'cash';
+  // The basket matched an assigned order, so this is a pick slip for that
+  // delivery — not a walk-in sale. It was never charged at the counter (the
+  // customer paid at checkout, or pays the rider), so a payment line and a
+  // "thank you for your purchase" would both be wrong.
+  const isOrderCheck = lastOrder?.code === 'ORDER_READY';
   return (
     <div className="pos-page">
       <style>{`
@@ -221,6 +260,8 @@ export default function PosScreen() {
         .shift-dot { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; display: inline-block; box-shadow: 0 0 0 3px rgba(34,197,94,0.15); }
         .pos-clockout { border: 1px solid #fecaca; background: #fef2f2; color: #dc2626; padding: 8px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; }
         .pos-clockout:disabled { opacity: 0.6; cursor: not-allowed; }
+        .pos-blocked-banner { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 12px; padding: 24px; text-align: center; font-weight: 700; font-size: 15px; }
+        .pos-blocked-banner .pos-blocked-sub { font-weight: 500; font-size: 13.5px; color: #b91c1c; margin-top: 6px; }
         .pos-receipt { max-width: 420px; margin: 24px auto; background: #fff; border: 1px dashed #d1d5db; border-radius: 8px; padding: 24px; font-family: 'Courier New', monospace; }
         .receipt-table { width: 100%; border-collapse: collapse; margin: 10px 0; }
         .receipt-table th, .receipt-table td { text-align: left; padding: 4px 6px; font-size: 13px; }
@@ -262,6 +303,53 @@ export default function PosScreen() {
               {clocking ? 'Clocking out...' : '⏹ Clock Out'}
             </button>
           </div>
+        {orderInHand && !showReceipt && (
+          <div className="pos-inhand-banner">
+            <div className="pos-inhand-head">
+              📦 Packing order #{orderInHand.orderId}
+              <span className="pos-inhand-sub">
+                Scan or add exactly these items, then complete the sale to check
+                your pick and mark the order Ready.
+              </span>
+            </div>
+            <ul className="pos-inhand-items">
+              {(orderInHand.items || []).map((it) => (
+                <li key={it.medicineId?._id || it.medicineId || it.name}>
+                  <span className="pos-inhand-qty">{it.quantity}×</span> {it.name}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {mismatches.length > 0 && (
+          <div className="pos-mismatch-banner" role="alert">
+            <div className="pos-mismatch-head">
+              ⚠️ This doesn&apos;t match order #{orderInHand?.orderId}.
+            </div>
+            <table className="pos-mismatch-table">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>You picked</th>
+                  <th>Order needs</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mismatches.map((m) => (
+                  <tr key={m.medicineId}>
+                    <td>{m.name}</td>
+                    <td className={m.picked > m.required ? 'pos-mm-over' : 'pos-mm-under'}>{m.picked}</td>
+                    <td>{m.required}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="pos-mismatch-foot">
+              Your basket has been kept — fix the lines above and complete the sale again.
+            </div>
+          </div>
+        )}
         {!showReceipt ? (
         <div className="pos-grid">
           <div className="pos-card">
@@ -360,7 +448,11 @@ export default function PosScreen() {
                   disabled={cart.length === 0 || !paymentMethod || loading}
                   onClick={completeSale}
                 >
-                  {loading ? 'Processing...' : 'Complete Sale'}
+                  {loading
+                    ? 'Processing...'
+                    : orderInHand
+                      ? `Check & Mark Order #${orderInHand.orderId} Ready`
+                      : 'Complete Sale'}
                 </button>
               </div>
             )}
@@ -372,6 +464,11 @@ export default function PosScreen() {
             <div style={{ fontWeight: 800, fontSize: '20px' }}>MEDZONE</div>
             <div>{user?.pharmacyName || ''}</div>
           </div>
+          {isOrderCheck && (
+            <div className="pos-receipt-kind">
+              PICK SLIP — Order #{lastOrder?.orderIdDisplay}
+            </div>
+          )}
           <div style={{ fontSize: '13px', marginBottom: '4px' }}>Date: {new Date().toLocaleString()}</div>
           <div style={{ fontSize: '13px', marginBottom: '8px' }}>Cashier: {user?.name || ''}</div>
           <table className="receipt-table">
@@ -391,8 +488,16 @@ export default function PosScreen() {
           </table>
           <div style={{ borderTop: '1px dashed #d1d5db', margin: '8px 0' }} />
           <div style={{ fontWeight: 800, fontSize: '16px' }}>Total: Rs {receiptTotal}</div>
-          <div style={{ fontSize: '14px' }}>Payment method: {receiptMethod === 'cash' ? 'Cash' : 'Card'}</div>
-          <div style={{ textAlign: 'center', marginTop: '12px', fontSize: '13px' }}>Thank you for your purchase!</div>
+          {!isOrderCheck && (
+            <div style={{ fontSize: '14px' }}>Payment method: {receiptMethod === 'cash' ? 'Cash' : 'Card'}</div>
+          )}
+          <div style={{ textAlign: 'center', marginTop: '12px', fontSize: '13px' }}>
+            {isOrderCheck
+              ? (lastOrder?.orderType === 'pickup'
+                  ? 'Checked and ready for the customer to collect.'
+                  : 'Checked and ready for the manager to dispatch.')
+              : 'Thank you for your purchase!'}
+          </div>
         </div>
       )}
 
@@ -402,7 +507,7 @@ export default function PosScreen() {
             🖨️ Print Receipt
           </button>
           <button className="btn-outline" onClick={startNewSale}>
-            🔄 New Sale
+            {isOrderCheck ? '🔄 Next Order' : '🔄 New Sale'}
           </button>
           </div>
         )}

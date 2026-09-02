@@ -109,6 +109,16 @@ export default function RiderPayments() {
                 </div>
             )}
 
+            {/* ── This week, at a glance ── */}
+            <div className="rdr-card" style={{ textAlign: 'center', padding: '10px 12px' }}>
+                <span style={{ fontSize: 13, fontWeight: 700 }}>
+                    Deposited: {money(currentWeek.depositedThisWeek)} · Earned: {money(currentWeek.riderEarnings)} ·{' '}
+                    <span className={`rdr-badge ${currentWeek.status === 'paid' ? 'rdr-badge-paid' : 'rdr-badge-cod'}`}>
+                        {currentWeek.status === 'paid' ? 'Settled ✅' : 'Pending'}
+                    </span>
+                </span>
+            </div>
+
             {/* ── Today's cash ── */}
             <div className="rdr-money-grid">
                 <div className={`rdr-money ${today.isOverdue ? 'overdue' : today.codOwed > 0 ? 'owed' : ''}`}>

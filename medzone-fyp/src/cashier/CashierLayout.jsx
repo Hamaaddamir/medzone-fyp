@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 import UnreadBadge from '../components/UnreadBadge';
 import useDirectoryChatUnread from '../components/useDirectoryChatUnread';
+import useAssignedOrdersCount from './useAssignedOrdersCount';
 import { getShiftState, subscribe, setShift, refreshShift } from './shiftStore';
 import { getCartState, subscribe as subscribeCart, clearCart } from './cartStore';
 import './cashier.css';
@@ -25,6 +26,7 @@ export default function CashierLayout() {
   const { assignedOrders } = useSocket();
   // A cashier only ever talks to their own branch manager.
   const managerChat = useDirectoryChatUnread('/chat/team');
+  const assignedWaitingCount = useAssignedOrdersCount();
 
   const [showShiftModal, setShowShiftModal] = useState(false);
   const [clockingOut, setClockingOut] = useState(false);
@@ -134,17 +136,16 @@ export default function CashierLayout() {
         </NavLink>
         <NavLink to="/cashier/orders" className={tabClass}>
           📦 My Orders
+          <UnreadBadge count={assignedWaitingCount} />
         </NavLink>
         <NavLink to="/cashier/notifications" className={tabClass}>
           🔔 Notifications
           <UnreadBadge />
         </NavLink>
-        {managerChat.count > 0 && (
-          <NavLink to="/cashier/manager-chat" className={tabClass}>
-            💬 Manager Chat
-            <UnreadBadge count={managerChat.unread} />
-          </NavLink>
-        )}
+        <NavLink to="/cashier/chat" className={tabClass}>
+          💬 Chat
+          <UnreadBadge count={managerChat.unread} />
+        </NavLink>
       </nav>
 
       {banner && (

@@ -4,11 +4,133 @@ import Order from '../models/Order.js';
 import Medicine from '../models/Medicine.js';
 import Shift from '../models/Shift.js';
 import { protect, cashierOnly } from '../middleware/auth.js';
-import { getIO } from '../socket.js';
+import { emitTo } from '../socket.js';
 import { notifyUser, notifyBranch } from '../utils/notify.js';
 import { isValidQuantity } from '../utils/orderFlow.js';
 
 const router = express.Router();
+
+// A cashier holding an assigned delivery/pickup order must finish it before
+// ringing up anything else — this is what makes it impossible to end up with
+// a walk-in "duplicate" of a delivery order that was really just re-added to
+// the till cart and rung up separately.
+// A cashier packs one assigned order at a time. 'Preparing' is the only state
+// that counts as "in my hands" — Assigned has not been started, and Ready has
+// been handed to the manager.
+//
+// This used to gate the POS till instead, which had the workflow backwards: the
+// cashier needs the till DURING preparation (receipts, lookups), and marking an
+// order Ready is what ends their part in it. Locking the till from the moment
+// they pressed "Start Preparing" left them unable to do the very job the lock
+// was waiting on. The constraint belongs on starting a SECOND order, not on
+// selling.
+const CASHIER_IN_HAND_STATUSES = ['Preparing'];
+
+// Group by medicine id and sum quantity, so two cart lines for the same
+// medicine (or an order's items in any order) compare correctly regardless
+// of how many rows they were split across.
+const summarizeItems = (items) => {
+    const totals = new Map();
+    for (const item of items || []) {
+        const id = String(item.medicineId?._id || item.medicineId || '');
+        if (!id) continue;
+        const qty = Number(item.quantity) || 0;
+        totals.set(id, (totals.get(id) || 0) + qty);
+    }
+    return totals;
+};
+
+// True only if both sides name exactly the same medicines in exactly the
+// same summed quantities — extra items, missing items, and any quantity
+// mismatch all fail this.
+const itemsExactlyMatch = (cartItems, orderItems) => {
+    const cart = summarizeItems(cartItems);
+    const order = summarizeItems(orderItems);
+    if (cart.size !== order.size) return false;
+    for (const [id, qty] of cart) {
+        if (order.get(id) !== qty) return false;
+    }
+    return true;
+};
+
+/**
+ * Move a Preparing order to Ready and tell everyone who needs to know.
+ *
+ * Shared by the explicit "Mark as Ready" button and by completing the sale at
+ * the till, so there is exactly one definition of what "ready" means — the
+ * status the pickup flow uses, the manager's notification, and the customer's
+ * collect-now push all stay in step rather than drifting between two callers.
+ *
+ * @param {object} order   a Preparing order, already scoped to this cashier
+ * @param {object} cashier req.user
+ * @returns {Promise<object>} the saved order
+ */
+const markOrderReady = async (order, cashier) => {
+    // A pickup order is never dispatched — it waits at the counter instead.
+    const isPickup = order.orderType === 'pickup';
+    order.orderStatus = isPickup ? 'ready_for_pickup' : 'Ready';
+    await order.save();
+
+    // Notify the manager of this branch that the order is ready.
+    // Addressed by pharmacistId like every other emit in the codebase.
+    // branchId is optional on the schema and is only set by PUT
+    // /orders/:id/assign, so an order that reached here another way emitted
+    // to the literal room "pharmacy_undefined" and was never delivered.
+    emitTo(`pharmacy_${order.pharmacistId}`, 'order_ready', {
+        orderId: order._id,
+        cashierName: cashier.name,
+    });
+
+    await notifyBranch(order.pharmacistId, {
+        type: 'order_ready',
+        title: isPickup ? 'Order Ready for Pickup' : 'Order Ready',
+        body: `${cashier.name} marked order ${order.orderId} as ${isPickup ? 'ready for pickup' : 'ready'}.`,
+        relatedId: order._id,
+    });
+
+    // Pickup only: tell the customer to come and collect.
+    if (isPickup) {
+        emitTo(`user_${order.customerId}`, 'pickup_ready', {
+            orderId: order._id,
+            orderIdDisplay: order.orderId || order._id,
+            pickupAddress: order.pickupAddress,
+        });
+        emitTo(`user_${order.customerId}`, 'order_update', {
+            orderId: order._id,
+            status: order.orderStatus,
+        });
+
+        await notifyUser({
+            userId: order.customerId,
+            type: 'order_ready_for_pickup',
+            title: 'Order Ready for Pickup',
+            body: `Your pickup order ${order.orderId} is ready! Collect it from ${order.pickupAddress || 'the pharmacy counter'}.`,
+            relatedId: order._id,
+        });
+    }
+
+    return order;
+};
+
+/**
+ * A human-readable "you picked X, the order wants Y" breakdown.
+ *
+ * Returned with the refusal so the cashier can see WHICH line is wrong without
+ * re-counting the whole basket against the screen.
+ */
+const describeMismatch = (cartItems, orderItems, nameById) => {
+    const cart = summarizeItems(cartItems);
+    const order = summarizeItems(orderItems);
+    const rows = [];
+    for (const id of new Set([...cart.keys(), ...order.keys()])) {
+        const picked = cart.get(id) || 0;
+        const required = order.get(id) || 0;
+        if (picked !== required) {
+            rows.push({ medicineId: id, name: nameById.get(id) || 'Unknown item', picked, required });
+        }
+    }
+    return rows;
+};
 
 /**
  * @swagger
@@ -42,7 +164,7 @@ router.get('/medicines', protect, cashierOnly, async (req, res) => {
 
         res.json({ success: true, count: medicines.length, data: medicines });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch medicines', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch medicines' });
     }
 });
 /**
@@ -109,6 +231,64 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
         const medIds = items.map((i) => i.medicineId);
         const foundMeds = await Medicine.find({ _id: { $in: medIds } }).select('_id name prescriptionRequired');
         foundMeds.forEach((m) => medicineInfoMap.set(m._id.toString(), { name: m.name, prescriptionRequired: !!m.prescriptionRequired }));
+
+        // ─── Preparing an assigned order? Then this basket IS that order. ───
+        //
+        // While a cashier has an order in hand, the till belongs to it: they scan
+        // the picked items in and complete the sale to confirm the pick. So the
+        // basket is checked against the assignment BEFORE anything is written —
+        // no stock movement, no walk-in row, nothing to unwind on a mismatch.
+        //
+        // A match marks the order Ready. It deliberately does NOT create a sale:
+        // a delivery order's stock was already deducted when the customer checked
+        // out (routes/order.js), so ringing it up again would deduct twice and
+        // invent a second, unrelated order for goods already sold — exactly the
+        // duplication this whole area exists to prevent.
+        const inHand = await Order.findOne({
+            assignedTo: req.user.id,
+            orderStatus: { $in: CASHIER_IN_HAND_STATUSES },
+        });
+
+        if (inHand) {
+            if (!itemsExactlyMatch(items, inHand.items)) {
+                // Name the medicines on BOTH sides, not just the ones in the cart —
+                // a missing item has no cart line to read a name from.
+                const nameById = new Map(medicineInfoMap);
+                const missingIds = (inHand.items || [])
+                    .map((i) => String(i.medicineId?._id || i.medicineId || ''))
+                    .filter((id) => id && !nameById.has(id));
+                if (missingIds.length) {
+                    const extra = await Medicine.find({ _id: { $in: missingIds } }).select('_id name');
+                    extra.forEach((m) => nameById.set(m._id.toString(), { name: m.name }));
+                }
+                const flatNames = new Map([...nameById].map(([id, info]) => [id, info.name]));
+
+                return res.status(400).json({
+                    success: false,
+                    message: `This doesn't match order #${inHand.orderId} you're preparing. Check the items and quantities, then complete the sale again.`,
+                    code: 'ORDER_MISMATCH',
+                    orderId: inHand.orderId,
+                    mismatches: describeMismatch(items, inHand.items, flatNames),
+                });
+            }
+
+            await markOrderReady(inHand, req.user);
+            const isPickup = inHand.orderType === 'pickup';
+
+            return res.status(200).json({
+                success: true,
+                code: 'ORDER_READY',
+                orderId: inHand._id,
+                orderIdDisplay: inHand.orderId,
+                orderType: inHand.orderType,
+                orderStatus: inHand.orderStatus,
+                totalAmount: inHand.totalAmount,
+                items: inHand.items,
+                message: isPickup
+                    ? `Order #${inHand.orderId} checked and ready for pickup.`
+                    : `Order #${inHand.orderId} checked and ready for the manager to dispatch.`,
+            });
+        }
 
         // Atomically deduct stock for each item with a $gte guard (never read-then-write).
         // Tracks what's been deducted so it can be restored if a later item in the
@@ -183,11 +363,14 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
             throw createError;
         }
 
-        // Emit real-time inventory update for EACH item sold
-        const io = getIO();
+        // Emit real-time inventory update for EACH item sold.
+        //
+        // Guarded: the sale is already committed and the stock already deducted
+        // by this point, so a socket-layer failure must not turn a completed
+        // walk-in into a 500 that makes the cashier ring it up twice.
         updatedMedicines.forEach((med, idx) => {
             const item = items[idx];
-            io.to(`pharmacy_${managerId}`).emit('inventory_update', {
+            emitTo(`pharmacy_${managerId}`, 'inventory_update', {
                 medicineId: item.medicineId,
                 newStock: med.stockQuantity,
                 updatedBy: req.user.name,
@@ -206,7 +389,7 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
             message: 'Sale completed',
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to complete sale', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to complete sale' });
     }
 });
 /**
@@ -236,7 +419,7 @@ router.get('/my-orders', protect, cashierOnly, async (req, res) => {
         }).sort({ createdAt: -1 });
         res.json({ success: true, count: orders.length, data: orders });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch assigned orders', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch assigned orders' });
     }
 });
 
@@ -263,11 +446,38 @@ router.put('/orders/:id/prepare', protect, cashierOnly, async (req, res) => {
         });
         if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
 
+        // One order in hand at a time. Starting a second while the first is still
+        // being packed is how two orders get muddled into each other; the cashier
+        // must mark the current one Ready first. They do NOT have to wait for the
+        // manager to dispatch it — Ready is the end of their part.
+        const inHand = await Order.findOne({
+            assignedTo: req.user.id,
+            orderStatus: { $in: CASHIER_IN_HAND_STATUSES },
+            _id: { $ne: order._id },
+        }).select('orderId');
+        if (inHand) {
+            return res.status(400).json({
+                success: false,
+                message: `Finish order #${inHand.orderId} first — mark it Ready before starting another.`,
+                code: 'ORDER_IN_PROGRESS',
+                blockingOrderId: inHand.orderId,
+            });
+        }
+
         order.orderStatus = 'Preparing';
         await order.save();
+
+        // This route emitted nothing at all, so the manager's Orders board sat on
+        // "Waiting for cashier to prepare..." until a manual refresh — the one
+        // status change in the whole order flow that was invisible in real time.
+        emitTo(`pharmacy_${order.pharmacistId}`, 'order_update', {
+            orderId: order._id,
+            status: order.orderStatus,
+        });
+
         res.json({ success: true, data: order, message: 'Order marked as preparing' });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to update order', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to update order' });
     }
 });
 
@@ -294,46 +504,21 @@ router.put('/orders/:id/ready', protect, cashierOnly, async (req, res) => {
         });
         if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
 
-        // A pickup order is never dispatched — it waits at the counter instead.
-        const isPickup = order.orderType === 'pickup';
-        order.orderStatus = isPickup ? 'ready_for_pickup' : 'Ready';
-        await order.save();
-
-        // Notify the manager of this branch that the order is ready
-        getIO().to(`pharmacy_${order.branchId}`).emit('order_ready', {
-            orderId: order._id,
-            cashierName: req.user.name,
-        });
-
-        await notifyBranch(order.pharmacistId, {
-            type: 'order_ready',
-            title: isPickup ? 'Order Ready for Pickup' : 'Order Ready',
-            body: `${req.user.name} marked order ${order.orderId} as ${isPickup ? 'ready for pickup' : 'ready'}.`,
-            relatedId: order._id,
-        });
-
-        // Pickup only: tell the customer to come and collect. The online flow's
-        // real-time behaviour is left exactly as it was.
-        if (isPickup) {
-            const io = getIO();
-            io.to(`user_${order.customerId}`).emit('pickup_ready', {
-                orderId: order._id,
-                orderIdDisplay: order.orderId || order._id,
-                pickupAddress: order.pickupAddress,
-            });
-            io.to(`user_${order.customerId}`).emit('order_update', {
-                orderId: order._id,
-                status: order.orderStatus,
-            });
-
-            await notifyUser({
-                userId: order.customerId,
-                type: 'order_ready_for_pickup',
-                title: 'Order Ready for Pickup',
-                body: `Your pickup order ${order.orderId} is ready! Collect it from ${order.pickupAddress || 'the pharmacy counter'}.`,
-                relatedId: order._id,
-            });
+        // Optional: a caller that picked/verified items against a checklist
+        // (the cashier "Mark as Ready" confirmation) can send what it counted,
+        // and this refuses to transition on any mismatch. Omitted entirely by
+        // a plain, trusted call — no behaviour change for that caller.
+        if (req.body?.items !== undefined) {
+            if (!Array.isArray(req.body.items) || !itemsExactlyMatch(req.body.items, order.items)) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Incorrect order — items or quantities do not match assignment. Please check and try again.',
+                });
+            }
         }
+
+        await markOrderReady(order, req.user);
+        const isPickup = order.orderType === 'pickup';
 
         res.json({
             success: true,
@@ -341,7 +526,7 @@ router.put('/orders/:id/ready', protect, cashierOnly, async (req, res) => {
             message: isPickup ? 'Order marked as ready for pickup' : 'Order marked as ready',
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to update order', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to update order' });
     }
 });
 
@@ -373,7 +558,7 @@ router.get('/my-sales', protect, cashierOnly, async (req, res) => {
 
         res.json({ success: true, data: { totalSales, orderCount, items: walkinOrders } });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch sales', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch sales' });
     }
 });
 
@@ -436,7 +621,7 @@ router.get('/my-stats', protect, cashierOnly, async (req, res) => {
             },
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch stats', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch stats' });
     }
 });
 
@@ -501,7 +686,7 @@ router.get('/my-notifications', protect, cashierOnly, async (req, res) => {
             })),
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch notifications', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch notifications' });
     }
 });
 
@@ -544,7 +729,7 @@ router.post('/clock-in', protect, cashierOnly, async (req, res) => {
         if (error.code === 11000) {
             return res.status(400).json({ success: false, message: 'Already clocked in' });
         }
-        res.status(500).json({ success: false, message: 'Failed to clock in', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to clock in' });
     }
 });
 
@@ -598,7 +783,7 @@ router.post('/clock-out', protect, cashierOnly, async (req, res) => {
 
         res.json({ success: true, data: shift });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to clock out', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to clock out' });
     }
 });
 
@@ -632,7 +817,7 @@ router.get('/my-shifts', protect, cashierOnly, async (req, res) => {
 
         res.json({ success: true, count: shifts.length, data: shifts });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch shifts', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch shifts' });
     }
 });
 

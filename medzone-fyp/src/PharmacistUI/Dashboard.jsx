@@ -13,6 +13,7 @@ function Dashboard() {
   const [cashierLoading, setCashierLoading] = useState(true);
   const [expiryCount, setExpiryCount] = useState(0);
   const [expiryLoading, setExpiryLoading] = useState(true);
+  const [pendingOrders, setPendingOrders] = useState(0);
 
   useEffect(() => {
     const fetchLeaderboard = async () => {
@@ -69,6 +70,22 @@ function Dashboard() {
     return () => { active = false; };
   }, []);
 
+  // Pending-order count for the Orders tile's badge — reuses the same
+  // already-computed figure Billing.jsx shows ("pending orders" note).
+  useEffect(() => {
+    let active = true;
+    const fetchPending = async () => {
+      try {
+        const res = await api.get("/orders/pharmacy/revenue");
+        if (active) setPendingOrders(res.data?.data?.pendingOrders || 0);
+      } catch {
+        if (active) setPendingOrders(0);
+      }
+    };
+    fetchPending();
+    return () => { active = false; };
+  }, []);
+
   const activeCashierCount = cashiers.filter((c) => c.isActive !== false).length;
   const hasCashiers = cashiers.length > 0;
   const allActive = hasCashiers && activeCashierCount === cashiers.length;
@@ -97,9 +114,17 @@ function Dashboard() {
           </Link>
 
           <Link to="/pharmacist/orders" className="dashboard-card">
+            {pendingOrders > 0 && (
+              <span className="dashboard-card-badge">{pendingOrders > 99 ? "99+" : pendingOrders}</span>
+            )}
             <div className="card-icon">📦</div>
             <h3>Orders</h3>
             <p>View and manage customer orders</p>
+            {pendingOrders > 0 && (
+              <div className="my-team-stat" style={{ color: "#dc2626" }}>
+                {pendingOrders} pending
+              </div>
+            )}
           </Link>
 
           <Link to="/pharmacist/employees" className="dashboard-card">

@@ -19,6 +19,19 @@ export const OTP_TTL_MINUTES = 15;
 export const OTP_MAX_ATTEMPTS = 3;
 
 /**
+ * Whether a code's guess budget is spent.
+ *
+ * The counter used to be advisory: the verify routes incremented it, reported
+ * "0 attempts left", and then compared the next guess anyway. A 4-digit code is
+ * 10,000 possibilities and the TTL is 15 minutes, so an unenforced budget is no
+ * budget at all — the rider could complete a delivery without ever meeting the
+ * customer. Both verify routes now refuse before comparing.
+ */
+export function otpAttemptsExhausted(attempts) {
+    return (attempts || 0) >= OTP_MAX_ATTEMPTS;
+}
+
+/**
  * A 4-digit code as a string, zero-padded.
  *
  * `crypto.randomInt` rather than `Math.random`: these codes gate money changing

@@ -9,9 +9,25 @@ const conversationSchema = new mongoose.Schema(
                 required: true,
             },
         ],
+        // Denormalised preview text. Kept for conversations written before
+        // lastMessageId existed; every read now prefers the referenced message
+        // and falls back to this only when the reference is absent.
         lastMessage: {
             type: String,
             default: '',
+        },
+        // The message the preview describes.
+        //
+        // Without this the list preview was a bare string that no delete handler
+        // could reach: retracting a message swapped in a placeholder inside the
+        // thread while the conversation list kept rendering the original text
+        // forever, on both sides. A reference lets the preview be resolved per
+        // reader at read time, which also makes "delete for me" work — that one
+        // is per-user and a single shared scalar can never represent it.
+        lastMessageId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Message',
+            default: null,
         },
         lastMessageAt: {
             type: Date,

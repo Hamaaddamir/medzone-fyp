@@ -7,13 +7,15 @@ import RiderDeposit from '../models/RiderDeposit.js';
 import RiderShift from '../models/RiderShift.js';
 import RiderReview from '../models/RiderReview.js';
 import PharmacySettlement from '../models/PharmacySettlement.js';
+import SettlementRecord from '../models/SettlementRecord.js';
 import Order from '../models/Order.js';
 import { notifyUser } from '../utils/notify.js';
 import { riderRatingStats } from '../utils/riderRating.js';
 import { protect, authorize } from '../middleware/auth.js';
-import { uploadDocuments } from '../middleware/upload.js';
+import { uploadDocuments, uploadSettlementProof } from '../middleware/upload.js';
 import { asString } from '../utils/sanitize.js';
-import { applyConfirmedDeposits } from '../utils/riderCod.js';
+import { applyConfirmedDeposits, UNDEPOSITED_COD_MATCH, COD_CASH_SUM } from '../utils/riderCod.js';
+import { revokeSession, notifyAccountChanged } from '../socket.js';
 import { riderCut, medzoneCut } from '../utils/riderPay.js';
 import { getSettlementWeek } from '../utils/settlementWeek.js';
 import { REVENUE_STATUSES } from '../utils/orderFlow.js';
@@ -143,6 +145,10 @@ router.put('/pharmacists/:id/approve', protect, authorize('admin'), async (req, 
 
         pharmacist.isApproved = true;
         await pharmacist.save();
+
+        // Without this an approved pharmacy sat on the pending-approval screen
+        // until they reloaded the page themselves.
+        notifyAccountChanged(pharmacist._id, { code: 'ACCOUNT_APPROVED' });
 
         res.status(200).json({
             success: true,
@@ -548,6 +554,11 @@ router.put('/pharmacy-records/:id/suspend', protect, authorize('admin'), async (
         user.suspensionReason = reason.trim();
         await user.save();
 
+        // End the live session now. The handshake only checks account state at
+        // connect and there is no token revocation, so without this the account
+        // stayed usable until its next HTTP request happened to land.
+        revokeSession(user._id, { reason: reason.trim(), code: 'ACCOUNT_SUSPENDED' });
+
         await sendAccountSuspended(user.email, { reason: reason.trim() });
 
         res.status(200).json({
@@ -575,6 +586,8 @@ router.put('/pharmacy-records/:id/unsuspend', protect, authorize('admin'), async
         user.suspendedAt = undefined;
         user.suspensionReason = '';
         await user.save();
+
+        notifyAccountChanged(user._id, { code: 'ACCOUNT_REINSTATED' });
 
         await sendAccountUnsuspended(user.email);
 
@@ -613,6 +626,9 @@ router.put('/pharmacy-records/:id/ban', protect, authorize('admin'), async (req,
         user.suspensionReason = '';
         await user.save();
 
+        // End the live session now — see the suspend route above.
+        revokeSession(user._id, { reason: reason.trim(), code: 'ACCOUNT_BANNED' });
+
         await sendAccountBanned(user.email, { reason: reason.trim() });
 
         res.status(200).json({
@@ -648,6 +664,8 @@ router.put('/pharmacy-records/:id/unban', protect, authorize('admin'), async (re
         user.bannedAt = undefined;
         user.banReason = '';
         await user.save();
+
+        notifyAccountChanged(user._id, { code: 'ACCOUNT_REINSTATED' });
 
         await sendAccountUnbanned(user.email);
 
@@ -704,17 +722,26 @@ router.put('/pharmacy-records/:id/request-resubmit', protect, authorize('admin')
 //          themselves, so this is `protect` only — authorisation is an explicit
 //          self-or-admin check below rather than authorize('admin').
 // @access  Private (account owner, or admin acting on their behalf)
+// Authorisation runs BEFORE the upload middleware. With multer first, the 403
+// below was returned only after five 5 MB files had already been written to
+// uploads/documents/ — so any authenticated account could fill the disk by
+// resubmitting against someone else's id and absorbing the refusal. Compare
+// routes/branchRequests.js, which has always ordered these correctly.
+const authorizeResubmit = (req, res, next) => {
+    const isSelf = req.user.id === req.params.id;
+    if (!isSelf && req.user.role !== 'admin') {
+        return res.status(403).json({ success: false, message: 'Not authorized to resubmit for this account' });
+    }
+    next();
+};
+
 router.put(
     '/pharmacy-records/:id/resubmit',
     protect,
+    authorizeResubmit,
     uploadDocuments.fields(documentUploadFields),
     async (req, res) => {
         try {
-            const isSelf = req.user.id === req.params.id;
-            if (!isSelf && req.user.role !== 'admin') {
-                return res.status(403).json({ success: false, message: 'Not authorized to resubmit for this account' });
-            }
-
             const user = await findPharmacyRecord(req.params.id);
             if (!user) {
                 return res.status(404).json({ success: false, message: 'Pharmacy record not found' });
@@ -801,10 +828,31 @@ router.get('/shifts', protect, authorize('admin'), async (req, res) => {
             };
         });
 
-        res.json({ success: true, count: data.length, data });
+        // One card per branch for the admin's grid — same shape everywhere
+        // else a "branch card" is built (ceo.js's /branches), so the frontend
+        // doesn't need a second data source to render them. "Active shifts
+        // today" is always literally today, independent of whatever `date`
+        // the table below it is filtered to — a separate, unfiltered query
+        // rather than reusing `shifts`, which may be scoped to another day.
+        const startOfToday = new Date();
+        startOfToday.setHours(0, 0, 0, 0);
+        const activeToday = await Shift.find({ isActive: true, clockIn: { $gte: startOfToday } }).select('cashierId branchId');
+        const branches = managers.map((manager) => {
+            const totalCashiers = cashiers.filter((c) => String(c.parentId) === String(manager._id)).length;
+            const activeShiftsToday = activeToday.filter((s) => String(s.branchId) === String(manager._id)).length;
+            return {
+                managerId: manager._id,
+                branchName: manager.branchName || manager.pharmacyName || 'Unknown',
+                pharmacyName: manager.pharmacyName || '',
+                totalCashiers,
+                activeShiftsToday,
+            };
+        });
+
+        res.json({ success: true, count: data.length, data, branches });
     } catch (error) {
         console.error('Error fetching shifts:', error);
-        res.status(500).json({ success: false, message: 'Failed to fetch shifts', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch shifts' });
     }
 });
 
@@ -907,14 +955,10 @@ router.get('/riders/today-payments', protect, authorize('admin'), async (req, re
         // absent, rather than padding the table with empty rows.
         const [owedRows, depositedTodayRows, unconfirmedRows, activeShifts] = await Promise.all([
             Order.aggregate([
-                {
-                    $match: {
-                        paymentMethod: 'cod',
-                        orderStatus: 'Delivered',
-                        depositStatus: { $in: ['pending', 'late', 'fraud'] },
-                    },
-                },
-                { $group: { _id: '$riderId', owed: { $sum: '$totalAmount' } } },
+                { $match: { ...UNDEPOSITED_COD_MATCH } },
+                // Includes deliveryFee — the cap at assign time always did, so
+                // summing totalAmount alone here understated every rider's debt.
+                { $group: { _id: '$riderId', owed: COD_CASH_SUM } },
             ]),
             RiderDeposit.aggregate([
                 {
@@ -1083,6 +1127,10 @@ router.put('/riders/:id/approve', protect, authorize('admin'), async (req, res) 
         rider.resubmitNotes = '';
         await rider.save();
 
+        // Without this an approved rider sat on the pending-approval screen until
+        // they reloaded the page themselves.
+        notifyAccountChanged(rider._id, { code: 'ACCOUNT_APPROVED' });
+
         await notifyUser({
             userId: rider._id,
             type: 'rider_approved',
@@ -1127,6 +1175,8 @@ router.put('/riders/:id/reject', protect, authorize('admin'), async (req, res) =
         rider.resubmitRequired = false;
         rider.resubmitNotes = '';
         await rider.save();
+
+        revokeSession(rider._id, { reason: reason.trim(), code: 'ACCOUNT_REJECTED' });
 
         await notifyUser({
             userId: rider._id,
@@ -1211,11 +1261,16 @@ router.put('/riders/:id/suspend', protect, authorize('admin'), async (req, res) 
         rider.suspendedAt = new Date();
         rider.suspensionReason = reason.trim();
         // Also clears isActive and forces them offline so a suspended rider cannot
-        // be picked up by dispatch — the protect middleware already evicts the
-        // live session on their next request.
+        // be picked up by dispatch.
         rider.isActive = false;
         rider.riderStatus = 'offline';
         await rider.save();
+
+        // "The protect middleware evicts the live session on their next request"
+        // was the whole problem: a rider sitting on their home screen makes no
+        // request until a poll fires, so their socket kept taking delivery offers
+        // in the meantime. Drop it now.
+        revokeSession(rider._id, { reason: reason.trim(), code: 'ACCOUNT_SUSPENDED' });
 
         await sendAccountSuspended(rider.email, { reason: reason.trim() });
         await notifyUser({
@@ -1254,6 +1309,8 @@ router.put('/riders/:id/unsuspend', protect, authorize('admin'), async (req, res
         // inactive so lifting a suspension can never smuggle in an approval.
         rider.isActive = rider.isApproved;
         await rider.save();
+
+        notifyAccountChanged(rider._id, { code: 'ACCOUNT_REINSTATED' });
 
         await sendAccountUnsuspended(rider.email);
         await notifyUser({
@@ -1301,6 +1358,9 @@ router.put('/riders/:id/ban', protect, authorize('admin'), async (req, res) => {
         rider.riderStatus = 'offline';
         await rider.save();
 
+        // End the live session now — see the suspend route above.
+        revokeSession(rider._id, { reason: reason.trim(), code: 'ACCOUNT_BANNED' });
+
         await sendAccountBanned(rider.email, { reason: reason.trim() });
         await notifyUser({
             userId: rider._id,
@@ -1336,6 +1396,8 @@ router.put('/riders/:id/unban', protect, authorize('admin'), async (req, res) =>
         rider.banReason = '';
         rider.isActive = rider.isApproved;
         await rider.save();
+
+        notifyAccountChanged(rider._id, { code: 'ACCOUNT_REINSTATED' });
 
         await sendAccountUnbanned(rider.email);
         await notifyUser({
@@ -1610,9 +1672,15 @@ router.put('/riders/confirm-deposit/:riderId', protect, authorize('admin'), asyn
 // @route   GET /api/admin/settlements?week=2026-W35  @access Private/Admin
 router.get('/settlements', protect, authorize('admin'), async (req, res) => {
     try {
-        // Only weeks that actually have transactions are offered — a dropdown of
-        // every ISO week since the app launched would be mostly empty.
-        const availableWeeks = (await RiderTransaction.distinct('settlement_week_id')).sort().reverse();
+        // Only weeks that actually have activity are offered — a dropdown of every
+        // ISO week since the app launched would be mostly empty. Unioned with
+        // Order's own delivery weeks (not just RiderTransaction's) so a week with
+        // pharmacy delivery sales but no rider COD activity still appears.
+        const [riderWeeks, pharmacyWeeks] = await Promise.all([
+            RiderTransaction.distinct('settlement_week_id'),
+            Order.distinct('settlement_week_id', { orderType: 'online', orderStatus: { $in: REVENUE_STATUSES } }),
+        ]);
+        const availableWeeks = [...new Set([...riderWeeks, ...pharmacyWeeks])].sort().reverse();
         const week = asString(req.query.week) || availableWeeks[0];
 
         if (!week) {
@@ -1626,6 +1694,14 @@ router.get('/settlements', protect, authorize('admin'), async (req, res) => {
         }
 
         const weekInfo = weekInfoFor(week);
+
+        // Settlement proof for every entity this week, fetched once and shared by
+        // both the rider and pharmacy sections below.
+        const settlementRecords = await SettlementRecord.find({ settlement_week_id: week })
+            .populate('settledBy', 'name');
+        const proofByEntity = new Map(
+            settlementRecords.map((r) => [`${r.entityType}:${r.entityId}`, r])
+        );
 
         // ── Riders: earnings from the ledger, exactly as GET /rider/payments
         // computes one rider's own statement, generalised to every rider.
@@ -1664,6 +1740,8 @@ router.get('/settlements', protect, authorize('admin'), async (req, res) => {
             // two must always sum back to exactly the gross fee.
             const netPayout = riderCut(entry.grossFees);
             const commission = medzoneCut(entry.grossFees);
+            const settled = entry.settlementPaid >= netPayout && netPayout > 0;
+            const proof = proofByEntity.get(`rider:${id}`);
             return {
                 riderId: id,
                 name: riderNameById.get(id)?.name || 'Unknown rider',
@@ -1672,19 +1750,35 @@ router.get('/settlements', protect, authorize('admin'), async (req, res) => {
                 earnings: entry.grossFees,
                 commission,
                 netPayout,
-                settled: entry.settlementPaid >= netPayout && netPayout > 0,
-                status: entry.settlementPaid >= netPayout && netPayout > 0 ? 'settled' : 'pending',
+                settled,
+                status: settled ? 'settled' : 'pending',
+                proof: proof ? {
+                    transactionRef: proof.transactionRef,
+                    screenshotUrl: proof.screenshotUrl,
+                    notes: proof.notes,
+                    settledByName: proof.settledBy?.name || 'Unknown admin',
+                    settledAt: proof.settledAt,
+                } : null,
+                driftAmount: proof ? Math.max(0, netPayout - proof.amount) : 0,
             };
         }).sort((a, b) => b.earnings - a.earnings);
 
         // ── Pharmacies: derived from Order directly, not from PharmacySettlement
         // 'sale' rows — see the doc comment on models/PharmacySettlement.js. What
         // was PAID still comes from that ledger's 'settlement_paid' rows.
+        // `orderType: 'online'` is the actual "delivery" value (the enum has no
+        // literal 'delivery') and is what keeps two things out of this total: a
+        // walk-in POS sale (orderStatus is set to 'Delivered' at creation, same
+        // pharmacistId shape as a real delivery — see routes/cashier.js — but the
+        // pharmacy already collected that cash directly at the counter) and a
+        // pickup order (customer collects in person; almost always paid at the
+        // counter too, same reasoning).
         const [pharmacyRows, paidRows] = await Promise.all([
             Order.aggregate([
                 {
                     $match: {
                         settlement_week_id: week,
+                        orderType: 'online',
                         orderStatus: { $in: REVENUE_STATUSES },
                     },
                 },
@@ -1712,13 +1806,27 @@ router.get('/settlements', protect, authorize('admin'), async (req, res) => {
         const pharmacies = pharmacyRows.map((row) => {
             const id = String(row._id);
             const paid = paidByPharmacy.get(id) || 0;
+            const settled = paid >= row.totalSales && row.totalSales > 0;
+            const proof = proofByEntity.get(`pharmacy:${id}`);
             return {
                 pharmacyId: id,
                 name: pharmacyNameById.get(id)?.pharmacyName || pharmacyNameById.get(id)?.name || 'Unknown pharmacy',
                 orders: row.orders,
                 totalSales: row.totalSales,
-                settled: paid >= row.totalSales && row.totalSales > 0,
-                status: paid >= row.totalSales && row.totalSales > 0 ? 'settled' : 'pending',
+                settled,
+                status: settled ? 'settled' : 'pending',
+                proof: proof ? {
+                    transactionRef: proof.transactionRef,
+                    screenshotUrl: proof.screenshotUrl,
+                    notes: proof.notes,
+                    settledByName: proof.settledBy?.name || 'Unknown admin',
+                    settledAt: proof.settledAt,
+                } : null,
+                // The proof row's own amount is frozen at the moment it was paid; the
+                // live total above can grow afterward if a late-tagged order lands in
+                // this week (see the week-lock decision in the plan) — surfaced here
+                // rather than silently absorbed or silently un-settling the row.
+                driftAmount: proof ? Math.max(0, row.totalSales - proof.amount) : 0,
             };
         }).sort((a, b) => b.totalSales - a.totalSales);
 
@@ -1768,20 +1876,43 @@ function refuseIfWeekNotOver(week, force) {
  *       400: { description: Already settled, nothing owed, or the week is not over }
  */
 // @route   PUT /api/admin/settlements/settle-rider/:riderId?week=&force=  @access Private/Admin
-router.put('/settlements/settle-rider/:riderId', protect, authorize('admin'), async (req, res) => {
-    try {
-        const week = asString(req.query.week);
-        if (!week) return res.status(400).json({ success: false, message: 'week is required' });
+// Body (multipart/form-data): transactionRef (required), screenshot (required
+// file), notes (optional) — proof that the payout was actually sent.
+router.put(
+    '/settlements/settle-rider/:riderId',
+    protect,
+    authorize('admin'),
+    uploadSettlementProof.single('screenshot'),
+    async (req, res) => {
+        try {
+            const week = asString(req.query.week);
+            if (!week) return res.status(400).json({ success: false, message: 'week is required' });
 
-        const result = await settleOneRider(req.params.riderId, week, req.query.force === 'true');
-        if (!result.ok) return res.status(400).json({ success: false, message: result.message });
+            const transactionRef = asString(req.body.transactionRef)?.trim();
+            if (!transactionRef) {
+                return res.status(400).json({ success: false, message: 'A transaction reference is required' });
+            }
+            if (!req.file) {
+                return res.status(400).json({ success: false, message: 'A payment screenshot is required' });
+            }
 
-        res.status(200).json({ success: true, message: 'Rider settled', data: result });
-    } catch (error) {
-        console.error('Error settling rider:', error);
-        res.status(500).json({ success: false, message: 'Server error' });
+            const proof = {
+                transactionRef,
+                screenshotUrl: `/uploads/settlements/${req.file.filename}`,
+                notes: asString(req.body.notes)?.trim() || '',
+                settledBy: req.user.id,
+            };
+
+            const result = await settleOneRider(req.params.riderId, week, req.query.force === 'true', proof);
+            if (!result.ok) return res.status(400).json({ success: false, message: result.message });
+
+            res.status(200).json({ success: true, message: 'Rider settled', data: result });
+        } catch (error) {
+            console.error('Error settling rider:', error);
+            res.status(500).json({ success: false, message: 'Server error' });
+        }
     }
-});
+);
 
 /**
  * @swagger
@@ -1794,24 +1925,49 @@ router.put('/settlements/settle-rider/:riderId', protect, authorize('admin'), as
  *       200: { description: Settled }
  */
 // @route   PUT /api/admin/settlements/settle-pharmacy/:pharmacyId?week=&force=  @access Private/Admin
-router.put('/settlements/settle-pharmacy/:pharmacyId', protect, authorize('admin'), async (req, res) => {
-    try {
-        const week = asString(req.query.week);
-        if (!week) return res.status(400).json({ success: false, message: 'week is required' });
+// Body (multipart/form-data): transactionRef (required), screenshot (required
+// file), notes (optional) — proof that the payout was actually sent.
+router.put(
+    '/settlements/settle-pharmacy/:pharmacyId',
+    protect,
+    authorize('admin'),
+    uploadSettlementProof.single('screenshot'),
+    async (req, res) => {
+        try {
+            const week = asString(req.query.week);
+            if (!week) return res.status(400).json({ success: false, message: 'week is required' });
 
-        const result = await settleOnePharmacy(req.params.pharmacyId, week, req.query.force === 'true');
-        if (!result.ok) return res.status(400).json({ success: false, message: result.message });
+            const transactionRef = asString(req.body.transactionRef)?.trim();
+            if (!transactionRef) {
+                return res.status(400).json({ success: false, message: 'A transaction reference is required' });
+            }
+            if (!req.file) {
+                return res.status(400).json({ success: false, message: 'A payment screenshot is required' });
+            }
 
-        res.status(200).json({ success: true, message: 'Pharmacy settled', data: result });
-    } catch (error) {
-        console.error('Error settling pharmacy:', error);
-        res.status(500).json({ success: false, message: 'Server error' });
+            const proof = {
+                transactionRef,
+                screenshotUrl: `/uploads/settlements/${req.file.filename}`,
+                notes: asString(req.body.notes)?.trim() || '',
+                settledBy: req.user.id,
+            };
+
+            const result = await settleOnePharmacy(req.params.pharmacyId, week, req.query.force === 'true', proof);
+            if (!result.ok) return res.status(400).json({ success: false, message: result.message });
+
+            res.status(200).json({ success: true, message: 'Pharmacy settled', data: result });
+        } catch (error) {
+            console.error('Error settling pharmacy:', error);
+            res.status(500).json({ success: false, message: 'Server error' });
+        }
     }
-});
+);
 
 // The single-row logic behind both the one-at-a-time and settle-all routes, so
 // there is exactly one place that decides what "settled" means for a rider.
-async function settleOneRider(riderId, week, force) {
+// `proof` is optional — omitted entirely by settle-all, which has no per-entity
+// screenshot to attach; when present it also writes the SettlementRecord.
+async function settleOneRider(riderId, week, force, proof) {
     const weekBlocked = refuseIfWeekNotOver(week, force);
     if (weekBlocked) return { ok: false, message: weekBlocked };
 
@@ -1828,12 +1984,37 @@ async function settleOneRider(riderId, week, force) {
     const netPayout = riderCut(grossFees);
     if (netPayout <= 0) return { ok: false, message: 'Nothing owed to this rider for this week', riderId, skipped: true };
 
-    await RiderTransaction.create({
-        rider_id: riderId,
-        type: 'settlement_paid',
-        amount: netPayout,
-        settlement_week_id: week,
-    });
+    // The `alreadyPaid` check above is a read, so two callers can both pass it —
+    // settle-one racing settle-all is the realistic case. The unique partial
+    // index on RiderTransaction is what actually prevents the second payout;
+    // this turns its error into the same "already settled" answer the read gives.
+    try {
+        await RiderTransaction.create({
+            rider_id: riderId,
+            type: 'settlement_paid',
+            amount: netPayout,
+            settlement_week_id: week,
+        });
+    } catch (error) {
+        if (error?.code === 11000) {
+            return { ok: false, message: 'This rider is already settled for this week', riderId, skipped: true };
+        }
+        throw error;
+    }
+
+    let record = null;
+    if (proof) {
+        record = await SettlementRecord.create({
+            entityType: 'rider',
+            entityId: riderId,
+            amount: netPayout,
+            settlement_week_id: week,
+            transactionRef: proof.transactionRef,
+            screenshotUrl: proof.screenshotUrl,
+            notes: proof.notes || '',
+            settledBy: proof.settledBy,
+        });
+    }
 
     await notifyUser({
         userId: riderId,
@@ -1843,10 +2024,10 @@ async function settleOneRider(riderId, week, force) {
         relatedId: riderId,
     });
 
-    return { ok: true, riderId, week, netPayout };
+    return { ok: true, riderId, week, netPayout, record };
 }
 
-async function settleOnePharmacy(pharmacyId, week, force) {
+async function settleOnePharmacy(pharmacyId, week, force, proof) {
     const weekBlocked = refuseIfWeekNotOver(week, force);
     if (weekBlocked) return { ok: false, message: weekBlocked };
 
@@ -1855,11 +2036,14 @@ async function settleOnePharmacy(pharmacyId, week, force) {
     });
     if (alreadyPaid) return { ok: false, message: 'This pharmacy is already settled for this week', pharmacyId, skipped: true };
 
+    // orderType: 'online' — see the identical filter (and its reasoning) on
+    // GET /settlements above; walk-in and pickup orders never reach here.
     const [salesAgg] = await Order.aggregate([
         {
             $match: {
                 pharmacistId: new mongoose.Types.ObjectId(String(pharmacyId)),
                 settlement_week_id: week,
+                orderType: 'online',
                 orderStatus: { $in: REVENUE_STATUSES },
             },
         },
@@ -1868,12 +2052,35 @@ async function settleOnePharmacy(pharmacyId, week, force) {
     const totalSales = salesAgg?.total || 0;
     if (totalSales <= 0) return { ok: false, message: 'Nothing owed to this pharmacy for this week', pharmacyId, skipped: true };
 
-    await PharmacySettlement.create({
-        pharmacy_id: pharmacyId,
-        type: 'settlement_paid',
-        amount: totalSales,
-        settlement_week_id: week,
-    });
+    // See settleOneRider: the read-then-write guard races, the unique partial
+    // index is the real constraint.
+    try {
+        await PharmacySettlement.create({
+            pharmacy_id: pharmacyId,
+            type: 'settlement_paid',
+            amount: totalSales,
+            settlement_week_id: week,
+        });
+    } catch (error) {
+        if (error?.code === 11000) {
+            return { ok: false, message: 'This pharmacy is already settled for this week', pharmacyId, skipped: true };
+        }
+        throw error;
+    }
+
+    let record = null;
+    if (proof) {
+        record = await SettlementRecord.create({
+            entityType: 'pharmacy',
+            entityId: pharmacyId,
+            amount: totalSales,
+            settlement_week_id: week,
+            transactionRef: proof.transactionRef,
+            screenshotUrl: proof.screenshotUrl,
+            notes: proof.notes || '',
+            settledBy: proof.settledBy,
+        });
+    }
 
     await notifyUser({
         userId: pharmacyId,
@@ -1883,7 +2090,7 @@ async function settleOnePharmacy(pharmacyId, week, force) {
         relatedId: pharmacyId,
     });
 
-    return { ok: true, pharmacyId, week, totalSales };
+    return { ok: true, pharmacyId, week, totalSales, record };
 }
 
 /**
@@ -1939,6 +2146,7 @@ router.put('/settlements/settle-all-pharmacies', protect, authorize('admin'), as
 
         const pharmacyIds = await Order.distinct('pharmacistId', {
             settlement_week_id: week,
+            orderType: 'online',
             orderStatus: { $in: REVENUE_STATUSES },
         });
         const results = [];
@@ -1953,6 +2161,87 @@ router.put('/settlements/settle-all-pharmacies', protect, authorize('admin'), as
         });
     } catch (error) {
         console.error('Error settling all pharmacies:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+/**
+ * @swagger
+ * /api/admin/settlements/pharmacy/{pharmacyId}/orders:
+ *   get:
+ *     summary: The individual delivery orders behind one pharmacy's weekly total
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Order list }
+ */
+// @route   GET /api/admin/settlements/pharmacy/:pharmacyId/orders?week=  @access Private/Admin
+router.get('/settlements/pharmacy/:pharmacyId/orders', protect, authorize('admin'), async (req, res) => {
+    try {
+        const week = asString(req.query.week);
+        if (!week) return res.status(400).json({ success: false, message: 'week is required' });
+
+        // Same filter as the aggregate total on GET /settlements and
+        // settleOnePharmacy — this drill-down must always add up to that number.
+        const orders = await Order.find({
+            pharmacistId: req.params.pharmacyId,
+            settlement_week_id: week,
+            orderType: 'online',
+            orderStatus: { $in: REVENUE_STATUSES },
+        })
+            .select('orderId createdAt customerName totalAmount paymentMethod')
+            .sort({ createdAt: -1 });
+
+        res.status(200).json({ success: true, count: orders.length, data: orders });
+    } catch (error) {
+        console.error('Error fetching pharmacy settlement orders:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
+    }
+});
+
+/**
+ * @swagger
+ * /api/admin/settlements/history:
+ *   get:
+ *     summary: Past settlement payouts with their proof, newest first
+ *     tags: [Admin]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Settlement history }
+ */
+// @route   GET /api/admin/settlements/history?week=&entityType=  @access Private/Admin
+router.get('/settlements/history', protect, authorize('admin'), async (req, res) => {
+    try {
+        const query = {};
+        const week = asString(req.query.week);
+        if (week) query.settlement_week_id = week;
+        const entityType = asString(req.query.entityType);
+        if (entityType === 'rider' || entityType === 'pharmacy') query.entityType = entityType;
+
+        const records = await SettlementRecord.find(query)
+            .populate('entityId', 'name pharmacyName')
+            .populate('settledBy', 'name')
+            .sort({ settledAt: -1 })
+            .limit(200);
+
+        res.status(200).json({
+            success: true,
+            count: records.length,
+            data: records.map((r) => ({
+                _id: r._id,
+                entityType: r.entityType,
+                entityName: r.entityId?.pharmacyName || r.entityId?.name || 'Unknown',
+                amount: r.amount,
+                settlement_week_id: r.settlement_week_id,
+                transactionRef: r.transactionRef,
+                screenshotUrl: r.screenshotUrl,
+                notes: r.notes,
+                settledByName: r.settledBy?.name || 'Unknown admin',
+                settledAt: r.settledAt,
+            })),
+        });
+    } catch (error) {
+        console.error('Error fetching settlement history:', error);
         res.status(500).json({ success: false, message: 'Server error' });
     }
 });

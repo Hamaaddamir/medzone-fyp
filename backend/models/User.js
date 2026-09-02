@@ -368,13 +368,26 @@ userSchema.index({ parentId: 1, role: 1 });
 // role: 'rider'.
 userSchema.index({ role: 1, zone: 1 });
 
-// Hash password before saving
-userSchema.pre('save', async function (next) {
-    if (!this.isModified('password')) {
-        return next();
-    }
+// Every subscription webhook (invoice.*, customer.subscription.*) resolves the
+// user by their Stripe customer id first.
+userSchema.index({ stripeCustomerId: 1 });
 
-    const salt = await bcrypt.genSalt(10);
+// Cost factor for bcrypt. 10 was below current guidance; 12 is roughly 4x the
+// work per hash and still a few hundred milliseconds, which only login and
+// password-set paths pay.
+const BCRYPT_ROUNDS = 12;
+
+// Hash password before saving.
+//
+// Takes no `next` parameter on purpose. Declaring one *and* returning a promise
+// is the ambiguity Mongoose warns about: this hook only worked because the async
+// function's promise was honoured, while the early-return branch called next()
+// and the hashing branch never did. Refactoring it to a non-async function in
+// that state would have stored every password in plaintext with no error.
+userSchema.pre('save', async function () {
+    if (!this.isModified('password')) return;
+
+    const salt = await bcrypt.genSalt(BCRYPT_ROUNDS);
     this.password = await bcrypt.hash(this.password, salt);
 });
 

@@ -4,7 +4,7 @@ import OrderChatPanel from '../components/chat/OrderChatPanel';
 import riderService from '../services/rider.service';
 import { useSocket } from '../context/SocketContext';
 import { getOrderItems } from '../utils/orderItems';
-import { getRiderState, subscribe, setRiderState, refreshRiderState } from './riderStore';
+import { getRiderState, subscribe, setRiderState, refreshRiderState, setOtpState, clearOtpState } from './riderStore';
 import { ZONE_CENTRES, DEFAULT_CENTRE } from '../utils/zoneCentres';
 import './rider.css';
 
@@ -40,12 +40,20 @@ export default function RiderHome() {
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
-    const [otp, setOtp] = useState('');
-    const [otpError, setOtpError] = useState('');
-    const [showReturn, setShowReturn] = useState(false);
-    const [returnReason, setReturnReason] = useState('');
-    const [returnOtp, setReturnOtp] = useState('');
-    const [returning, setReturning] = useState(false);
+    // OTP entry, the return flow's reason/code, all persisted in riderStore so
+    // switching tabs mid-entry doesn't lose them — see riderStore.js's `otp` slice.
+    const otp = rider.otp.code;
+    const otpError = rider.otp.error;
+    const showReturn = rider.otp.showReturn;
+    const returnReason = rider.otp.returnReason;
+    const returnOtp = rider.otp.returnCode;
+    const returning = rider.otp.returning;
+    const setOtp = (code) => setOtpState({ code });
+    const setOtpError = (error) => setOtpState({ error });
+    const setShowReturn = (showReturn) => setOtpState({ showReturn });
+    const setReturnReason = (returnReason) => setOtpState({ returnReason });
+    const setReturnOtp = (returnCode) => setOtpState({ returnCode });
+    const setReturning = (returning) => setOtpState({ returning });
     const [zone, setZone] = useState('');
     // Which order-scoped thread is open: 'customer', 'manager', or null.
     const [chatWith, setChatWith] = useState(null);
@@ -82,6 +90,59 @@ export default function RiderHome() {
     useEffect(() => { loadActive(); }, [loadActive]);
     useEffect(() => { if (orderUpdateFlag) loadActive(); }, [orderUpdateFlag, loadActive]);
     useEffect(() => { if (!rider.loaded) refreshRiderState(); }, [rider.loaded]);
+
+    // The persisted OTP slice belongs to whichever delivery it was entered
+    // for. A brand-new active order (a different id, or none at all after
+    // one that just finished) means any leftover digits/errors are stale.
+    // Gated on `!loading`: right after a remount (tab switch back to Home),
+    // `active` is momentarily null again while loadActive() re-fetches it —
+    // without this gate that instant would look like "order gone" and wipe
+    // the very state this is supposed to preserve.
+    useEffect(() => {
+        if (loading) return;
+        const activeId = active?._id || null;
+        if (rider.otp.orderId !== activeId) {
+            if (!activeId) {
+                clearOtpState();
+            } else {
+                setOtpState({
+                    orderId: activeId, code: '', error: '',
+                    showReturn: false, returning: false, returnReason: '', returnCode: '', returnError: '',
+                });
+            }
+        }
+        // Only re-checked when the active order identity (or the loading gate
+        // above) changes — otp/rider are read from the store, not tracked here.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [active?._id, loading]);
+
+    // Countdown to the code's 15-minute TTL (utils/otp.js's OTP_TTL_MINUTES,
+    // mirrored here since the two runtimes can't share a module), from the
+    // issuance timestamp alone — never the code itself. "MM:SS", or null once
+    // expired or before a code has been issued.
+    const [otpSecondsLeft, setOtpSecondsLeft] = useState(null);
+    useEffect(() => {
+        const issuedAt = active?.otpIssuedAt;
+        if (!issuedAt) {
+            setOtpSecondsLeft(null);
+            return undefined;
+        }
+        const OTP_TTL_MS = 15 * 60 * 1000;
+        const tick = () => {
+            const left = Math.max(0, OTP_TTL_MS - (Date.now() - new Date(issuedAt).getTime()));
+            setOtpSecondsLeft(Math.ceil(left / 1000));
+        };
+        tick();
+        const timer = setInterval(tick, 1000);
+        return () => clearInterval(timer);
+    }, [active?.otpIssuedAt]);
+
+    const formatCountdown = (seconds) => {
+        if (seconds === null || seconds === undefined) return null;
+        const m = Math.floor(seconds / 60);
+        const s = seconds % 60;
+        return `${m}:${String(s).padStart(2, '0')}`;
+    };
 
     // Live position: from pickup until the OTP is verified — the window the
     // brief calls "on the road". Position is simulated by advancing an index
@@ -371,7 +432,7 @@ export default function RiderHome() {
                         <span>Payment</span>
                         <span>
                             <span className={`rdr-badge ${active.isCod ? 'rdr-badge-cod' : 'rdr-badge-paid'}`}>
-                                {active.isCod ? `COD Rs ${active.totalAmount}` : 'Prepaid'}
+                                {active.isCod ? `COD Rs ${active.collectAmount}` : 'Prepaid'}
                             </span>
                         </span>
                     </div>
@@ -512,6 +573,13 @@ export default function RiderHome() {
                                 onChange={(e) => { setOtp(e.target.value.replace(/\D/g, '')); setOtpError(''); }}
                             />
                             {otpError && <span className="rdr-error">{otpError}</span>}
+                            {otpSecondsLeft !== null && (
+                                <p className={`rdr-muted${otpSecondsLeft === 0 ? ' rdr-error' : ''}`} style={{ marginTop: 6, marginBottom: 0 }}>
+                                    {otpSecondsLeft > 0
+                                        ? `Code expires in ${formatCountdown(otpSecondsLeft)}`
+                                        : 'Code expired — ask the customer to resend it.'}
+                                </p>
+                            )}
                             <div className="rdr-btn-row">
                                 <button className="rdr-btn rdr-btn-primary rdr-btn-block" disabled={busy || otp.length !== 4} onClick={verifyOtp}>
                                     {busy ? 'Checking…' : 'Verify code'}
@@ -543,6 +611,13 @@ export default function RiderHome() {
                                         onChange={(e) => { setReturnOtp(e.target.value.replace(/\D/g, '')); setOtpError(''); }}
                                     />
                                     {otpError && <span className="rdr-error">{otpError}</span>}
+                                    {otpSecondsLeft !== null && (
+                                        <p className={`rdr-muted${otpSecondsLeft === 0 ? ' rdr-error' : ''}`} style={{ marginTop: 6, marginBottom: 0 }}>
+                                            {otpSecondsLeft > 0
+                                                ? `Code expires in ${formatCountdown(otpSecondsLeft)}`
+                                                : 'Code expired — ask the manager to resend it.'}
+                                        </p>
+                                    )}
                                     <div className="rdr-btn-row">
                                         <button className="rdr-btn rdr-btn-primary rdr-btn-block"
                                             disabled={busy || returnOtp.length !== 4} onClick={verifyReturn}>
@@ -583,8 +658,8 @@ export default function RiderHome() {
                             </span>
                         </div>
                         <div className="rdr-row">
-                            <span>Order value</span>
-                            <span>Rs {offer.totalAmount}</span>
+                            <span>{offer.isCod ? 'Collect from customer' : 'Order value'}</span>
+                            <span>Rs {offer.isCod ? offer.collectAmount : offer.totalAmount}</span>
                         </div>
                         <div className="rdr-row total">
                             <span>You earn</span>
@@ -595,11 +670,21 @@ export default function RiderHome() {
                             <span style={{ maxWidth: '58%' }}>{addressText(offer.deliveryAddress)}</span>
                         </div>
 
+                        {offer.isCod && rider.capReached && (
+                            <div className="rdr-muted" style={{ marginBottom: '8px' }}>
+                                Cash cap reached — deposit pending COD before accepting another cash order.
+                            </div>
+                        )}
+
                         <div className="rdr-btn-row">
                             <button className="rdr-btn rdr-btn-neutral" disabled={busy} onClick={declineOffer}>
                                 Decline
                             </button>
-                            <button className="rdr-btn rdr-btn-primary" disabled={busy || secondsLeft === 0} onClick={acceptOffer}>
+                            <button
+                                className="rdr-btn rdr-btn-primary"
+                                disabled={busy || secondsLeft === 0 || (offer.isCod && rider.capReached)}
+                                onClick={acceptOffer}
+                            >
                                 {busy ? 'Accepting…' : 'Accept'}
                             </button>
                         </div>

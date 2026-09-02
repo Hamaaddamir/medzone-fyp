@@ -5,6 +5,7 @@ import Order from '../models/Order.js';
 import User from '../models/User.js';
 import { protect, authorize } from '../middleware/auth.js';
 import { asString } from '../utils/sanitize.js';
+import { REVENUE_STATUSES } from '../utils/orderFlow.js';
 import { notifyUser } from '../utils/notify.js';
 import {
     recomputeRiderRating,
@@ -21,9 +22,11 @@ router.post('/', protect, authorize('user'), async (req, res) => {
     try {
         const { pharmacyId, rating, comment } = req.body;
 
-        // Validate rating is 1-5
-        if (!rating || rating < 1 || rating > 5) {
-            return res.status(400).json({ success: false, message: 'Rating must be between 1 and 5' });
+        // Whole numbers only, matching the rider route below. The schema's
+        // min/max let a 4.7 through because nothing checked for an integer.
+        const numericRating = Number(rating);
+        if (!Number.isInteger(numericRating) || numericRating < 1 || numericRating > 5) {
+            return res.status(400).json({ success: false, message: 'Rating must be a whole number between 1 and 5' });
         }
 
         // Validate comment not empty
@@ -37,6 +40,23 @@ router.post('/', protect, authorize('user'), async (req, res) => {
             return res.status(404).json({ success: false, message: 'Pharmacy not found' });
         }
 
+        // The reviewer must actually have bought from this pharmacy — the same
+        // verification the rider route below has always done, and which this one
+        // was missing. Without it any account could rate any pharmacy: signup is
+        // self-service and GET /api/pharmacies hands out the full target list, so
+        // ratings were manipulable at scale by anyone willing to register.
+        const purchased = await Order.exists({
+            pharmacistId: pharmacyId,
+            customerId: req.user.id,
+            orderStatus: { $in: REVENUE_STATUSES },
+        });
+        if (!purchased) {
+            return res.status(403).json({
+                success: false,
+                message: 'You can review a pharmacy once you have received an order from them',
+            });
+        }
+
         // Prevent duplicate review from the same customer for the same pharmacy
         const existing = await Review.findOne({ pharmacyId, customerId: req.user.id });
         if (existing) {
@@ -46,13 +66,13 @@ router.post('/', protect, authorize('user'), async (req, res) => {
         const review = await Review.create({
             customerId: req.user.id,
             pharmacyId,
-            rating,
+            rating: numericRating,
             comment: comment.trim(),
         });
 
         res.status(201).json({ success: true, data: review });
     } catch (error) {
-        res.status(400).json({ success: false, message: 'Failed to create review', error: error.message });
+        res.status(400).json({ success: false, message: 'Failed to create review' });
     }
 });
 
@@ -108,7 +128,7 @@ router.get('/top-pharmacies', async (req, res) => {
 
         res.json({ success: true, data: topPharmacies });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch top pharmacies', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch top pharmacies' });
     }
 });
 
@@ -131,7 +151,7 @@ router.get('/my', protect, authorize('pharmacist'), async (req, res) => {
             data: reviews,
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch reviews', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch reviews' });
     }
 });
 
@@ -146,7 +166,7 @@ router.get('/pharmacy/:pharmacyId', async (req, res) => {
 
         res.json({ success: true, count: reviews.length, data: reviews });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch reviews', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch reviews' });
     }
 });
 
@@ -358,7 +378,7 @@ router.get('/', protect, authorize('admin'), async (req, res) => {
 
         res.json({ success: true, count: reviews.length, data: reviews });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch reviews', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch reviews' });
     }
 });
 
@@ -375,7 +395,7 @@ router.delete('/:id', protect, authorize('admin'), async (req, res) => {
         await review.deleteOne();
         res.json({ success: true, message: 'Review deleted' });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to delete review', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to delete review' });
     }
 });
 

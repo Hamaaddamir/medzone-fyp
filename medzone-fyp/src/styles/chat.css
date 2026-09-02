@@ -512,3 +512,44 @@
         padding: 12px 16px;
     }
 }
+
+/* ─── Send failure ──────────────────────────────────────────────────────── */
+/* Shown when the server refuses a send over `messageError`. The composer has
+   already been cleared by then, so without this the message just vanished and
+   looked delivered. */
+.chat-send-error {
+    margin: 0 12px 8px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid #fca5a5;
+    background: #fef2f2;
+    color: #b91c1c;
+    font-size: 0.85rem;
+    line-height: 1.4;
+}
+
+/* ─── Older history ─────────────────────────────────────────────────────── */
+/* A thread opens on its newest page; this walks backwards from there. */
+.chat-load-earlier {
+    display: block;
+    margin: 8px auto 12px;
+    padding: 6px 16px;
+    border-radius: 999px;
+    border: 1px solid #d1d5db;
+    background: #fff;
+    color: #374151;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.chat-load-earlier:hover:not(:disabled) {
+    background: #f3f4f6;
+    border-color: #9ca3af;
+}
+
+.chat-load-earlier:disabled {
+    opacity: 0.6;
+    cursor: default;
+}

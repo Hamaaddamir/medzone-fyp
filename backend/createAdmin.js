@@ -26,18 +26,33 @@ async function createAdminUser() {
             process.exit(0);
         }
 
-        // Create admin user
-        const admin = await User.create({
-            name: 'Admin',
-            email: 'admin@medzone.com',
-            password: 'admin123',
+        // Credentials come from the environment, never from this file. A
+        // committed default meant every fresh deployment had an admin account
+        // whose password was published in the repository, with no forced change
+        // on first login and no password-change endpoint anywhere in the API.
+        const email = process.env.ADMIN_EMAIL;
+        const password = process.env.ADMIN_PASSWORD;
+
+        if (!email || !password) {
+            console.error('Set ADMIN_EMAIL and ADMIN_PASSWORD before running this script.');
+            console.error('Example: ADMIN_EMAIL=you@example.com ADMIN_PASSWORD=<strong-password> node createAdmin.js');
+            process.exit(1);
+        }
+
+        if (password.length < 12) {
+            console.error('ADMIN_PASSWORD must be at least 12 characters.');
+            process.exit(1);
+        }
+
+        await User.create({
+            name: process.env.ADMIN_NAME || 'Admin',
+            email,
+            password,
             role: 'admin',
         });
 
-        console.log('✅ Admin user created successfully!');
-        console.log('Email: admin@medzone.com');
-        console.log('Password: admin123');
-        console.log('\nPlease change the password after first login!');
+        // The password is deliberately not echoed — the operator supplied it.
+        console.log(`✅ Admin user created: ${email}`);
 
         process.exit(0);
     } catch (error) {

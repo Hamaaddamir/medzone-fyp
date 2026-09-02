@@ -283,7 +283,7 @@
 .dc-composer input {
     flex: 1;
     padding: 11px 14px;
-    font-size: 14px;
+    font-size: 16px;
     border: 2px solid #e5e7eb;
     border-radius: 10px;
     outline: none;
@@ -309,6 +309,17 @@
 }
 
 .dc-composer button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* An order-scoped thread whose delivery has ended — read-only, same treatment
+   OrderChatPanel gives a closed delivery. */
+.dc-closed {
+    padding: 12px 16px;
+    border-top: 1px solid #e5e7eb;
+    background: #f9fafb;
+    color: #6b7280;
+    font-size: 12.5px;
+    text-align: center;
+}
 
 /* ── Skeletons ────────────────────────────────────────────────────────────── */
 .dc-skel {

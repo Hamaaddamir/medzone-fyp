@@ -4,11 +4,14 @@ import path from 'path';
 import Conversation from '../models/Conversation.js';
 import Message from '../models/Message.js';
 import User from '../models/User.js';
-import Order from '../models/Order.js';
+import Notification from '../models/Notification.js';
 import { protect } from '../middleware/auth.js';
+import { authRateLimit } from '../middleware/rateLimit.js';
 import { uploadChatImage } from '../middleware/upload.js';
-import { getIO, getOnlineUsers } from '../socket.js';
-import { canConverse, assertSendable, LIVE_ORDER_STATUSES } from '../utils/chatGuard.js';
+import { emitTo } from '../socket.js';
+import { canConverse, assertSendable } from '../utils/chatGuard.js';
+import { asString } from '../utils/sanitize.js';
+import { previewFor, previewUpdate, PREVIEW_FIELDS, DELETED_PREVIEW } from '../utils/chatPreview.js';
 
 const router = express.Router();
 
@@ -27,6 +30,20 @@ const DIRECT_ONLY = { orderId: { $exists: false } };
 // All routes require authentication
 router.use(protect);
 
+// Every chat write is unauthenticated-by-volume without this: a single send
+// costs seven database operations (conversation read, participant read, message
+// insert, conversation update, populate, notification insert, emit) and nothing
+// throttled it, so one authenticated client in a loop was both a trivial DoS and
+// an unbounded way to grow the notifications collection.
+//
+// Keyed on the user rather than the IP — these are authenticated routes, and an
+// IP key behind a proxy would let one account throttle everybody.
+const chatWriteRateLimit = authRateLimit({
+    windowMs: 60 * 1000,
+    max: 60,
+    keyBy: (req) => `chat:${req.user?.id}`,
+});
+
 // @route   GET /api/chat/conversations
 // @desc    Get all conversations for logged-in user
 // @access  Private
@@ -37,6 +54,9 @@ router.get('/conversations', async (req, res) => {
             ...DIRECT_ONLY,
         })
             .populate('participants', 'name role pharmacyName email')
+            // The preview is resolved from the message itself so a retraction is
+            // reflected here, not just inside the thread.
+            .populate('lastMessageId', PREVIEW_FIELDS)
             .sort({ lastMessageAt: -1 });
 
         // Add unread count for each conversation
@@ -46,11 +66,17 @@ router.get('/conversations', async (req, res) => {
                     conversationId: conv._id,
                     receiver: req.user.id,
                     read: false,
+                    // Was missing here while both directory endpoints had it, so
+                    // the same thread showed a different badge depending on which
+                    // screen you looked at — and a message hidden for this reader
+                    // was counted forever, because they can never open it to
+                    // trigger the read flip.
+                    deletedForMe: { $ne: req.user.id },
                 });
-                return {
-                    ...conv.toObject(),
-                    unreadCount,
-                };
+                const plain = conv.toObject();
+                plain.lastMessage = previewFor(conv, conv.lastMessageId, req.user.id);
+                delete plain.lastMessageId;
+                return { ...plain, unreadCount };
             })
         );
 
@@ -58,8 +84,7 @@ router.get('/conversations', async (req, res) => {
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to fetch conversations',
-            error: error.message,
+            message: 'Failed to fetch conversations'
         });
     }
 });
@@ -75,7 +100,8 @@ const buildDirectory = async (userId, people) => {
     // of mine containing them", which would happily return an order thread — and
     // then show its preview and unread count against a directory row whose
     // conversation the client cannot post to.
-    const conversations = await Conversation.find({ participants: userId, ...DIRECT_ONLY });
+    const conversations = await Conversation.find({ participants: userId, ...DIRECT_ONLY })
+        .populate('lastMessageId', PREVIEW_FIELDS);
 
     const data = await Promise.all(
         people.map(async (person) => {
@@ -99,7 +125,9 @@ const buildDirectory = async (userId, people) => {
                 role: person.role,
                 branchName: person.branchName || person.pharmacyName || '',
                 conversationId: conversation?._id || null,
-                lastMessage: conversation?.lastMessage || '',
+                lastMessage: conversation
+                    ? previewFor(conversation, conversation.lastMessageId, userId)
+                    : '',
                 lastMessageAt: conversation?.lastMessageAt || null,
                 unreadCount,
             };
@@ -145,8 +173,7 @@ router.get('/ceo-managers', async (req, res) => {
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to fetch chat directory',
-            error: error.message,
+            message: 'Failed to fetch chat directory'
         });
     }
 });
@@ -179,8 +206,7 @@ router.get('/team', async (req, res) => {
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to fetch team directory',
-            error: error.message,
+            message: 'Failed to fetch team directory'
         });
     }
 });
@@ -192,14 +218,15 @@ router.get('/team', async (req, res) => {
 
 
 // @route   GET /api/chat/rider-contacts
-// @desc    Who a rider may message right now: the admin team, plus the customer
-//          and pharmacy manager of any delivery they are currently holding
+// @desc    Who a rider may message outside of an active delivery: the admin
+//          team. (The manager and customer of a live delivery are reached
+//          through that delivery's own order-scoped thread instead — see
+//          the Chat page's Manager/Customer cards — not through this
+//          directory. This used to also list them here as a plain DIRECT
+//          conversation, which created a second, parallel thread that never
+//          surfaced anywhere a pharmacist or customer would think to look;
+//          that was the actual cause of "the rider's message never arrived.")
 // @access  Private/Rider
-//
-// Scoped the same way canConverse() is, so the directory can never offer a thread
-// that POST /conversations would then refuse. A finished delivery drops out of the
-// list, which is deliberate: a rider has no standing reason to keep messaging a
-// customer once the order is done.
 router.get('/rider-contacts', async (req, res) => {
     try {
         if (req.user.role !== 'rider') {
@@ -208,32 +235,79 @@ router.get('/rider-contacts', async (req, res) => {
 
         const admins = await User.find({ role: 'admin' }).select(DIRECTORY_FIELDS);
 
-        const liveOrders = await Order.find({
-            riderId: req.user.id,
-            orderStatus: { $in: LIVE_ORDER_STATUSES },
-        }).select('customerId pharmacistId');
-
-        const customerIds = liveOrders.map((o) => o.customerId).filter(Boolean);
-        const customers = customerIds.length
-            ? await User.find({ _id: { $in: customerIds }, role: 'user' }).select(DIRECTORY_FIELDS)
-            : [];
-
-        // The manager who packed the order. A rider stuck at the counter needs
-        // them more urgently than they need the admin team.
-        const managerIds = liveOrders.map((o) => o.pharmacistId).filter(Boolean);
-        const managers = managerIds.length
-            ? await User.find({ _id: { $in: managerIds }, role: 'pharmacist' }).select(DIRECTORY_FIELDS)
-            : [];
-
         res.json({
             success: true,
-            ...(await buildDirectory(req.user.id, [...admins, ...managers, ...customers])),
+            ...(await buildDirectory(req.user.id, admins)),
         });
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to fetch rider contacts',
-            error: error.message,
+            message: 'Failed to fetch rider contacts'
+        });
+    }
+});
+
+// @route   GET /api/chat/rider-threads
+// @desc    A pharmacist's "Rider" inbox: every order-scoped thread with a
+//          rider, past or present. One row per delivery (not per rider) —
+//          the same rider gets a separate row for each order, since each is
+//          a separately-scoped, separately-closable Conversation.
+// @access  Private/Pharmacist
+router.get('/rider-threads', async (req, res) => {
+    try {
+        if (req.user.role !== 'pharmacist') {
+            return res.status(403).json({ success: false, message: 'Pharmacists only' });
+        }
+
+        const conversations = await Conversation.find({
+            participants: req.user.id,
+            scope: 'order_manager',
+        })
+            .populate('participants', DIRECTORY_FIELDS)
+            .populate('orderId', 'orderId')
+            .populate('lastMessageId', PREVIEW_FIELDS)
+            .sort({ lastMessageAt: -1 })
+            .limit(50);
+
+        const data = await Promise.all(
+            conversations.map(async (conv) => {
+                const rider = conv.participants.find((p) => p.role === 'rider');
+                if (!rider) return null;
+
+                const unreadCount = await Message.countDocuments({
+                    conversationId: conv._id,
+                    receiver: req.user.id,
+                    read: false,
+                    deletedForMe: { $ne: req.user.id },
+                });
+
+                return {
+                    _id: rider._id,
+                    name: rider.name,
+                    email: rider.email,
+                    role: rider.role,
+                    branchName: conv.orderId?.orderId ? `Order #${conv.orderId.orderId}` : '',
+                    conversationId: conv._id,
+                    orderId: conv.orderId?._id || null,
+                    closed: !!conv.closedAt,
+                    lastMessage: previewFor(conv, conv.lastMessageId, req.user.id),
+                    lastMessageAt: conv.lastMessageAt || null,
+                    unreadCount,
+                };
+            })
+        );
+
+        const rows = data.filter(Boolean);
+        res.json({
+            success: true,
+            count: rows.length,
+            totalUnread: rows.reduce((sum, r) => sum + r.unreadCount, 0),
+            data: rows,
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: 'Failed to fetch rider threads'
         });
     }
 });
@@ -247,7 +321,7 @@ const POPULATED_PARTICIPANTS = 'name role pharmacyName email';
 // With an `orderId` the thread belongs to that delivery: it is found by
 // (orderId, scope) rather than by participant pair, so the same rider and customer
 // can have a separate thread per order and each one closes with its own delivery.
-router.post('/conversations', async (req, res) => {
+router.post('/conversations', chatWriteRateLimit, async (req, res) => {
     try {
         const { participantId, orderId } = req.body;
 
@@ -335,8 +409,7 @@ router.post('/conversations', async (req, res) => {
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to create conversation',
-            error: error.message,
+            message: 'Failed to create conversation'
         });
     }
 });
@@ -372,13 +445,26 @@ router.get('/messages/:conversationId', async (req, res) => {
         // deleted for everyone are deliberately NOT excluded here: the clients
         // render a "This message was deleted" placeholder in their place, so the
         // row must survive with its content stripped rather than vanish.
-        const messages = await Message.find({
-            conversationId,
-            deletedForMe: { $ne: req.user.id },
-        })
+        // Newest-first window, reversed before returning so the client still
+        // receives oldest-first and needs no change to render it. Previously this
+        // had no limit at all and populated sender AND receiver on every row, so
+        // opening a long-running pharmacy thread shipped the entire transcript
+        // and ran two lookups per message. `before` walks backwards from the
+        // oldest row the client already holds.
+        const limit = Math.min(Number(req.query.limit) || 50, 100);
+        const before = asString(req.query.before);
+
+        const window = { conversationId, deletedForMe: { $ne: req.user.id } };
+        if (before) window._id = { $lt: before };
+
+        const page = await Message.find(window)
             .populate('sender', 'name role pharmacyName')
             .populate('receiver', 'name role pharmacyName')
-            .sort({ createdAt: 1 });
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(limit + 1);
+
+        const hasMore = page.length > limit;
+        const messages = (hasMore ? page.slice(0, limit) : page).reverse();
 
         const sanitized = messages.map((message) => {
             if (!message.deletedForEveryone) return message;
@@ -388,12 +474,17 @@ router.get('/messages/:conversationId', async (req, res) => {
             return plain;
         });
 
-        res.json({ success: true, data: sanitized });
+        res.json({
+            success: true,
+            data: sanitized,
+            hasMore,
+            // The cursor to pass back as `before` for the next older page.
+            nextBefore: sanitized.length ? String(sanitized[0]._id) : null,
+        });
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to fetch messages',
-            error: error.message,
+            message: 'Failed to fetch messages'
         });
     }
 });
@@ -414,8 +505,7 @@ router.put('/messages/read/:conversationId', async (req, res) => {
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to mark messages as read',
-            error: error.message,
+            message: 'Failed to mark messages as read'
         });
     }
 });
@@ -444,11 +534,16 @@ const deleteChatImage = async (imageUrl) => {
 // @route   POST /api/chat/messages/image
 // @desc    Upload and send image message
 // @access  Private
-router.post('/messages/image', uploadChatImage.single('image'), async (req, res) => {
+router.post('/messages/image', chatWriteRateLimit, uploadChatImage.single('image'), async (req, res) => {
     try {
         const { conversationId, receiverId } = req.body;
 
         if (!conversationId || !receiverId) {
+            // multer has already written the file by the time this runs, so this
+            // branch has to clean up exactly as the 403 below does. Without it,
+            // posting the image part alone left a 5 MB file on disk referenced by
+            // no Message — unreachable, and never garbage collected.
+            if (req.file) await deleteChatImage(`/uploads/chat/${req.file.filename}`);
             return res.status(400).json({
                 success: false,
                 message: 'conversationId and receiverId are required',
@@ -484,22 +579,15 @@ router.post('/messages/image', uploadChatImage.single('image'), async (req, res)
             imageUrl,
         });
 
-        await Conversation.findByIdAndUpdate(conversationId, {
-            lastMessage: 'Image',
-            lastMessageAt: new Date(),
-        });
+        await Conversation.findByIdAndUpdate(conversationId, previewUpdate(message));
 
         const populatedMsg = await Message.findById(message._id)
             .populate('sender', 'name role pharmacyName')
             .populate('receiver', 'name role pharmacyName');
 
-        const io = getIO();
-        const onlineUsers = getOnlineUsers();
-        const receiverSocketId = onlineUsers.get(receiverId);
-
-        if (receiverSocketId) {
-            io.to(receiverSocketId).emit('newMessage', populatedMsg);
-        }
+        // Room, not socket id — `onlineUsers` only ever holds the receiver's most
+        // recent socket, so a second open tab never saw the image arrive.
+        emitTo(`user_${receiverId}`, 'newMessage', populatedMsg);
 
         res.status(201).json({
             success: true,
@@ -509,8 +597,7 @@ router.post('/messages/image', uploadChatImage.single('image'), async (req, res)
     } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Failed to send image',
-            error: error.message,
+            message: 'Failed to send image'
         });
     }
 });
@@ -534,7 +621,7 @@ const loadParticipantMessage = async (messageId, userId) => {
 // @route   PUT /api/chat/messages/:id/delete-for-me
 // @desc    Hide a message from the requester's own view only
 // @access  Private
-router.put('/messages/:id/delete-for-me', async (req, res) => {
+router.put('/messages/:id/delete-for-me', chatWriteRateLimit, async (req, res) => {
     try {
         const { message, error } = await loadParticipantMessage(req.params.id, req.user.id);
         if (error) return res.status(error.status).json({ success: false, message: error.message });
@@ -552,8 +639,7 @@ router.put('/messages/:id/delete-for-me', async (req, res) => {
         }
         res.status(500).json({
             success: false,
-            message: 'Failed to delete message',
-            error: error.message,
+            message: 'Failed to delete message'
         });
     }
 });
@@ -561,7 +647,7 @@ router.put('/messages/:id/delete-for-me', async (req, res) => {
 // @route   PUT /api/chat/messages/:id/delete-for-everyone
 // @desc    Retract a message for both participants (sender only, within 1 hour)
 // @access  Private
-router.put('/messages/:id/delete-for-everyone', async (req, res) => {
+router.put('/messages/:id/delete-for-everyone', chatWriteRateLimit, async (req, res) => {
     try {
         const { message, error } = await loadParticipantMessage(req.params.id, req.user.id);
         if (error) return res.status(error.status).json({ success: false, message: error.message });
@@ -577,6 +663,13 @@ router.put('/messages/:id/delete-for-everyone', async (req, res) => {
             return res.status(403).json({ success: false, message: 'Delete time expired' });
         }
 
+        // Already retracted: answer the same way without rewriting deletedAt.
+        // A replayed request used to overwrite the original retraction time,
+        // destroying the only audit timestamp this action leaves behind.
+        if (message.deletedForEveryone) {
+            return res.json({ success: true, message: 'Message deleted for everyone' });
+        }
+
         // Drop the file before clearing the URL, otherwise the path is lost and
         // the upload is orphaned on disk forever.
         if (message.imageUrl) await deleteChatImage(message.imageUrl);
@@ -587,19 +680,38 @@ router.put('/messages/:id/delete-for-everyone', async (req, res) => {
         message.imageUrl = '';
         await message.save();
 
-        // Tell the other participant so their open thread swaps in the
-        // placeholder without waiting for a refetch.
+        // The push notification carried the first 80 characters of the message
+        // body and was never touched by this handler, so a retracted message
+        // stayed readable in the recipient's notification bell indefinitely —
+        // the retraction only ever covered the thread itself.
+        await Notification.updateMany(
+            { type: 'message', relatedId: String(message.conversationId), body: { $ne: DELETED_PREVIEW } },
+            { $set: { body: DELETED_PREVIEW } }
+        );
+
+        // If this was the conversation's latest message, the stored preview
+        // string still holds the retracted text. Nothing reads it while
+        // lastMessageId resolves, but leaving the plaintext on the row would
+        // keep it recoverable from the database.
+        await Conversation.updateOne(
+            { _id: message.conversationId, lastMessageId: message._id },
+            { $set: { lastMessage: DELETED_PREVIEW } }
+        );
+
+        // Both sides, by room rather than by socket id. `onlineUsers` holds one
+        // socket per user, so a recipient with two tabs open saw the retraction
+        // in only one of them and the other kept rendering the original text.
+        // The sender's own other tabs were never told at all.
         const otherParty =
             message.sender.toString() === req.user.id
                 ? message.receiver.toString()
                 : message.sender.toString();
-        const otherSocketId = getOnlineUsers().get(otherParty);
-        if (otherSocketId) {
-            getIO().to(otherSocketId).emit('messageDeleted', {
-                messageId: message._id,
-                conversationId: message.conversationId,
-            });
-        }
+        const payload = {
+            messageId: message._id,
+            conversationId: message.conversationId,
+        };
+        emitTo(`user_${otherParty}`, 'messageDeleted', payload);
+        emitTo(`user_${req.user.id}`, 'messageDeleted', payload);
 
         res.json({ success: true, message: 'Message deleted for everyone' });
     } catch (error) {
@@ -608,8 +720,7 @@ router.put('/messages/:id/delete-for-everyone', async (req, res) => {
         }
         res.status(500).json({
             success: false,
-            message: 'Failed to delete message',
-            error: error.message,
+            message: 'Failed to delete message'
         });
     }
 });

@@ -116,3 +116,99 @@
 .message-sent .cmb-deleted-text {
     color: rgba(255, 255, 255, 0.85);
 }
+
+/* ─── Image messages ────────────────────────────────────────────────────── */
+/* The thumbnail is a button so it is keyboard-reachable and announces what it
+   does. Reset the button chrome so it renders exactly as the bare <img> did. */
+.chat-image-btn {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: zoom-in;
+    border-radius: 10px;
+    line-height: 0;
+}
+
+.chat-image-btn:focus-visible {
+    outline: 2px solid #10b981;
+    outline-offset: 2px;
+}
+
+/* ─── Full-size viewer ──────────────────────────────────────────────────── */
+/* Portalled to <body>, so it is not clipped by the thread's overflow and does
+   not inherit the bubble's stacking context. */
+.cmb-viewer {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 20px 72px;
+    background: rgba(0, 0, 0, 0.85);
+    cursor: zoom-out;
+    animation: cmb-viewer-in 0.15s ease-out;
+}
+
+@keyframes cmb-viewer-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+.cmb-viewer-img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 6px;
+    cursor: default;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+
+.cmb-viewer-close {
+    position: absolute;
+    top: 12px;
+    right: 16px;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.15);
+    color: #fff;
+    font-size: 1.9rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.cmb-viewer-close:hover {
+    background: rgba(255, 255, 255, 0.28);
+}
+
+.cmb-viewer-open {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 8px 18px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.15);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.cmb-viewer-open:hover {
+    background: rgba(255, 255, 255, 0.28);
+    color: #fff;
+}
+
+@media (max-width: 480px) {
+    .cmb-viewer {
+        padding: 56px 12px 72px;
+    }
+}

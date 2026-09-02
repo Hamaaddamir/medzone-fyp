@@ -15,7 +15,18 @@ import { outstandingCodForRider } from '../utils/riderCod.js';
 import { notifyUser, notifyBranch } from '../utils/notify.js';
 import { validateTransition, restoreOrderStock } from '../utils/orderFlow.js';
 import { getSettlementWeek, getSettlementWeekId } from '../utils/settlementWeek.js';
-import { generateOtp, isOtpExpired, otpMatches, OTP_MAX_ATTEMPTS } from '../utils/otp.js';
+import { generateOtp, isOtpExpired, otpMatches, otpAttemptsExhausted, OTP_MAX_ATTEMPTS } from '../utils/otp.js';
+
+// Keyed on the rider and the order, not the IP: these are authenticated routes,
+// and an IP key behind a proxy would let one rider's guessing lock out every
+// other rider on the platform. A second line of defence behind the per-order
+// attempt budget, covering the case where the budget is being reset legitimately
+// by a customer resend but the guessing continues.
+const otpVerifyRateLimit = authRateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    keyBy: (req) => `otp:${req.user?.id}:${req.params.id}`,
+});
 import {
     COD_CAP,
     DEPOSIT_WINDOW_MIN,
@@ -29,6 +40,8 @@ import {
 import RiderReview from '../models/RiderReview.js';
 import { riderRatingStats } from '../utils/riderRating.js';
 import { openOrderConversations, closeOrderConversations } from '../utils/chatGuard.js';
+import Conversation from '../models/Conversation.js';
+import Message from '../models/Message.js';
 import { resolveOrderEndpoints } from '../utils/geo.js';
 import { fetchRoute } from '../utils/osrm.js';
 import { getRoute, setRoute, clearRoute } from '../utils/routeStore.js';
@@ -544,7 +557,7 @@ const emitOrderUpdate = (order) => {
  * number was returned unconditionally, asking permission granted access the rider
  * already had. Set REVEAL_PHONE_WITHOUT_CONSENT in utils/riderPay.js to revert.
  */
-const riderOrderView = (order) => ({
+const riderOrderView = (order, unread = {}) => ({
     _id: order._id,
     orderId: order.orderId,
     orderStatus: order.orderStatus,
@@ -565,12 +578,19 @@ const riderOrderView = (order) => ({
     paymentStatus: order.paymentStatus,
     isCod: order.paymentMethod === 'cod',
     deliveryFee: order.deliveryFee,
+    // The one true cash figure to collect at the door: medicine cost plus the
+    // delivery fee, for a COD order. Zero for a prepaid order — nothing to
+    // collect. Never confuse this with `deliveryFee` alone.
+    collectAmount: order.paymentMethod === 'cod' ? (order.totalAmount || 0) + (order.deliveryFee || 0) : 0,
     riderEarning: riderCut(order.deliveryFee),
     depositStatus: order.depositStatus,
     settlement_week_id: order.settlement_week_id,
     otpVerified: order.otpVerified,
     // Whether a code has been issued at all — a boolean, never the code itself.
     otpIssued: !!order.otpIssuedAt,
+    // The issuance timestamp only, so the rider app can show a countdown to
+    // the 15-minute TTL (utils/otp.js's OTP_TTL_MINUTES) — never the code.
+    otpIssuedAt: order.otpIssuedAt || null,
     riderOfferExpiresAt: order.riderOfferExpiresAt,
     riderAssignedAt: order.riderAssignedAt,
     riderAcceptedAt: order.riderAcceptedAt,
@@ -579,6 +599,11 @@ const riderOrderView = (order) => ({
     riderDeliveredAt: order.riderDeliveredAt,
     returnedAt: order.returnedAt,
     createdAt: order.createdAt,
+    // Only meaningful on the scope=active row — see GET /my-deliveries, which
+    // is the only caller that looks up these two order-scoped threads. Every
+    // other caller leaves `unread` empty and both fields read 0.
+    unreadFromManager: unread.manager || 0,
+    unreadFromCustomer: unread.customer || 0,
 });
 
 // ─── Shift ─────────────────────────────────────────────────────────────────
@@ -663,11 +688,13 @@ router.post('/clock-out', protect, approvedRider, async (req, res) => {
             riderId: req.user.id,
             orderStatus: 'Delivered',
             riderDeliveredAt: { $gte: shift.shiftStart, $lte: now },
-        }).select('totalAmount paymentMethod depositStatus');
+        }).select('totalAmount deliveryFee paymentMethod depositStatus');
 
+        // Full cash owed — medicine cost plus delivery fee — matching
+        // outstandingCodForRider's math so this notification never understates it.
         const codCollected = delivered
             .filter((o) => o.paymentMethod === 'cod' && o.depositStatus !== 'deposited')
-            .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+            .reduce((sum, o) => sum + (o.totalAmount || 0) + (o.deliveryFee || 0), 0);
 
         shift.shiftEnd = now;
         shift.isActive = false;
@@ -832,10 +859,45 @@ router.get('/my-deliveries', protect, riderOnly, async (req, res) => {
         const completed = orders.filter((o) => o.orderStatus === 'Delivered');
         const feeTotal = completed.reduce((sum, o) => sum + (o.deliveryFee || 0), 0);
 
+        // Chat unread counts: only worth computing for the active delivery (at
+        // most one, by the one-delivery-at-a-time rule) — the Chat page's
+        // Manager/Customer cards read these to badge themselves without a
+        // separate round trip.
+        let unreadByOrder = new Map();
+        if (scope === 'active' && orders.length) {
+            const orderIds = orders.map((o) => o._id);
+            const conversations = await Conversation.find({
+                orderId: { $in: orderIds },
+                scope: { $in: ['order_manager', 'order_customer'] },
+            }).select('_id orderId scope');
+
+            const counts = await Promise.all(
+                conversations.map((conv) =>
+                    Message.countDocuments({
+                        conversationId: conv._id,
+                        receiver: req.user.id,
+                        read: false,
+                        // Matches the chat endpoints. Without it a message the
+                        // rider deleted for themselves stayed counted forever:
+                        // the history fetch filters the row out, so they can
+                        // never open it to clear the badge.
+                        deletedForMe: { $ne: req.user.id },
+                    }).then((n) => ({ conv, n }))
+                )
+            );
+
+            for (const { conv, n } of counts) {
+                const key = String(conv.orderId);
+                const entry = unreadByOrder.get(key) || {};
+                entry[conv.scope === 'order_manager' ? 'manager' : 'customer'] = n;
+                unreadByOrder.set(key, entry);
+            }
+        }
+
         res.json({
             success: true,
             count: orders.length,
-            data: orders.map(riderOrderView),
+            data: orders.map((o) => riderOrderView(o, unreadByOrder.get(String(o._id)))),
             summary: {
                 settlementWeekId: week || getSettlementWeekId(new Date()),
                 deliveries: completed.length,
@@ -845,7 +907,7 @@ router.get('/my-deliveries', protect, riderOnly, async (req, res) => {
                 medzoneCommission: medzoneCut(feeTotal),
                 codCollected: completed
                     .filter((o) => o.paymentMethod === 'cod')
-                    .reduce((sum, o) => sum + (o.totalAmount || 0), 0),
+                    .reduce((sum, o) => sum + (o.totalAmount || 0) + (o.deliveryFee || 0), 0),
             },
         });
     } catch (error) {
@@ -1141,7 +1203,12 @@ router.post('/orders/:id/arrived-customer', protect, approvedRider, async (req, 
         order.deliveryOTP = otp;
         order.otpIssuedAt = now;
         order.otpVerified = false;
-        order.otpAttempts = 0;
+        // NOT reset here. This route is rider-triggered and can be replayed for
+        // as long as the order sits at 'Dispatched', so clearing the guess budget
+        // let a rider burn three attempts, re-issue, and repeat until they hit the
+        // code — defeating the handover proof entirely. Only the customer's own
+        // resend (POST /api/orders/:id/resend-otp) clears it, because that one is
+        // evidence the customer is present and in control.
         order.riderArrivedAt = now;
         // Recorded for audit, not enforced: the position is simulated and the
         // order has no delivery coordinates to compare it against.
@@ -1236,7 +1303,7 @@ const flagRider = async (riderId, reason, severity) => {
  *       400: { description: Wrong or expired code }
  */
 // @route   POST /api/rider/orders/:id/verify-delivery-otp  @access Private/Rider
-router.post('/orders/:id/verify-delivery-otp', protect, approvedRider, async (req, res) => {
+router.post('/orders/:id/verify-delivery-otp', protect, approvedRider, otpVerifyRateLimit, async (req, res) => {
     try {
         const submitted = asString(req.body?.otp);
         if (!submitted || !/^\d{4}$/.test(submitted.trim())) {
@@ -1264,6 +1331,21 @@ router.post('/orders/:id/verify-delivery-otp', protect, approvedRider, async (re
                 success: false,
                 message: 'That code has expired. Report your arrival again to issue a new one.',
                 code: 'OTP_EXPIRED',
+            });
+        }
+
+        // Refuse BEFORE comparing. Without this the budget below was decorative:
+        // it counted down, said "0 attempts left", and compared the next guess
+        // anyway, leaving the 10,000-code space walkable inside the 15-minute TTL.
+        // The way out is the customer resending from their own screen, which is
+        // the only reset that proves they are actually at the door.
+        if (otpAttemptsExhausted(order.otpAttempts)) {
+            return res.status(429).json({
+                success: false,
+                message:
+                    'Too many incorrect codes for this delivery. Ask the customer to send a new code from their Track Order screen.',
+                code: 'OTP_LOCKED',
+                attemptsRemaining: 0,
             });
         }
 
@@ -1358,11 +1440,15 @@ router.post('/orders/:id/delivered', protect, approvedRider, async (req, res) =>
         const week = order.settlement_week_id || getSettlementWeekId(now);
 
         if (isCod) {
+            // The full cash handed over — medicine cost plus the delivery fee the
+            // customer paid at the door — not just the medicine portion. The
+            // rider's own cut of the fee is a separate payout (the `delivery_fee`
+            // row below), never subtracted from what they owe here.
             await RiderTransaction.create({
                 rider_id: req.user.id,
                 order_id: order._id,
                 type: 'cod_collected',
-                amount: order.totalAmount,
+                amount: order.totalAmount + fee,
                 settlement_week_id: week,
             });
         }
@@ -1557,10 +1643,24 @@ router.post('/orders/:id/return', protect, approvedRider, async (req, res) => {
             });
         }
 
+        // Starting a return is rider-triggered and stays available for as long as
+        // the order is 'Dispatched', so a replay must not hand back a fresh guess
+        // budget. Only the first call of a given return opens one.
+        const isNewReturn = !order.returnOTP;
+        if (!isNewReturn && otpAttemptsExhausted(order.returnOtpAttempts)) {
+            return res.status(429).json({
+                success: false,
+                message:
+                    'Too many incorrect codes for this return. The pharmacy manager needs to contact support to release it.',
+                code: 'OTP_LOCKED',
+            });
+        }
+
         const otp = generateOtp();
         order.returnOTP = otp;
         order.otpIssuedAt = new Date();
-        order.otpAttempts = 0;
+        order.returnRequestedAt = new Date();
+        if (isNewReturn) order.returnOtpAttempts = 0;
         // The delivery code is void the moment the order turns around.
         order.deliveryOTP = null;
         order.otpVerified = false;
@@ -1568,17 +1668,27 @@ router.post('/orders/:id/return', protect, approvedRider, async (req, res) => {
 
         // The code goes to the MANAGER, who reads it out when the rider arrives —
         // the mirror image of the delivery handover.
-        emitTo(`pharmacy_${order.pharmacistId}`, 'return_otp_generated', {
+        //
+        // Addressed to the manager alone, not `pharmacy_<id>`: that room holds
+        // every cashier whose parentId is this manager, and notifyBranch fans out
+        // to the CEO on top. Publishing the code to the whole branch made the
+        // `select: false` on Order.returnOTP pointless — the rider only has to be
+        // standing next to any one of them.
+        emitTo(`user_${order.pharmacistId}`, 'return_otp_generated', {
             orderId: String(order._id),
             orderIdDisplay: order.orderId,
             otp,
             riderName: req.user.name,
             reason,
         });
+        // The stored notification deliberately carries no code. Notifications are
+        // durable, readable from GET /api/notifications forever, and were fanned
+        // out branch-wide — so the code lived in cleartext long after the return
+        // closed. The manager pulls it on demand from the route below instead.
         await notifyBranch(order.pharmacistId, {
             type: 'return_otp',
-            title: `Return incoming — code ${otp}`,
-            body: `${req.user.name} is returning order ${order.orderId}${reason ? `: ${reason}` : ''}. Give them this code: ${otp}`,
+            title: 'Return incoming',
+            body: `${req.user.name} is returning order ${order.orderId}${reason ? `: ${reason}` : ''}. Open the order to get the handover code.`,
             relatedId: order._id,
         });
 
@@ -1593,7 +1703,7 @@ router.post('/orders/:id/return', protect, approvedRider, async (req, res) => {
 });
 
 // @route   POST /api/rider/orders/:id/verify-return-otp  @access Private/Rider
-router.post('/orders/:id/verify-return-otp', protect, approvedRider, async (req, res) => {
+router.post('/orders/:id/verify-return-otp', protect, approvedRider, otpVerifyRateLimit, async (req, res) => {
     try {
         const submitted = asString(req.body?.otp);
         if (!submitted || !/^\d{4}$/.test(submitted.trim())) {
@@ -1622,17 +1732,29 @@ router.post('/orders/:id/verify-return-otp', protect, approvedRider, async (req,
             });
         }
 
+        // Refuse before comparing — see the delivery route for why the counter on
+        // its own was not a limit.
+        if (otpAttemptsExhausted(order.returnOtpAttempts)) {
+            return res.status(429).json({
+                success: false,
+                message:
+                    'Too many incorrect codes for this return. The pharmacy manager needs to contact support to release it.',
+                code: 'OTP_LOCKED',
+                attemptsRemaining: 0,
+            });
+        }
+
         if (!otpMatches(submitted, order.returnOTP)) {
-            order.otpAttempts = (order.otpAttempts || 0) + 1;
+            order.returnOtpAttempts = (order.returnOtpAttempts || 0) + 1;
             await order.save();
-            if (order.otpAttempts >= OTP_MAX_ATTEMPTS) {
+            if (otpAttemptsExhausted(order.returnOtpAttempts)) {
                 await flagRider(
                     req.user.id,
-                    `Invalid return OTP attempts on order ${order.orderId} (${order.otpAttempts} failures)`,
+                    `Invalid return OTP attempts on order ${order.orderId} (${order.returnOtpAttempts} failures)`,
                     'medium'
                 );
             }
-            const remaining = Math.max(0, OTP_MAX_ATTEMPTS - order.otpAttempts);
+            const remaining = Math.max(0, OTP_MAX_ATTEMPTS - order.returnOtpAttempts);
             return res.status(400).json({
                 success: false,
                 message: remaining > 0 ? `Incorrect code. ${remaining} left.` : 'Incorrect code. This has been reported.',
@@ -1649,6 +1771,7 @@ router.post('/orders/:id/verify-return-otp', protect, approvedRider, async (req,
         order.orderStatus = 'Returned';
         order.returnedAt = now;
         order.returnOTP = null;
+        order.returnRequestedAt = null;
         // Nothing was collected, so nothing is owed — this must not sit at
         // 'pending' or the deposit sweep would chase cash that never existed.
         order.depositStatus = 'deposited';
@@ -1795,6 +1918,13 @@ router.get('/payments', protect, riderOnly, async (req, res) => {
             .sort({ deposit_date: -1 })
             .limit(50);
 
+        // Confirmed-only, and scoped to this settlement week — reuses the exact
+        // same week-id function every other ledger in this codebase stamps with,
+        // rather than re-deriving Karachi day boundaries a second way.
+        const depositedThisWeek = deposits
+            .filter((d) => d.confirmed_by_admin && getSettlementWeekId(d.deposit_date) === thisWeek.settlementWeekId)
+            .reduce((sum, d) => sum + (d.amount || 0), 0);
+
         res.json({
             success: true,
             data: {
@@ -1819,6 +1949,7 @@ router.get('/payments', protect, riderOnly, async (req, res) => {
                     weekStart: thisWeek.weekStart,
                     weekEnd: thisWeek.weekEnd,
                     nextSettlementDate: thisWeek.settlementDay,
+                    depositedThisWeek,
                 },
                 pastSettlements: weeks.filter((w) => w.settlementWeekId !== thisWeek.settlementWeekId),
                 deposits,

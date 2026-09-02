@@ -80,7 +80,7 @@ export const useSocket = () => {
 };
 
 export const SocketProvider = ({ children }) => {
-    const { user, isAuthenticated } = useAuth();
+    const { user, isAuthenticated, logout, refreshUser } = useAuth();
     // The connect effect keys off this rather than the whole `user` object: every
     // refreshUser() produces a fresh object reference, which was tearing down and
     // reconnecting the socket — dropping every listener and re-running the initial
@@ -116,14 +116,39 @@ export const SocketProvider = ({ children }) => {
     // 30s poll never announce the same thing twice.
     const seenNotificationIds = useRef(new Set());
 
+    // The account handlers below need the CURRENT logout/refreshUser, but neither
+    // can be a dependency of the connect effect: `logout` is a fresh arrow on
+    // every AuthContext render, so listing it would tear down and rebuild the
+    // socket constantly — the reconnect storm the `userId` comment above exists
+    // to avoid. Refs keep the handlers current without touching the deps.
+    const authActions = useRef({ logout, refreshUser });
+    useEffect(() => {
+        authActions.current = { logout, refreshUser };
+    }, [logout, refreshUser]);
+
     // Connect socket when authenticated
     useEffect(() => {
         if (isAuthenticated && userId) {
             const socket = connectSocket();
             setSocket(socket);
 
+            // Scoped snapshot: only the people this user shares a conversation
+            // with, sent once on connect. The server no longer broadcasts the
+            // whole platform's online list to every socket.
             socket.on('onlineUsers', (users) => {
                 setOnlineUsers(users);
+            });
+
+            // Deltas for that same set, so a counterparty going on or offline
+            // does not cost a recomputed list per peer on the server.
+            socket.on('presence', ({ userId: peerId, online }) => {
+                if (!peerId) return;
+                const id = String(peerId);
+                setOnlineUsers((prev) => {
+                    const has = prev.includes(id);
+                    if (online) return has ? prev : [...prev, id];
+                    return has ? prev.filter((existing) => existing !== id) : prev;
+                });
             });
 
             socket.on('newNotification', (notification) => {
@@ -143,6 +168,31 @@ export const SocketProvider = ({ children }) => {
 
             socket.on('newMessage', (message) => {
                 setNewMessageFlag(message);
+            });
+
+            // An admin banned, suspended or rejected this account. Nothing in
+            // routes/admin.js used to emit at all, and there is no token
+            // revocation, so the account stayed usable until its next HTTP
+            // request happened to fire — for an idle tab, potentially never.
+            socket.on('session_revoked', ({ reason, code }) => {
+                showToast({
+                    title:
+                        code === 'ACCOUNT_BANNED'
+                            ? 'Your account has been banned'
+                            : code === 'ACCOUNT_REJECTED'
+                                ? 'Your account was rejected'
+                                : 'Your account has been suspended',
+                    message: reason || 'Contact support for details.',
+                    variant: 'warning',
+                });
+                authActions.current.logout();
+            });
+
+            // Approved, un-suspended or un-banned: the session stays, but the
+            // client has to re-read its own account or it keeps rendering the
+            // pending-approval screen.
+            socket.on('account_updated', () => {
+                authActions.current.refreshUser();
             });
 
             socket.on('order_update', (data) => {
@@ -238,6 +288,12 @@ export const SocketProvider = ({ children }) => {
 
             socket.on('order_ready', (data) => {
                 // data: { orderId, cashierName, status: 'Ready' }
+                // The refetch is the point of this handler. Without it the event
+                // raised a toast and nothing else, so the manager's Orders board
+                // kept rendering the order as still being prepared — the Ready
+                // badge, the rider dropdown and the Dispatch button all stayed in
+                // their pre-Ready state until a manual page refresh.
+                setOrderUpdateFlag(Date.now());
                 // A toast rather than the old alert() — this fires while the
                 // manager is mid-task and a modal dialog interrupted them.
                 showToast({
@@ -282,6 +338,9 @@ export const SocketProvider = ({ children }) => {
             return () => {
                 clearInterval(pollTimer);
                 socket.off('onlineUsers');
+                socket.off('presence');
+                socket.off('session_revoked');
+                socket.off('account_updated');
                 socket.off('newNotification');
                 socket.off('newMessage');
                 socket.off('order_update');

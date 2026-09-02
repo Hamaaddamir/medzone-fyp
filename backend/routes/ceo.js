@@ -93,7 +93,7 @@ router.get('/dashboard', protect, ceoOnly, async (req, res) => {
             },
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch dashboard', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch dashboard' });
     }
 });
 /**
@@ -149,7 +149,7 @@ router.get('/branches', protect, ceoOnly, async (req, res) => {
 
         res.json({ success: true, count: branchStats.length, data: branchStats });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch branches', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch branches' });
     }
 });
 /**
@@ -231,7 +231,7 @@ router.get('/branch/:id/revenue', protect, ceoOnly, async (req, res) => {
             },
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch branch revenue', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch branch revenue' });
     }
 });
 /**
@@ -308,7 +308,7 @@ router.get('/top-employees', protect, ceoOnly, async (req, res) => {
 
         res.json({ success: true, data: topEmployees });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch top employees', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch top employees' });
     }
 });
 
@@ -367,7 +367,7 @@ router.patch('/managers/:id/toggle', protect, ceoOnly, async (req, res) => {
             data: { _id: manager._id, name: manager.name, email: manager.email, branchName: manager.branchName, isActive: manager.isActive }
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to update manager', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to update manager' });
     }
 });
 
@@ -385,7 +385,7 @@ router.put('/managers/:id/reset-password', protect, ceoOnly, async (req, res) =>
         await manager.save();
         res.json({ success: true, message: 'Password reset successfully' });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to reset password', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to reset password' });
     }
 });
 
@@ -398,7 +398,7 @@ router.delete('/managers/:id', protect, ceoOnly, async (req, res) => {
         await manager.deleteOne();
         res.json({ success: true, message: 'Manager removed successfully' });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to remove manager', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to remove manager' });
     }
 });
 /**
@@ -445,7 +445,7 @@ router.get('/managers/:id/employees', protect, ceoOnly, async (req, res) => {
 
         res.json({ success: true, count: data.length, data });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch employees', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch employees' });
     }
 });
 
@@ -474,6 +474,7 @@ router.get('/inventory', protect, ceoOnly, async (req, res) => {
 
                 return {
                     branchName: manager.branchName || manager.pharmacyName || 'Unknown',
+                    pharmacyName: manager.pharmacyName || '',
                     managerName: manager.name,
                     managerId: manager._id,
                     medicines: medicines.map((med) => ({
@@ -490,7 +491,7 @@ router.get('/inventory', protect, ceoOnly, async (req, res) => {
 
         res.json({ success: true, count: inventory.length, data: inventory });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch inventory', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch inventory' });
     }
 });
 
@@ -550,7 +551,7 @@ router.get('/expiry-alerts', protect, ceoOnly, async (req, res) => {
 
         res.json({ success: true, count: data.reduce((s, b) => s + b.alerts.length, 0), data });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch expiry alerts', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch expiry alerts' });
     }
 });
 
@@ -622,7 +623,7 @@ router.get('/shifts', protect, ceoOnly, async (req, res) => {
 
         res.json({ success: true, count: data.length, data });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch shifts', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch shifts' });
     }
 });
 

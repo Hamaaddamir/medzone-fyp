@@ -124,15 +124,19 @@ export const riderOnly = (req, res, next) => {
  * Rider guard for endpoints that do actual work — clocking in, accepting an
  * offer, moving an order along, depositing cash.
  *
- * `riderOnly` above checks the role and nothing else, and POST /auth/login never
- * checked `isApproved` (it gates only on isBanned/isSuspended). Together that
- * meant an applicant who was still pending — or one an admin had rejected —
- * could sign in through the ordinary login form and reach every rider endpoint.
- * Harmless while the only one was GET /rider/me, but it must not be possible to
- * go online and take deliveries without approval.
+ * POST /auth/login now rejects an unapproved rider outright (no token issued at
+ * all), so this `isApproved` check is belt-and-braces for an existing session
+ * whose approval was revoked mid-session (an admin rejecting a rider who is
+ * still logged in). The `isActive` check below is the one that still matters
+ * day to day: login deliberately stays reachable while `isActive` is false, since
+ * it doubles as the automatic COD-deposit-overdue lockout (utils/depositChecker.js)
+ * — self-resolving via the rider recording a deposit through POST /rider/deposits,
+ * which needs a session — so it is this guard, not login, that keeps a deactivated
+ * rider off the road.
  *
- * GET /rider/me deliberately keeps the looser `riderOnly`, so a pending rider can
- * still sign in and see *why* they are waiting.
+ * `riderOnly` above checks the role and nothing else. GET /rider/me deliberately
+ * keeps that looser guard, so a rider stuck in either state can still sign in and
+ * see *why* they are waiting.
  */
 export const approvedRider = (req, res, next) => {
     if (req.user.role !== 'rider') {

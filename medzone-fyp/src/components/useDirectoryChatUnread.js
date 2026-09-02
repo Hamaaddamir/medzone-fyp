@@ -14,9 +14,9 @@ const EMPTY = { unread: 0, count: 0 };
  *              nav can hide the tab entirely rather than offering a link to an
  *              empty screen
  *
- * `newMessageFlag` is a dependency rather than a separate effect: a message
- * arriving re-runs the fetch, which is what makes the badge update in real
- * time. The interval is only a safety net for a dropped socket.
+ * The 60s interval only bumps `tick`; it does not own the fetch. Keeping it in
+ * the same effect as `newMessageFlag` meant every inbound message tore down and
+ * rebuilt the timer and fired an extra immediate refetch.
  *
  * Pass `enabled: false` to skip the request altogether — used where the caller
  * already knows the thread cannot apply (an independent pharmacy has no CEO),
@@ -25,6 +25,14 @@ const EMPTY = { unread: 0, count: 0 };
 export default function useDirectoryChatUnread(endpoint = '/chat/ceo-managers', enabled = true) {
     const { newMessageFlag } = useSocket();
     const [summary, setSummary] = useState({ unread: 0, count: 0 });
+    const [tick, setTick] = useState(0);
+
+    // The interval belongs to the mount, not to message traffic.
+    useEffect(() => {
+        if (!enabled) return undefined;
+        const timer = setInterval(() => setTick((t) => t + 1), 60000);
+        return () => clearInterval(timer);
+    }, [enabled]);
 
     useEffect(() => {
         // Nothing to fetch — the derived return below reports an empty summary,
@@ -50,13 +58,8 @@ export default function useDirectoryChatUnread(endpoint = '/chat/ceo-managers', 
         };
 
         load();
-        const timer = setInterval(load, 60000);
-
-        return () => {
-            ignore = true;
-            clearInterval(timer);
-        };
-    }, [endpoint, enabled, newMessageFlag]);
+        return () => { ignore = true; };
+    }, [endpoint, enabled, tick, newMessageFlag]);
 
     return enabled ? summary : EMPTY;
 }

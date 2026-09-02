@@ -6,6 +6,9 @@ import chatService from "../../services/chat.service";
 import ChatMessageBubble from "../../components/ChatMessageBubble";
 import "../../styles/chat.css";
 
+// Smallest interval between `typing` frames for one draft.
+const TYPING_THROTTLE_MS = 3000;
+
 function UserChats() {
     const { user } = useAuth();
     const { socket, onlineUsers, newMessageFlag } = useSocket();
@@ -21,8 +24,18 @@ function UserChats() {
     const [uploadingImage, setUploadingImage] = useState(false);
     const [chatOpen, setChatOpen] = useState(false);
     const [search, setSearch] = useState("");
+    // A refused send: the server answers over `messageError`, and the composer
+    // has already been cleared by then, so without somewhere to show this the
+    // message just disappeared.
+    const [sendError, setSendError] = useState("");
+    // Older-history paging. The thread opens on the newest page; these drive the
+    // "Load earlier messages" control that walks backwards from there.
+    const [hasMore, setHasMore] = useState(false);
+    const [nextBefore, setNextBefore] = useState(null);
+    const [loadingMore, setLoadingMore] = useState(false);
     const messagesEndRef = useRef(null);
     const typingTimeoutRef = useRef(null);
+    const lastTypingSentRef = useRef(0);
     const imageInputRef = useRef(null);
     const initialLoadDone = useRef(false);
 
@@ -62,7 +75,12 @@ function UserChats() {
         const msg = newMessageFlag;
 
         if (activeConv && msg.conversationId === activeConv._id) {
-            setMessages((prev) => [...prev, msg]);
+            // Guard on _id, as the messageSent handler below already does. A
+            // socket reconnect replay (or StrictMode's double effect in dev)
+            // otherwise appended the same row twice and collided its React key.
+            setMessages((prev) =>
+                prev.some((m) => m._id === msg._id) ? prev : [...prev, msg]
+            );
             chatService.markAsRead(activeConv._id).catch(() => {});
         }
 
@@ -74,6 +92,7 @@ function UserChats() {
         if (!socket) return;
 
         const handleSent = (msg) => {
+            setSendError("");
             if (activeConv && msg.conversationId === activeConv._id) {
                 setMessages((prev) => {
                     if (prev.find((m) => m._id === msg._id)) return prev;
@@ -99,16 +118,25 @@ function UserChats() {
         // waiting for the next fetch.
         const handleDeleted = ({ messageId }) => handleMessageRedacted(messageId);
 
+        // The server refuses a send by emitting this. Without a listener the
+        // input had already been cleared and the message simply vanished, so a
+        // rejected send looked exactly like a delivered one.
+        const handleError = ({ message }) => {
+            setSendError(message || "That message could not be sent.");
+        };
+
         socket.on("messageSent", handleSent);
         socket.on("userTyping", handleTyping);
         socket.on("userStopTyping", handleStopTyping);
         socket.on("messageDeleted", handleDeleted);
+        socket.on("messageError", handleError);
 
         return () => {
             socket.off("messageSent", handleSent);
             socket.off("userTyping", handleTyping);
             socket.off("userStopTyping", handleStopTyping);
             socket.off("messageDeleted", handleDeleted);
+            socket.off("messageError", handleError);
         };
     }, [socket, activeConv]);
 
@@ -135,6 +163,8 @@ function UserChats() {
         setIsTyping(false);
         try {
             const res = await chatService.getMessages(conv._id);
+            setHasMore(!!res.hasMore);
+            setNextBefore(res.nextBefore || null);
             setMessages(res.data || []);
             await chatService.markAsRead(conv._id);
             setConversations((prev) =>
@@ -204,6 +234,27 @@ function UserChats() {
         }
     };
 
+    const loadEarlier = async () => {
+        if (!activeConv || !nextBefore || loadingMore) return;
+        setLoadingMore(true);
+        try {
+            const res = await chatService.getMessages(activeConv._id, { before: nextBefore });
+            const older = res.data || [];
+            // Prepend, skipping anything already held — a page boundary can
+            // overlap if a message was retracted between requests.
+            setMessages((prev) => {
+                const seen = new Set(prev.map((m) => m._id));
+                return [...older.filter((m) => !seen.has(m._id)), ...prev];
+            });
+            setHasMore(!!res.hasMore);
+            setNextBefore(res.nextBefore || null);
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setLoadingMore(false);
+        }
+    };
+
     const handleInputChange = (e) => {
         setNewMsg(e.target.value);
 
@@ -214,13 +265,20 @@ function UserChats() {
         );
         if (!receiverUser) return;
 
-        socket.emit("typing", {
-            conversationId: activeConv._id,
-            receiverId: receiverUser._id,
-        });
+        // Leading-edge throttle — this fired once per keystroke, and the server
+        // ran a conversation lookup for each one.
+        const now = Date.now();
+        if (now - lastTypingSentRef.current > TYPING_THROTTLE_MS) {
+            lastTypingSentRef.current = now;
+            socket.emit("typing", {
+                conversationId: activeConv._id,
+                receiverId: receiverUser._id,
+            });
+        }
 
         clearTimeout(typingTimeoutRef.current);
         typingTimeoutRef.current = setTimeout(() => {
+            lastTypingSentRef.current = 0;
             socket.emit("stopTyping", {
                 conversationId: activeConv._id,
                 receiverId: receiverUser._id,
@@ -452,6 +510,16 @@ function UserChats() {
                                     <p>Loading messages...</p>
                                 </div>
                             )}
+                            {hasMore && !msgLoading && (
+                                <button
+                                    type="button"
+                                    className="chat-load-earlier"
+                                    onClick={loadEarlier}
+                                    disabled={loadingMore}
+                                >
+                                    {loadingMore ? "Loading..." : "Load earlier messages"}
+                                </button>
+                            )}
                             {groupedMessages.map((item, idx) =>
                                 item.type === "date" ? (
                                     <div
@@ -482,6 +550,12 @@ function UserChats() {
                             )}
                             <div ref={messagesEndRef} />
                         </div>
+
+                        {sendError && (
+                            <div className="chat-send-error" role="alert">
+                                {sendError}
+                            </div>
+                        )}
 
                         <div className="chat-input-area">
                             <input

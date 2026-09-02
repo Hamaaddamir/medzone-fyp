@@ -1840,6 +1840,57 @@
     color: #dc2626;
 }
 
+/* A field the rider never uploaded — greyed out, no actions, so it reads as
+   "nothing here" rather than looking like a broken thumbnail. */
+.record-doc-missing {
+    opacity: 0.6;
+}
+
+.record-doc-missing .record-doc-pdf {
+    color: #9ca3af;
+}
+
+.record-doc-missing-label {
+    font-size: 0.66rem;
+    font-weight: 500;
+    color: #9ca3af;
+}
+
+.record-doc-actions {
+    display: flex;
+    gap: 4px;
+    width: 100%;
+}
+
+.record-doc-btn {
+    flex: 1;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    border-radius: 6px;
+    padding: 3px 4px;
+    font-size: 0.66rem;
+    font-weight: 600;
+    color: #374151;
+    cursor: pointer;
+}
+
+.record-doc-btn:hover {
+    border-color: #10b981;
+    color: #059669;
+}
+
+/* Full-size image viewer for a single document, on top of the record modal. */
+.record-lightbox-overlay {
+    z-index: 1200;
+}
+
+.record-lightbox-img {
+    max-width: 90vw;
+    max-height: 90vh;
+    border-radius: 10px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+}
+
 /* Warning history table */
 .record-warn-table {
     width: 100%;

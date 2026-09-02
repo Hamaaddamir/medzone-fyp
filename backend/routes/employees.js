@@ -4,6 +4,7 @@ import Shift from '../models/Shift.js';
 import Order from '../models/Order.js';
 import { protect, authorize } from '../middleware/auth.js';
 import { requireSubscription } from '../middleware/subscriptionGate.js';
+import { areStrings } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -40,6 +41,14 @@ router.post('/', protect, authorize('pharmacist'), requireSubscription, async (r
     try {
         const { name, email, password, phone } = req.body;
 
+        // Operator objects are rejected before the lookup: `email: {"$gt":""}`
+        // matched the first user in the collection, so this endpoint answered
+        // "Email already registered" for every request and cashier creation
+        // became permanently unusable. See utils/sanitize.js.
+        if (!areStrings(req.body, ['name', 'email', 'password', 'phone'])) {
+            return res.status(400).json({ success: false, message: 'Invalid input' });
+        }
+
         // a. Check if email already exists
         const existing = await User.findOne({ email });
         if (existing) {
@@ -74,7 +83,7 @@ router.post('/', protect, authorize('pharmacist'), requireSubscription, async (r
             },
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to add cashier', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to add cashier' });
     }
 });
 /**
@@ -132,7 +141,7 @@ router.get('/', protect, authorize('pharmacist'), async (req, res) => {
 
         res.json({ success: true, count: data.length, data });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch cashiers', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch cashiers' });
     }
 });
 
@@ -173,7 +182,7 @@ router.patch('/:id/toggle', protect, authorize('pharmacist'), requireSubscriptio
             data: { _id: user._id, name: user.name, isActive: user.isActive },
         });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to update cashier', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to update cashier' });
     }
 });
 /**
@@ -208,7 +217,7 @@ router.delete('/:id', protect, authorize('pharmacist'), requireSubscription, asy
         await User.findByIdAndDelete(req.params.id);
         res.json({ success: true, message: 'Cashier removed successfully' });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to remove cashier', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to remove cashier' });
     }
 });
 
@@ -256,7 +265,7 @@ router.put('/:id/reset-password', protect, authorize('pharmacist'), requireSubsc
 
         res.json({ success: true, message: 'Password reset successfully' });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to reset password', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to reset password' });
     }
 });
 
@@ -299,7 +308,7 @@ router.get('/:id/shifts', protect, authorize('pharmacist'), async (req, res) => 
 
         res.json({ success: true, count: data.length, data });
     } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to fetch shifts', error: error.message });
+        res.status(500).json({ success: false, message: 'Failed to fetch shifts' });
     }
 });
 

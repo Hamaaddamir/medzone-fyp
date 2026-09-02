@@ -1,0 +1,114 @@
+/* Unified "Chat" tab: a small card grid per role, then whichever existing
+   chat surface (DirectoryChat / OrderChatPanel / the pharmacist's direct
+   inbox) a card opens. Palette matches DirectoryChat.css / rider.css's
+   green theme so this reads as the same app, not a bolted-on page. */
+
+.chat-page-shell {
+    padding: 24px;
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.chat-page-title {
+    font-size: 20px;
+    font-weight: 800;
+    color: #111827;
+    margin: 0 0 16px;
+}
+
+.chat-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 14px;
+    max-width: 720px;
+}
+
+.chat-card {
+    position: relative;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 14px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    padding: 22px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+
+.chat-card:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.09);
+    border-color: #10b981;
+}
+
+.chat-card:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.chat-card-icon { font-size: 2rem; line-height: 1; }
+
+.chat-card-label {
+    font-size: 14px;
+    font-weight: 700;
+    color: #111827;
+}
+
+.chat-card-note {
+    font-size: 11px;
+    color: #9ca3af;
+    text-align: center;
+    line-height: 1.3;
+}
+
+.chat-card-badge {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 9999px;
+    background: #ef4444;
+    color: #fff;
+    font-size: 11.5px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* ── Detail view: a directory-style category swaps the grid out entirely,
+   with a way back. OrderChatPanel (rider's Manager/Customer cards) needs
+   none of this — it is already its own overlay. ── */
+.chat-detail {
+    max-width: 960px;
+}
+
+.chat-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    border: none;
+    color: #059669;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 0;
+    margin-bottom: 14px;
+    font-family: inherit;
+}
+
+.chat-back:hover { text-decoration: underline; }
+
+@media (max-width: 480px) {
+    .chat-page-shell { padding: 14px; }
+    .chat-card-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .chat-card { padding: 16px 10px; }
+    .chat-card-icon { font-size: 1.6rem; }
+}

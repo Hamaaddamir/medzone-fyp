@@ -8,6 +8,10 @@ import User from '../models/User.js';
 import { protect } from '../middleware/auth.js';
 import { isValidQuantity, resolvePickupAddress, restoreOrderStock } from '../utils/orderFlow.js';
 import { assertUsablePrescription } from '../utils/prescriptions.js';
+import { DELIVERY_FEE } from '../utils/riderPay.js';
+import { emitTo } from '../socket.js';
+import { clearRoute } from '../utils/routeStore.js';
+import { notifyBranch, notifyUser } from '../utils/notify.js';
 
 // Load env vars BEFORE Stripe client init (server.js loads dotenv AFTER imports,
 // but ES module imports are hoisted — so payments.js must load .env itself)
@@ -322,14 +326,27 @@ router.post('/create-checkout-session', protect, async (req, res) => {
         const session = await stripe.checkout.sessions.create({
             payment_method_types: ['card'],
             customer: customerId,
-            line_items: normalizedItems.map(item => ({
-                price_data: {
-                    currency: 'pkr',
-                    product_data: { name: item.name },
-                    unit_amount: Math.round(item.unitPrice * 100), // PKR has 2 decimal places
-                },
-                quantity: item.quantity,
-            })),
+            // A delivery order charges the customer the medicine total plus a flat
+            // delivery fee, as a separate line item so the receipt itemizes it —
+            // a pickup order has no rider and is never charged this.
+            line_items: [
+                ...normalizedItems.map(item => ({
+                    price_data: {
+                        currency: 'pkr',
+                        product_data: { name: item.name },
+                        unit_amount: Math.round(item.unitPrice * 100), // PKR has 2 decimal places
+                    },
+                    quantity: item.quantity,
+                })),
+                ...(fulfilmentType !== 'pickup' ? [{
+                    price_data: {
+                        currency: 'pkr',
+                        product_data: { name: 'Delivery Fee' },
+                        unit_amount: DELIVERY_FEE * 100,
+                    },
+                    quantity: 1,
+                }] : []),
+            ],
             mode: 'payment',
             success_url: successUrl || `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-success?session_id={CHECKOUT_SESSION_ID}`,
             cancel_url: cancelUrl || `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-cancelled`,
@@ -367,6 +384,20 @@ router.post('/create-checkout-session', protect, async (req, res) => {
             contactNumber: req.body.contactNumber,
             prescriptionUrl,
             hasPrescription: !!prescriptionUrl,
+        });
+
+        // The Stripe path notified nobody at all — no notifyBranch, no emit — so
+        // a card order was completely invisible to the pharmacy until a manual
+        // refresh, unlike the COD path which at least raised a toast.
+        await notifyBranch(resolvedPharmacistId, {
+            type: 'order_placed',
+            title: 'New Order Received',
+            body: `New order from ${user.name} — Rs. ${totalAmount}`,
+            relatedId: order._id,
+        });
+        emitTo(`pharmacy_${resolvedPharmacistId}`, 'order_update', {
+            orderId: order._id,
+            status: order.orderStatus,
         });
 
         // Save the payment order record (for admin/reference) with pending status
@@ -621,6 +652,16 @@ export const webhookHandler = async (req, res) => {
             const userId = session.metadata?.userId;
             const orderType = session.metadata?.orderType;
 
+            // "Completed" is not "paid". Stripe fires this event for sessions
+            // that finished with payment_status 'unpaid' (delayed-notification
+            // methods) or 'no_payment_required'. Only card payments are enabled
+            // today, so this is latent rather than live — but the handler below
+            // books the money either way, so it must check.
+            if (session.payment_status && session.payment_status !== 'paid') {
+                console.log(`↩️  Ignoring completed session ${session.id} — payment_status is ${session.payment_status}`);
+                break;
+            }
+
             // Update the payment order to paid
             if (session.id) {
                 const paymentOrder = await PaymentOrder.findOneAndUpdate(
@@ -638,7 +679,19 @@ export const webhookHandler = async (req, res) => {
                     { paymentStatus: 'Paid', paidAt: new Date() },
                     { new: true }
                 );
-                if (order) console.log(`✅ Order ${order._id} marked as Paid`);
+                if (order) {
+                    console.log(`✅ Order ${order._id} marked as Paid`);
+                    // The status flipped silently: the customer's tracking card
+                    // kept showing "Pending" payment until they reloaded, and the
+                    // pharmacy's board never learned the money had landed.
+                    const paidPayload = {
+                        orderId: order._id,
+                        status: order.orderStatus,
+                        paymentStatus: order.paymentStatus,
+                    };
+                    emitTo(`user_${order.customerId}`, 'order_update', paidPayload);
+                    emitTo(`pharmacy_${order.pharmacistId}`, 'order_update', paidPayload);
+                }
             }
 
             // Activate subscription if it's a subscription checkout
@@ -658,10 +711,30 @@ export const webhookHandler = async (req, res) => {
                 // invent inventory that was never on the shelf.
                 if (expiredOrder && expiredOrder.orderStatus !== 'Rejected') {
                     await restoreOrderStock(expiredOrder);
+                    clearRoute(expiredOrder._id);
                     expiredOrder.paymentStatus = 'Pending';
                     expiredOrder.orderStatus = 'Rejected';
                     await expiredOrder.save();
                     console.log(`⏳ Checkout session expired for ${session.id} — stock restored, order rejected`);
+
+                    // An abandoned checkout rejected the order and put the stock
+                    // back with no word to either side — the customer's tracking
+                    // page still offered to pay, and the pharmacy still showed a
+                    // live order it was never going to be paid for.
+                    const expiredPayload = {
+                        orderId: expiredOrder._id,
+                        status: expiredOrder.orderStatus,
+                        paymentStatus: expiredOrder.paymentStatus,
+                    };
+                    emitTo(`user_${expiredOrder.customerId}`, 'order_update', expiredPayload);
+                    emitTo(`pharmacy_${expiredOrder.pharmacistId}`, 'order_update', expiredPayload);
+                    await notifyUser({
+                        userId: expiredOrder.customerId,
+                        type: 'order_rejected',
+                        title: 'Checkout expired',
+                        body: `Order ${expiredOrder.orderId} was cancelled because payment was not completed.`,
+                        relatedId: expiredOrder._id,
+                    });
                 }
             }
             break;
@@ -694,7 +767,15 @@ export const webhookHandler = async (req, res) => {
                 // extension/upgrade, this IS the moment the actual charge happens
                 // (checkout.session.completed logged Rs 0 for those).
                 const amountPaid = invoice.amount_paid ? invoice.amount_paid / 100 : 0;
-                if (amountPaid > 0) {
+                // Stripe redelivers a webhook on any non-2xx or timeout, so this
+                // handler must be idempotent. Without the transactionId check a
+                // retry appended a second row for the same invoice and inflated
+                // the platform revenue figure on GET /api/admin/stats — the same
+                // guard applySubscriptionCheckout already makes above.
+                const alreadyRecorded = user.paymentHistory.some(
+                    (payment) => payment.transactionId === invoice.id
+                );
+                if (amountPaid > 0 && !alreadyRecorded) {
                     user.paymentHistory.push({
                         amount: amountPaid,
                         plan: user.subscriptionPlan === 'yearly' ? 'yearly' : 'monthly',

@@ -166,6 +166,18 @@ const orderService = {
             throw error.response?.data || { message: 'Failed to assign order' };
         }
     },
+
+    // The handover code the manager reads out when a returning rider arrives.
+    // Fetched on demand rather than pushed into a notification, so the code is
+    // never stored in cleartext where the whole branch can read it later.
+    getReturnCode: async (id) => {
+        try {
+            const response = await api.get(`/orders/${id}/return-code`);
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to fetch the return code' };
+        }
+    },
 };
 
 export default orderService;

@@ -27,7 +27,31 @@ function Orders() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [paymentFilter, setPaymentFilter] = useState('All');
   const [toast, setToast] = useState('');
-  const { orderUpdateFlag } = useSocket();
+  // Return handover codes, fetched on demand and held only in memory for as long
+  // as this page is open — never persisted, never in a notification.
+  const [returnCodes, setReturnCodes] = useState({});
+  const [returnCodeBusy, setReturnCodeBusy] = useState(null);
+  const { orderUpdateFlag, returnOtp } = useSocket();
+
+  const fetchReturnCode = async (orderId) => {
+    setReturnCodeBusy(orderId);
+    try {
+      const res = await orderService.getReturnCode(orderId);
+      setReturnCodes((prev) => ({ ...prev, [orderId]: res.data?.otp }));
+    } catch (err) {
+      setError(err.message || 'Could not fetch the return code.');
+    } finally {
+      setReturnCodeBusy(null);
+    }
+  };
+
+  // The rider just started a return and the code arrived over the socket — show
+  // it without making the manager ask for it. The toast is transient; this is
+  // what keeps it on screen.
+  useEffect(() => {
+    if (!returnOtp?.orderId || !returnOtp?.otp) return;
+    setReturnCodes((prev) => ({ ...prev, [returnOtp.orderId]: returnOtp.otp }));
+  }, [returnOtp]);
 
   // ── Cashier assignment state ──
   const [cashiers, setCashiers] = useState([]);
@@ -678,6 +702,36 @@ function Orders() {
       return (
         <div className="status-done delivered">
           <i className="bi bi-check-circle-fill"></i> Delivered
+        </div>
+      );
+    }
+
+    // A rider is bringing this order back. The handover code proves they actually
+    // reached the counter, and it is fetched on demand rather than pushed into a
+    // notification — a stored notification put the code in cleartext in front of
+    // every cashier and the CEO, permanently, defeating the point of it.
+    if (order.orderStatus === 'Dispatched' && order.returnRequestedAt) {
+      const code = returnCodes[order._id];
+      return (
+        <div className="return-incoming">
+          <div className="return-incoming-head">
+            <i className="bi bi-arrow-return-left"></i>{' '}
+            Return incoming from {getAssignedRiderName(order)}
+          </div>
+          {code ? (
+            <div className="return-incoming-code">
+              Read out: <strong>{code}</strong>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-warning"
+              disabled={returnCodeBusy === order._id}
+              onClick={() => fetchReturnCode(order._id)}
+            >
+              {returnCodeBusy === order._id ? 'Fetching…' : 'Show handover code'}
+            </button>
+          )}
         </div>
       );
     }

@@ -1,2 +1,116 @@
 ﻿/* POS Screen — most styling is scoped inline in PosScreen.jsx via <style> */
 .pos-page { }
+
+/* ─── Order in hand ─────────────────────────────────────────────────────── */
+/* While an assigned order is being packed the till belongs to it: this lists
+   exactly what the order needs, so the cashier picks against it rather than
+   guessing. Completing the sale checks the basket against this list. */
+.pos-inhand-banner {
+    margin: 0 0 14px;
+    padding: 12px 14px;
+    border: 1px solid #fcd34d;
+    border-left: 4px solid #f59e0b;
+    border-radius: 8px;
+    background: #fffbeb;
+    color: #92400e;
+    font-size: 0.9rem;
+}
+
+.pos-inhand-head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-weight: 700;
+}
+
+.pos-inhand-sub {
+    font-weight: 400;
+    font-size: 0.82rem;
+    color: #a16207;
+}
+
+.pos-inhand-items {
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+}
+
+.pos-inhand-items li {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #fef3c7;
+    border: 1px solid #fde68a;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: #78350f;
+}
+
+.pos-inhand-qty {
+    font-weight: 800;
+}
+
+/* ─── Wrong pick ────────────────────────────────────────────────────────── */
+/* Refused BEFORE anything is written — no stock moved, no order created — so
+   the basket is kept exactly as it was and only the wrong lines need fixing. */
+.pos-mismatch-banner {
+    margin: 0 0 14px;
+    padding: 12px 14px;
+    border: 1px solid #fca5a5;
+    border-left: 4px solid #dc2626;
+    border-radius: 8px;
+    background: #fef2f2;
+    color: #991b1b;
+}
+
+.pos-mismatch-head {
+    font-weight: 700;
+    font-size: 0.95rem;
+    margin-bottom: 8px;
+}
+
+.pos-mismatch-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+
+.pos-mismatch-table th,
+.pos-mismatch-table td {
+    text-align: left;
+    padding: 5px 8px;
+    border-bottom: 1px solid #fecaca;
+}
+
+.pos-mismatch-table th {
+    font-weight: 700;
+    color: #7f1d1d;
+}
+
+.pos-mismatch-table th:not(:first-child),
+.pos-mismatch-table td:not(:first-child) {
+    text-align: center;
+    width: 110px;
+}
+
+.pos-mm-over { font-weight: 800; color: #b91c1c; }
+.pos-mm-under { font-weight: 800; color: #b45309; }
+
+.pos-mismatch-foot {
+    margin-top: 8px;
+    font-size: 0.82rem;
+    color: #b91c1c;
+}
+
+/* A pick slip is not a sale receipt — label it so the two are never filed
+   as the same thing. */
+.pos-receipt-kind {
+    margin-bottom: 8px;
+    text-align: center;
+    font-weight: 800;
+    font-size: 0.85rem;
+    letter-spacing: 0.08em;
+    color: #b45309;
+}
