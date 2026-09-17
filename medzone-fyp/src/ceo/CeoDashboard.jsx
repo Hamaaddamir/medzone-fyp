@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
+import analyticsService from "../services/analytics.service";
 import { useAuth } from "../context/AuthContext";
 
 const fmtRs = (n) => "Rs " + (Number(n) || 0).toLocaleString();
@@ -43,6 +44,8 @@ const CeoDashboard = () => {
   const [branches, setBranches] = useState([]);
   const [topEmployees, setTopEmployees] = useState([]);
   const [expiryCount, setExpiryCount] = useState(0);
+  const [profitBranches, setProfitBranches] = useState([]);
+  const [topMedicines, setTopMedicines] = useState([]);
   const [activeShifts, setActiveShifts] = useState(0);
 
   // Active shifts across all branches for the dashboard stat card
@@ -83,6 +86,27 @@ const CeoDashboard = () => {
         }
       } finally {
         if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  // Profit comparison across branches. Its own effect, not folded into the
+  // Promise.all above: profit analytics are new and a failure here must not
+  // blank the whole dashboard — the cards simply show their empty state.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await analyticsService.getProfitByBranch();
+        if (!active) return;
+        setProfitBranches(res?.data?.branches || []);
+        setTopMedicines(res?.data?.topMedicines || []);
+      } catch {
+        if (active) {
+          setProfitBranches([]);
+          setTopMedicines([]);
+        }
       }
     })();
     return () => { active = false; };
@@ -217,6 +241,104 @@ const CeoDashboard = () => {
                     </tbody>
                   </table>
                 </div>
+              )}
+            </div>
+
+            {/* Profit by branch — real gross profit from recorded purchase
+                costs, not revenue. A branch can lead on sales and trail on
+                profit, which is exactly what this is here to reveal. */}
+            <div style={{ background: "#fff", borderRadius: "14px", padding: "20px", marginBottom: "20px",
+              border: "1px solid #e5e7eb", boxShadow: "0 2px 10px rgba(0,0,0,0.04)" }}>
+              <h2 style={{ fontSize: "1.1rem", fontWeight: 800, color: "#111827", margin: "0 0 4px" }}>Profit by Branch</h2>
+              <p style={{ color: "#6b7280", margin: "0 0 14px", fontSize: "0.85rem" }}>
+                Gross profit from recorded purchase costs. Revenue is net of discounts.
+              </p>
+              {profitBranches.length === 0 ? (
+                <Empty text="No profit data yet. Receive stock through Purchase Orders to start tracking cost." />
+              ) : (
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.9rem", minWidth: "560px" }}>
+                    <thead>
+                      <tr style={{ color: "#6b7280", textAlign: "left", borderBottom: "2px solid #e5e7eb" }}>
+                        <th style={{ padding: "10px 8px" }}>Branch</th>
+                        <th style={{ padding: "10px 8px", textAlign: "right" }}>Revenue</th>
+                        <th style={{ padding: "10px 8px", textAlign: "right" }}>COGS</th>
+                        <th style={{ padding: "10px 8px", textAlign: "right" }}>Profit</th>
+                        <th style={{ padding: "10px 8px", textAlign: "right" }}>Margin</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {profitBranches.map((b) => (
+                        <tr key={b.branchId} style={{ borderBottom: "1px solid #f3f4f6" }}>
+                          <td style={{ padding: "10px 8px", fontWeight: 600, color: "#111827" }}>
+                            {b.branchName}
+                            {b.unknownCostRevenue > 0 && (
+                              <span style={{ marginLeft: "8px", padding: "1px 8px", borderRadius: "999px",
+                                background: "#fef3c7", color: "#92400e", fontSize: "0.68rem", fontWeight: 700,
+                                whiteSpace: "nowrap" }}>
+                                {fmtRs(b.unknownCostRevenue)} uncosted
+                              </span>
+                            )}
+                          </td>
+                          <td style={{ padding: "10px 8px", textAlign: "right", color: "#374151" }}>{fmtRs(b.revenue)}</td>
+                          <td style={{ padding: "10px 8px", textAlign: "right", color: "#374151" }}>
+                            {b.costKnown ? fmtRs(b.cogs) : "—"}
+                          </td>
+                          {/* Dashes stay neutral — green would read as a
+                              positive figure rather than as "unknown". */}
+                          <td style={{ padding: "10px 8px", textAlign: "right", fontWeight: 700,
+                            color: !b.costKnown ? "#9ca3af" : (b.profit < 0 ? "#ef4444" : "#22c55e") }}>
+                            {b.costKnown ? fmtRs(b.profit) : "—"}
+                          </td>
+                          <td style={{ padding: "10px 8px", textAlign: "right",
+                            color: !b.costKnown ? "#9ca3af" : (b.profit < 0 ? "#ef4444" : "#374151") }}>
+                            {b.costKnown ? `${(b.marginPercent ?? 0).toFixed(1)}%` : "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Top performing medicines across every branch — ranked on profit
+                rather than revenue, so a high-turnover low-margin line doesn't
+                crowd out what actually earns. */}
+            <div style={{ background: "#fff", borderRadius: "14px", padding: "20px", marginBottom: "20px",
+              border: "1px solid #e5e7eb", boxShadow: "0 2px 10px rgba(0,0,0,0.04)" }}>
+              <h2 style={{ fontSize: "1.1rem", fontWeight: 800, color: "#111827", margin: "0 0 14px" }}>
+                Top Performing Medicines
+              </h2>
+              {topMedicines.length === 0 ? (
+                <Empty text="No medicine profit data yet." />
+              ) : (
+                <ol style={{ listStyle: "none", padding: 0, margin: 0 }}>
+                  {topMedicines.map((m, i) => (
+                    <li key={m.medicineName + i} style={{ display: "flex", alignItems: "center", gap: "12px",
+                      padding: "12px 0", borderBottom: "1px solid #f3f4f6" }}>
+                      <span style={{ width: "30px", height: "30px", borderRadius: "50%", flexShrink: 0,
+                        display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800,
+                        background: i < 3 ? "#22c55e" : "#e5e7eb", color: i < 3 ? "#fff" : "#6b7280" }}>
+                        {i + 1}
+                      </span>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontWeight: 700, color: "#111827" }}>{m.medicineName}</div>
+                        <div style={{ fontSize: "0.8rem", color: "#6b7280" }}>
+                          {fmtRs(m.revenue)} revenue · {m.costKnown
+                            ? `${(m.marginPercent ?? 0).toFixed(1)}% margin`
+                            : "no recorded cost"}
+                        </div>
+                      </div>
+                      {/* Never a profit figure for a medicine whose cost was
+                          never recorded — that number would just be revenue. */}
+                      <div style={{ textAlign: "right", fontWeight: 800,
+                        color: !m.costKnown ? "#92400e" : (m.profit < 0 ? "#ef4444" : "#22c55e") }}>
+                        {m.costKnown ? fmtRs(m.profit) : "—"}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
               )}
             </div>
 

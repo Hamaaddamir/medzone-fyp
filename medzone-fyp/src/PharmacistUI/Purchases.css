@@ -1,0 +1,350 @@
+/* Purchases — suppliers, purchase orders and goods receipts.
+   Layout primitives (pharmacist-container, page-header, modal-*, form-group,
+   form-row, btn-*) come from pharmacist.css; only what's specific to this
+   screen lives here. */
+
+.purchases-subtitle {
+  margin: 4px 0 0;
+  color: #6b7280;
+  font-size: 0.9rem;
+}
+
+.purchases-notice {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  padding: 10px 14px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  font-size: 0.92rem;
+}
+
+/* ── Tabs ── */
+.purchases-tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 2px solid #e5e7eb;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.purchases-tab {
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -2px;
+  padding: 10px 18px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #6b7280;
+  cursor: pointer;
+}
+
+.purchases-tab:hover {
+  color: #111827;
+}
+
+.purchases-tab.active {
+  color: #059669;
+  border-bottom-color: #059669;
+}
+
+.purchases-tab-count {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: #e5e7eb;
+  color: #374151;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.purchases-tab.active .purchases-tab-count {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+/* ── Tables ──
+   The wrapper scrolls horizontally rather than letting the table squash: a PO
+   line has six meaningful columns and none of them read sensibly truncated. */
+.purchases-table-wrap {
+  overflow-x: auto;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.purchases-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  min-width: 720px;
+}
+
+.purchases-table th,
+.purchases-table td {
+  padding: 12px 14px;
+  text-align: left;
+  border-bottom: 1px solid #f3f4f6;
+  vertical-align: top;
+}
+
+.purchases-table th {
+  background: #f9fafb;
+  color: #374151;
+  font-weight: 700;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+.purchases-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.purchases-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.purchases-row-inactive {
+  opacity: 0.55;
+}
+
+.purchases-subtle {
+  color: #6b7280;
+  font-size: 0.8rem;
+  margin: 2px 0 0;
+}
+
+.purchases-over-limit {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+.purchases-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.btn-xs {
+  padding: 5px 10px;
+  font-size: 0.8rem;
+}
+
+/* ── Status pills ── */
+.purchases-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.purchases-pill.muted {
+  background: #f3f4f6;
+  color: #6b7280;
+  margin-left: 6px;
+}
+
+.purchases-pill.status-draft { background: #f3f4f6; color: #4b5563; }
+.purchases-pill.status-sent { background: #dbeafe; color: #1e40af; }
+.purchases-pill.status-partial { background: #fef3c7; color: #92400e; }
+.purchases-pill.status-received { background: #d1fae5; color: #065f46; }
+.purchases-pill.status-cancelled { background: #fee2e2; color: #991b1b; }
+
+.purchases-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  font-size: 0.9rem;
+}
+
+.purchases-empty-icon {
+  font-size: 2rem;
+  margin-bottom: 8px;
+}
+
+/* ── Modals ── */
+.purchases-modal-wide {
+  max-width: 920px;
+}
+
+.purchases-lines-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 18px 0 8px;
+}
+
+.purchases-lines-header h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: #111827;
+}
+
+.purchases-line {
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 12px;
+  background: #fafafa;
+}
+
+.purchases-line-med {
+  flex: 2;
+}
+
+.purchases-line-remove {
+  background: none;
+  border: none;
+  color: #b91c1c;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.purchases-total-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-top: 14px;
+  font-size: 1.05rem;
+  color: #065f46;
+}
+
+.purchases-detail-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 16px;
+}
+
+.purchases-detail-meta .label {
+  display: block;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #6b7280;
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+
+.purchases-detail-meta .value {
+  font-size: 0.92rem;
+  color: #111827;
+  font-weight: 600;
+}
+
+.purchases-batch {
+  font-size: 0.82rem;
+  color: #374151;
+  padding: 2px 0;
+}
+
+.purchases-receive {
+  margin-top: 20px;
+  border-top: 2px solid #e5e7eb;
+  padding-top: 16px;
+}
+
+.purchases-receive h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+  color: #111827;
+}
+
+.purchases-receive-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 640px) {
+  .purchases-tab {
+    padding: 9px 12px;
+    font-size: 0.88rem;
+  }
+
+  .purchases-detail-meta {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ── Missed sales tab ── */
+.missed-top-card {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-left: 4px solid #f59e0b;
+  border-radius: 10px;
+  padding: 16px 18px;
+  margin-bottom: 18px;
+}
+
+.missed-top-card h3 {
+  margin: 0 0 2px;
+  font-size: 1rem;
+  color: #92400e;
+}
+
+.missed-top-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.missed-top-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #fff;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+.missed-top-main {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+}
+
+.missed-count {
+  min-width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #f59e0b;
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}

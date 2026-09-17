@@ -1,11 +1,13 @@
 import express from 'express';
 import Medicine from '../models/Medicine.js';
 import User from '../models/User.js';
+import MasterMedicine from '../models/MasterMedicine.js';
 import { protect, authorize, checkApproval } from '../middleware/auth.js';
 import { requireSubscription } from '../middleware/subscriptionGate.js';
 import { uploadMedicineImage } from '../middleware/upload.js';
 import { customerExpiryCutoff } from '../utils/expiryChecker.js';
 import { asString } from '../utils/sanitize.js';
+import { mapToMedicineCategory, MEDICINE_CATEGORIES } from '../utils/categoryMap.js';
 
 const router = express.Router();
 
@@ -15,8 +17,60 @@ const parseBoolean = (value, fallback = false) => {
     return fallback;
 };
 
+// Unlike parseBoolean above (which silently falls back on anything
+// unrecognised), the §5 review-confirmation fields must be an explicit
+// yes/no. A missing or malformed value here has to fail the request, not
+// quietly default to false and skip a safety confirmation the pharmacist
+// never actually made.
+const parseStrictBoolean = (value) => {
+    if (typeof value === 'boolean') return value;
+    if (value === 'true') return true;
+    if (value === 'false') return false;
+    return null;
+};
+
 const toImageUrl = (file) => (file ? `/uploads/medicines/${file.filename}` : '');
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Batch A — Loose + Strip. Derives the two real stock fields and keeps the
+ * legacy `stockQuantity` in perfect sync with them (stockInStrips *
+ * unitsPerStrip + stockLoose) — the exact same invariant
+ * routes/cashier.js /sale maintains on every POS deduction, so the
+ * storefront/CEO dashboards/low-stock alerts that still read stockQuantity
+ * directly keep working with zero code touched there.
+ *
+ * `existing` is the current medicine document on an update (omitted on
+ * create), so a PUT that only touches, say, `price` doesn't reset the strip/
+ * loose counts to 0 — and a legacy caller that still only sends the old
+ * `stockQuantity` field is treated as whole strips, the same backward-compat
+ * rule scripts/migrateLooseStripStock.js applies to pre-existing documents.
+ */
+const resolveStockFields = (body, existing = {}) => {
+    const unitsPerStrip = body.unitsPerStrip !== undefined
+        ? Math.max(1, parseInt(body.unitsPerStrip, 10) || 1)
+        : (existing.unitsPerStrip ?? 1);
+
+    let stockInStrips;
+    let stockLoose;
+    if (body.stockInStrips !== undefined || body.stockLoose !== undefined) {
+        stockInStrips = Math.max(0, parseInt(body.stockInStrips, 10) || 0);
+        stockLoose = Math.max(0, parseInt(body.stockLoose, 10) || 0);
+    } else if (body.stockQuantity !== undefined) {
+        stockInStrips = Math.max(0, parseInt(body.stockQuantity, 10) || 0);
+        stockLoose = 0;
+    } else {
+        stockInStrips = existing.stockInStrips ?? 0;
+        stockLoose = existing.stockLoose ?? 0;
+    }
+
+    return {
+        unitsPerStrip,
+        stockInStrips,
+        stockLoose,
+        stockQuantity: stockInStrips * unitsPerStrip + stockLoose,
+    };
+};
 
 // Haversine distance between two coordinates (returns km)
 const haversineKm = (lat1, lon1, lat2, lon2) => {
@@ -454,10 +508,13 @@ router.get('/', async (req, res) => {
  */
 router.post('/', requireSubscription, uploadMedicineImage.single('image'), async (req, res) => {
     try {
+        const price = Number(req.body.price);
+        const { unitsPerStrip, stockInStrips, stockLoose, stockQuantity } = resolveStockFields(req.body);
+
         const medicineData = {
             name: req.body.name,
-            price: Number(req.body.price),
-            stockQuantity: Number(req.body.stockQuantity),
+            price,
+            stockQuantity,
             prescriptionRequired: parseBoolean(req.body.prescriptionRequired),
             isEmergency: parseBoolean(req.body.isEmergency),
             category: req.body.category,
@@ -466,11 +523,264 @@ router.post('/', requireSubscription, uploadMedicineImage.single('image'), async
             description: req.body.description || '',
             image: toImageUrl(req.file),
             pharmacistId: req.user.id,
+
+            // Batch A — Loose + Strip. stripPrice defaults to the legacy price
+            // so a manager who hasn't touched these new fields yet still gets
+            // a sellable strip price (mirrors the migration script's own rule).
+            unitsPerStrip,
+            stockInStrips,
+            stockLoose,
+            stripPrice: req.body.stripPrice !== undefined ? Number(req.body.stripPrice) : price,
+            loosePrice: req.body.loosePrice !== undefined ? Number(req.body.loosePrice) : null,
+            sellableLoose: parseBoolean(req.body.sellableLoose),
+
+            // Where it physically sits on the shelf. The field has existed on
+            // the model since the catalogue batch but nothing ever wrote it,
+            // so it was always ''. The POS shows it under the medicine name.
+            rackLocation: asString(req.body.rackLocation)?.trim() || '',
         };
         const medicine = await Medicine.create(medicineData);
         res.status(201).json({ success: true, data: medicine, message: 'Medicine added successfully' });
     } catch (error) {
         res.status(400).json({ success: false, message: 'Failed to add medicine' });
+    }
+});
+
+/**
+ * @swagger
+ * /api/medicines/from-master:
+ *   post:
+ *     summary: Copy a shared master catalogue record into the pharmacist's own inventory
+ *     description: >
+ *       Server re-reads the MasterMedicine record by masterId — name, pack
+ *       structure and safety flags always come from there, never from the
+ *       request body. When the source row is `needsReview`, genericName,
+ *       category and prescriptionRequired must be explicitly confirmed or
+ *       the request is rejected with 400 (code REVIEW_REQUIRED). Returns 409
+ *       if this pharmacist already has a Medicine copied from this masterId.
+ *     tags: [Medicines]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [masterId, stockQuantity, expiryDate, price]
+ *             properties:
+ *               masterId: { type: string }
+ *               stockQuantity: { type: integer, description: Loose units on the shelf }
+ *               unitsPerStrip: { type: integer, description: Required only when the catalogue packaging is unconfirmed }
+ *               price: { type: number, description: Selling price per unit — the pharmacist's own choice, never trusted from the master record }
+ *               stripPrice: { type: number }
+ *               loosePrice: { type: number }
+ *               purchaseCost: { type: number }
+ *               batchNumber: { type: string }
+ *               expiryDate: { type: string, format: date }
+ *               description: { type: string }
+ *               isEmergency: { type: boolean }
+ *               isControlledDrug: { type: boolean, description: Overrides the catalogue flag — the dataset under-represents narcotics }
+ *               genericName: { type: string, description: Required when the catalogue row is needsReview }
+ *               category: { type: string, description: Required when the catalogue row is needsReview; must be one of the 9 storefront categories }
+ *               prescriptionRequired: { type: boolean, description: Required when the catalogue row is needsReview }
+ *     responses:
+ *       201:
+ *         description: Medicine created from the catalogue record
+ *       400:
+ *         description: Validation error, or a required confirmation field is missing on a needsReview record
+ *       404:
+ *         description: Master medicine not found
+ *       409:
+ *         description: This catalogue record is already in the pharmacist's inventory
+ *       500:
+ *         $ref: '#/components/responses/ServerError'
+ */
+router.post('/from-master', requireSubscription, async (req, res) => {
+    try {
+        const masterId = req.body.masterId;
+        if (!masterId || typeof masterId !== 'string') {
+            return res.status(400).json({ success: false, message: 'masterId is required' });
+        }
+
+        // Re-read the catalogue record — name, pack structure and safety flags
+        // all come from here, never from whatever the client claims about them.
+        let master;
+        try {
+            master = await MasterMedicine.findById(masterId);
+        } catch (err) {
+            if (err.name === 'CastError') {
+                return res.status(404).json({ success: false, message: 'Master medicine not found' });
+            }
+            throw err;
+        }
+        if (!master) {
+            return res.status(404).json({ success: false, message: 'Master medicine not found' });
+        }
+
+        // One catalogue row per pharmacy — a clear conflict, not a silent copy.
+        const existing = await Medicine.findOne({ pharmacistId: req.user.id, masterId: master._id });
+        if (existing) {
+            return res.status(409).json({
+                success: false,
+                message: 'This medicine is already in your inventory.',
+                code: 'ALREADY_IN_INVENTORY',
+                data: { medicineId: existing._id },
+            });
+        }
+
+        // ── §5: a needsReview row requires the pharmacist to confirm/edit
+        // generic name, category and prescription-required before it can save.
+        let genericName = master.genericName || '';
+        let category;
+        let prescriptionRequired = master.prescriptionRequired;
+
+        if (master.needsReview) {
+            const genericOverride = typeof req.body.genericName === 'string' ? req.body.genericName.trim() : '';
+            if (!genericOverride) {
+                return res.status(400).json({
+                    success: false,
+                    message: "We couldn't verify what this medicine contains. Please confirm its generic name before adding it.",
+                    code: 'REVIEW_REQUIRED',
+                    field: 'genericName',
+                });
+            }
+            genericName = genericOverride;
+
+            const categoryOverride = asString(req.body.category);
+            if (!categoryOverride || !MEDICINE_CATEGORIES.includes(categoryOverride)) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Please confirm a category before adding this medicine.',
+                    code: 'REVIEW_REQUIRED',
+                    field: 'category',
+                });
+            }
+            category = categoryOverride;
+
+            const rxOverride = parseStrictBoolean(req.body.prescriptionRequired);
+            if (rxOverride === null) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Please confirm whether this medicine requires a prescription.',
+                    code: 'REVIEW_REQUIRED',
+                    field: 'prescriptionRequired',
+                });
+            }
+            prescriptionRequired = rxOverride;
+        } else {
+            category = mapToMedicineCategory(master.category);
+        }
+
+        // ── Packaging: if the catalogue couldn't confirm units-per-strip (or
+        // the number on file is nonsensical, e.g. 0), require it from the
+        // pharmacist rather than prefilling a guess or dividing by zero below.
+        const packagingUnreliable = master.packagingConfident === false || !(master.unitsPerStrip >= 1);
+        let unitsPerStrip = master.unitsPerStrip;
+        if (packagingUnreliable) {
+            const entered = Number(req.body.unitsPerStrip);
+            if (!Number.isInteger(entered) || entered < 1) {
+                return res.status(400).json({
+                    success: false,
+                    message: "This medicine's packaging could not be confirmed — please enter units per strip.",
+                    code: 'REVIEW_REQUIRED',
+                    field: 'unitsPerStrip',
+                });
+            }
+            unitsPerStrip = entered;
+        } else if (req.body.unitsPerStrip !== undefined) {
+            // The pharmacist may still correct even a "confident" reading.
+            const entered = Number(req.body.unitsPerStrip);
+            if (Number.isInteger(entered) && entered >= 1) unitsPerStrip = entered;
+        }
+
+        // ── Stock is entered in loose units, same as the manual Add Medicine
+        // form — strips/loose-remainder are derived, not a second input.
+        const stockQuantity = Number(req.body.stockQuantity);
+        if (!Number.isInteger(stockQuantity) || stockQuantity < 0) {
+            return res.status(400).json({ success: false, message: 'Stock quantity must be a whole number' });
+        }
+        const stockInStrips = Math.floor(stockQuantity / unitsPerStrip);
+        const stockLoose = stockQuantity % unitsPerStrip;
+
+        // ── Selling price is the pharmacist's own price for their own
+        // inventory — same as the manual path. The catalogue price is only
+        // ever a frontend prefill suggestion, never authoritative here.
+        const price = Number(req.body.price);
+        if (!Number.isFinite(price) || price <= 0) {
+            return res.status(400).json({ success: false, message: 'Price must be greater than 0' });
+        }
+
+        const expiryDate = req.body.expiryDate;
+        if (!expiryDate) {
+            return res.status(400).json({ success: false, message: 'Expiry date is required' });
+        }
+
+        const stripPriceInput = req.body.stripPrice !== undefined ? Number(req.body.stripPrice) : master.pricePerStrip;
+        const loosePriceInput = req.body.loosePrice !== undefined ? Number(req.body.loosePrice) : master.suggestedLoosePrice;
+        const purchaseCostInput = req.body.purchaseCost !== undefined && req.body.purchaseCost !== ''
+            ? Number(req.body.purchaseCost)
+            : null;
+
+        const medicineData = {
+            name: master.name,
+            price,
+            stockQuantity,
+            prescriptionRequired,
+            isEmergency: parseBoolean(req.body.isEmergency, false),
+            category,
+            expiryDate,
+            batchNumber: req.body.batchNumber || '',
+            description: req.body.description || '',
+            pharmacistId: req.user.id,
+
+            masterId: master._id,
+            externalId: master.externalId,
+            genericName,
+            drugClass: master.drugClass || '',
+            manufacturer: master.manufacturer || '',
+            strength: master.strength || '',
+            dosageForm: master.dosageForm || '',
+            packagingType: master.packagingType || '',
+            catalogueCategory: master.category || '',
+
+            unitsPerStrip,
+            stockInStrips,
+            stockLoose,
+            stripPrice: Number.isFinite(stripPriceInput) ? stripPriceInput : null,
+            loosePrice: Number.isFinite(loosePriceInput) ? loosePriceInput : null,
+            sellableLoose: master.sellableLoose,
+            purchaseCost: Number.isFinite(purchaseCostInput) ? purchaseCostInput : null,
+
+            // README: "the controlled-drug register must let pharmacists flag
+            // their own items; it cannot rely on this dataset alone" — always
+            // overridable, not gated behind needsReview like the three fields above.
+            isControlledDrug: req.body.isControlledDrug !== undefined
+                ? parseBoolean(req.body.isControlledDrug, master.isControlledDrug)
+                : master.isControlledDrug,
+
+            // Either nothing needed confirming, or it was just confirmed above —
+            // by this point there is nothing left unverified on this record.
+            verifiedByPharmacist: true,
+            masterNeedsReview: master.needsReview,
+        };
+
+        const medicine = await Medicine.create(medicineData);
+        res.status(201).json({ success: true, data: medicine, message: 'Medicine added to your inventory' });
+    } catch (error) {
+        if (error.code === 11000) {
+            // The unique (pharmacistId, masterId) index catching a race the
+            // findOne check above missed — a double-click or two open tabs.
+            return res.status(409).json({
+                success: false,
+                message: 'This medicine is already in your inventory.',
+                code: 'ALREADY_IN_INVENTORY',
+            });
+        }
+        if (error.name === 'ValidationError' || error.name === 'CastError') {
+            return res.status(400).json({ success: false, message: error.message });
+        }
+        res.status(500).json({ success: false, message: 'Failed to add medicine from catalogue' });
     }
 });
 
@@ -606,10 +916,13 @@ router.put('/:id', requireSubscription, uploadMedicineImage.single('image'), asy
         if (medicine.pharmacistId.toString() !== req.user.id)
             return res.status(403).json({ success: false, message: 'Not authorized to update this medicine' });
 
+        const price = req.body.price !== undefined ? Number(req.body.price) : medicine.price;
+        const { unitsPerStrip, stockInStrips, stockLoose, stockQuantity } = resolveStockFields(req.body, medicine);
+
         const updatePayload = {
             name: req.body.name ?? medicine.name,
-            price: req.body.price !== undefined ? Number(req.body.price) : medicine.price,
-            stockQuantity: req.body.stockQuantity !== undefined ? Number(req.body.stockQuantity) : medicine.stockQuantity,
+            price,
+            stockQuantity,
             prescriptionRequired: req.body.prescriptionRequired !== undefined ? parseBoolean(req.body.prescriptionRequired) : medicine.prescriptionRequired,
             isEmergency: req.body.isEmergency !== undefined ? parseBoolean(req.body.isEmergency) : medicine.isEmergency,
             category: req.body.category ?? medicine.category,
@@ -617,6 +930,23 @@ router.put('/:id', requireSubscription, uploadMedicineImage.single('image'), asy
             batchNumber: req.body.batchNumber ?? medicine.batchNumber,
             description: req.body.description ?? medicine.description,
             image: req.file ? toImageUrl(req.file) : medicine.image,
+
+            // Batch A — Loose + Strip. Falls back to whatever this medicine
+            // already had (e.g. a catalogue-sourced medicine's Feature #1
+            // values) rather than resetting to a default on an edit that
+            // doesn't touch these fields at all.
+            unitsPerStrip,
+            stockInStrips,
+            stockLoose,
+            stripPrice: req.body.stripPrice !== undefined ? Number(req.body.stripPrice) : (medicine.stripPrice ?? price),
+            loosePrice: req.body.loosePrice !== undefined ? Number(req.body.loosePrice) : medicine.loosePrice,
+            sellableLoose: req.body.sellableLoose !== undefined ? parseBoolean(req.body.sellableLoose) : medicine.sellableLoose,
+
+            // Left untouched when the request doesn't mention it, so an edit
+            // that only changes price can't silently blank the shelf location.
+            rackLocation: req.body.rackLocation !== undefined
+                ? (asString(req.body.rackLocation)?.trim() || '')
+                : medicine.rackLocation,
         };
 
         medicine = await Medicine.findByIdAndUpdate(req.params.id, updatePayload, { new: true, runValidators: true });

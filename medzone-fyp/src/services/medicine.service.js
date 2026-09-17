@@ -94,6 +94,19 @@ const medicineService = {
             throw error.response?.data || { message: 'Failed to fetch emergency medicines' };
         }
     },
+
+    // Copy a MasterMedicine catalogue record into the pharmacist's own
+    // inventory (Pharmacist only). Throws the backend's error payload as-is —
+    // callers read `.code` to tell REVIEW_REQUIRED / ALREADY_IN_INVENTORY apart
+    // from a plain validation failure.
+    addFromMaster: async (payload) => {
+        try {
+            const response = await api.post('/medicines/from-master', payload);
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to add medicine from catalogue' };
+        }
+    },
 };
 
 export default medicineService;

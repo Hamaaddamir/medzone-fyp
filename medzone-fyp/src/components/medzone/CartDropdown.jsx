@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "../../context/CartContext.jsx";
 import MedicineImage from "../MedicineImage";
+import { getMedicineImage } from "../../utils/getMedicineImage";
 import "./CartDropdown.css";
 
 const STOCK_WARNING_MS = 2000;
@@ -86,7 +87,7 @@ function CartDropdown({ onClose }) {
               <div key={item.medicineId} className="cart-item-row">
                 <div className="cart-item-thumb">
                   <MedicineImage
-                    src={item.image}
+                    src={getMedicineImage(item)}
                     alt={item.name}
                     className="cart-item-img"
                     placeholderClassName="cart-item-placeholder"

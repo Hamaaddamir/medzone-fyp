@@ -1,7 +1,12 @@
-﻿import { useState, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useState, useEffect, useMemo, useSyncExternalStore } from 'react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
+import { getMedicineImage } from '../utils/getMedicineImage';
+import { resolveStripLooseDeduction } from '../utils/stripLooseConversion';
+import { showToast } from '../utils/toastStore';
+import missedSaleService from '../services/missedSale.service';
+import Receipt from './Receipt';
 import {
   getShiftState,
   subscribe,
@@ -13,7 +18,9 @@ import {
   subscribe as subscribeCart,
   addItem,
   removeItem,
-  updateQuantity,
+  setLineQty,
+  updateLineStock,
+  setDiscountPercent,
   clearCart,
 } from './cartStore';
 import './PosScreen.css';
@@ -24,6 +31,16 @@ import './cashier.css';
 // stopped the cashier doing the very job the lock was waiting on. Mirrors
 // CASHIER_IN_HAND_STATUSES in backend/routes/cashier.js.
 const CASHIER_IN_HAND_STATUSES = ['Preparing'];
+
+// Purely a UX preview — the backend re-runs the identical check as an atomic
+// database operation and is the only thing that ever actually deducts stock.
+const previewLine = (ci) => resolveStripLooseDeduction({
+  stockInStrips: ci.stockInStrips,
+  stockLoose: ci.stockLoose,
+  unitsPerStrip: ci.unitsPerStrip,
+  stripQty: ci.stripQty,
+  looseQty: ci.looseQty,
+});
 
 export default function PosScreen() {
   const { user } = useAuth();
@@ -47,11 +64,29 @@ export default function PosScreen() {
   // My Orders / Notifications tabs, which unmount this screen.
   const cartState = useSyncExternalStore(subscribeCart, getCartState);
   const cart = cartState.items;
+  // Pre-discount line sum, the discount itself, and the amount to actually
+  // charge. `cartTotal` keeps its original meaning (what the customer pays),
+  // so the cash-tendered check and change-due below are discount-aware
+  // without any change of their own.
+  const cartSubtotal = cartState.subtotal;
+  const discountPercent = cartState.discountPercent;
+  const discountAmount = cartState.discountAmount;
   const cartTotal = cartState.totalAmount;
   const [paymentMethod, setPaymentMethod] = useState(null);
+  // Cash tendered — needed to print a "Change Due" line on the receipt.
+  const [amountTendered, setAmountTendered] = useState('');
   const [loading, setLoading] = useState(false);
   const [showReceipt, setShowReceipt] = useState(false);
   const [lastOrder, setLastOrder] = useState(null);
+  // Header details for the receipt — the cashier's OWN account has none of
+  // these (pharmacyName/address/phone/licenseNumber are pharmacist-only
+  // fields); this is the manager/branch's info instead.
+  const [pharmacyInfo, setPharmacyInfo] = useState(null);
+  // Missed sale: a customer asked for something and left without it. Prefilled
+  // from the search box when they asked for something we simply don't have,
+  // which is the case most worth capturing.
+  const [missedSale, setMissedSale] = useState(null);
+  const [missedSaving, setMissedSaving] = useState(false);
 
   // Refresh shift status on mount (mirrors the backend's active shift)
   useEffect(() => {
@@ -78,6 +113,14 @@ export default function PosScreen() {
     fetchMedicines();
   }, []);
 
+  // Receipt header details — fetched once, not shift-gated, since it never
+  // changes mid-shift.
+  useEffect(() => {
+    api.get('/cashier/pharmacy-info')
+      .then((res) => setPharmacyInfo(res.data?.data || null))
+      .catch(() => { /* receipt just omits the header lines it doesn't have */ });
+  }, []);
+
   // Which assigned order the cashier is packing right now, so the till can say
   // so without getting in the way. Re-checked on mount and on every order event.
   useEffect(() => {
@@ -92,18 +135,27 @@ export default function PosScreen() {
     return () => { cancelled = true; };
   }, [orderUpdateFlag]);
 
-  // Real-time stock updates from socket
+  // Real-time stock updates from socket — keeps both the grid's displayed
+  // stock AND any matching cart line's own stock snapshot (used for the
+  // auto-conversion preview) in step with what another sale just changed.
   useEffect(() => {
     if (!inventoryUpdates || inventoryUpdates.length === 0) return;
     setMedicines((prev) =>
       prev.map((med) => {
         const update = inventoryUpdates.find((u) => u.medicineId && u.medicineId === med._id);
-        if (update) return { ...med, stockQuantity: update.newStock };
-        return med;
+        if (!update) return med;
+        return {
+          ...med,
+          stockQuantity: update.newStock,
+          stockInStrips: update.newStockInStrips ?? med.stockInStrips,
+          stockLoose: update.newStockLoose ?? med.stockLoose,
+        };
       })
     );
     inventoryUpdates.forEach((u) => {
-      if (u.medicineId) clearInventoryUpdate(u.medicineId);
+      if (!u.medicineId) return;
+      updateLineStock(u.medicineId, { stockInStrips: u.newStockInStrips, stockLoose: u.newStockLoose });
+      clearInventoryUpdate(u.medicineId);
     });
   }, [inventoryUpdates, clearInventoryUpdate]);
 
@@ -119,17 +171,40 @@ export default function PosScreen() {
     );
   }, [medicines, searchQuery]);
 
+  // stockQuantity is kept as a synced mirror of stockInStrips*unitsPerStrip +
+  // stockLoose by every write on the backend (routes/cashier.js /sale,
+  // routes/medicine.js), so this stays exactly what it always was: the total
+  // in base units.
   const getStock = (med) => med.stockQuantity ?? 0;
+
+  const inCartBaseUnits = (medicineId, unitsPerStrip) => {
+    const line = cart.find((ci) => ci.medicineId === medicineId);
+    return line ? line.stripQty * unitsPerStrip + line.looseQty : 0;
+  };
 
   const addToCart = (med) => addItem(med);
 
-  const changeQty = (medicineId, delta) => {
-    const line = cart.find((ci) => ci.medicineId === medicineId);
-    if (!line) return;
-    updateQuantity(medicineId, line.quantity + delta);
-  };
-
   const removeFromCart = (medicineId) => removeItem(medicineId);
+
+  // Handles both the Strip and the Loose (or single-Qty, for a non-strip-
+  // sellable medicine) inputs on a cart line. Live-checks the new value
+  // against that line's own known stock purely for the toast/inline-error UX
+  // — never trusted for the real deduction, which the backend re-derives from
+  // scratch as one atomic operation.
+  const handleLineQtyChange = (line, field, rawValue) => {
+    const value = Math.max(0, parseInt(rawValue, 10) || 0);
+    setLineQty(line.medicineId, { [field]: value });
+
+    const next = { ...line, [field]: value };
+    const preview = previewLine(next);
+    if (preview.ok && preview.convertedStrips > 0) {
+      showToast({
+        title: `Auto-converted ${preview.convertedStrips} strip${preview.convertedStrips > 1 ? 's' : ''} to fulfill tablet order.`,
+        variant: 'info',
+        key: `convert-${line.medicineId}`,
+      });
+    }
+  };
 
   const formatShiftTime = (d) => {
     if (!d) return '';
@@ -161,6 +236,7 @@ export default function PosScreen() {
       // An unfinished sale must not survive the end of a shift.
       clearCart();
       setPaymentMethod(null);
+      setAmountTendered('');
       setSearchQuery('');
     } catch (error) {
       alert(error.response?.data?.message || error.message || 'Failed to clock out');
@@ -169,20 +245,47 @@ export default function PosScreen() {
     }
   };
 
+  const hasLineError = cart.some((ci) => !previewLine(ci).ok);
+  const cashTenderedInsufficient =
+    paymentMethod === 'cash' && (amountTendered === '' || Number(amountTendered) < cartTotal);
+
   const completeSale = async () => {
     if (cart.length === 0 || !paymentMethod) return;
+
+    // Client-side safety check before hitting the network — the "Complete
+    // Sale" button is already disabled while any line fails this, but a
+    // fresh check here covers a stock change that landed between renders.
+    for (const ci of cart) {
+      const preview = previewLine(ci);
+      if (!preview.ok) {
+        alert(`Insufficient stock for ${ci.name}. Available: ${preview.availableStrips} strips, ${preview.availableLoose} loose.`);
+        return;
+      }
+    }
+    if (paymentMethod === 'cash' && (amountTendered === '' || Number(amountTendered) < cartTotal)) {
+      alert('Enter an amount received that covers the total.');
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await api.post('/cashier/sale', {
-        items: cart.map((ci) => ({ medicineId: ci.medicineId, quantity: ci.quantity, unitPrice: ci.price })),
+        items: cart.map((ci) => ({ medicineId: ci.medicineId, stripQty: ci.stripQty, looseQty: ci.looseQty })),
         paymentMethod,
-        totalAmount: cartTotal,
+        // Only the percentage is sent. The rupee amount is recomputed server
+        // side from prices read out of the Medicine documents, so a tampered
+        // or stale client cannot dictate what was discounted.
+        discountPercent,
       });
       setMismatches([]);
-      // Snapshot the lines for the receipt before emptying the shared cart.
-      setLastOrder({ ...res.data, cart: cart.slice(), paymentMethod });
+      setLastOrder({
+        ...res.data,
+        paymentMethod,
+        amountTendered: paymentMethod === 'cash' ? Number(amountTendered) : null,
+      });
       clearCart();
       setPaymentMethod(null);
+      setAmountTendered('');
       setShowReceipt(true);
       // The basket matched the assigned order, so it is now Ready rather than a
       // walk-in sale. Drop the reminder — the cashier is free for the next one.
@@ -194,13 +297,33 @@ export default function PosScreen() {
         // Not a failure — the pick is wrong. Keep the basket exactly as it is so
         // the cashier can correct the offending lines rather than start over.
         setMismatches(Array.isArray(data.mismatches) ? data.mismatches : []);
-      } else if (status === 409) {
-        alert('Not enough stock for ' + (data?.message || 'this medicine'));
+      } else if (data?.code === 'INSUFFICIENT_STOCK' || status === 409) {
+        alert(data?.message || 'Not enough stock for one of these items');
       } else {
         alert('Sale failed: ' + (data?.message || error.message));
       }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const submitMissedSale = async (e) => {
+    e.preventDefault();
+    setMissedSaving(true);
+    try {
+      await missedSaleService.create({
+        medicineName: missedSale.medicineName.trim(),
+        medicineId: missedSale.medicineId || null,
+        requestedQty: Math.max(1, parseInt(missedSale.requestedQty, 10) || 1),
+        reason: missedSale.reason,
+        customerPhone: missedSale.customerPhone.trim(),
+      });
+      setMissedSale(null);
+      showToast({ title: 'Missed sale logged. Your manager will see it.', variant: 'info', key: 'missed-sale' });
+    } catch (error) {
+      alert(error?.message || 'Failed to log the missed sale');
+    } finally {
+      setMissedSaving(false);
     }
   };
 
@@ -210,17 +333,10 @@ export default function PosScreen() {
     setLastOrder(null);
     clearCart();
     setPaymentMethod(null);
+    setAmountTendered('');
     setSearchQuery('');
   };
 
-  const receiptItems = lastOrder?.cart || [];
-  const receiptTotal = receiptItems.reduce((sum, ci) => sum + ci.price * ci.quantity, 0);
-  const receiptMethod = lastOrder?.paymentMethod || paymentMethod || 'cash';
-  // The basket matched an assigned order, so this is a pick slip for that
-  // delivery — not a walk-in sale. It was never charged at the counter (the
-  // customer paid at checkout, or pays the rider), so a payment line and a
-  // "thank you for your purchase" would both be wrong.
-  const isOrderCheck = lastOrder?.code === 'ORDER_READY';
   return (
     <div className="pos-page">
       <style>{`
@@ -237,22 +353,53 @@ export default function PosScreen() {
         .pos-in-cart { font-size: 11.5px; font-weight: 700; color: #059669; }
         .pos-grid-meds { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
         .pos-med { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+        .pos-med-thumb { width: 100%; height: 90px; object-fit: cover; border-radius: 8px; background: #f3f4f6; }
         .pos-med-name { font-weight: 700; color: #111827; font-size: 14px; }
-        .pos-med-price { color: #059669; font-weight: 700; }
+        .pos-med-price { color: #059669; font-weight: 700; font-size: 13px; }
+        .pos-med-price-loose { color: #6b7280; font-weight: 500; }
         .pos-med-stock { color: #6b7280; font-size: 13px; }
+        .pos-med-rack { color: #9ca3af; font-size: 12px; }
+        .pos-missed-btn { background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; border-radius: 8px; padding: 9px 14px; font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; }
+        .pos-missed-btn:hover { background: #ffedd5; }
+        .pos-search-row { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; }
+        .pos-search-row .pos-search-wrap { flex: 1; margin-bottom: 0; }
+        .pos-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; z-index: 1100; padding: 16px; }
+        .pos-modal { background: #fff; border-radius: 14px; width: 100%; max-width: 440px; padding: 20px; box-sizing: border-box; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2); }
+        .pos-modal h3 { margin: 0 0 4px; font-size: 1.1rem; color: #111827; }
+        .pos-modal-sub { color: #6b7280; font-size: 13px; margin: 0 0 14px; }
+        .pos-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+        .pos-field label { font-size: 12.5px; font-weight: 600; color: #374151; }
+        .pos-field input, .pos-field select { padding: 10px 12px; border: 2px solid #d1d5db; border-radius: 8px; font-size: 15px; box-sizing: border-box; font-family: inherit; }
+        .pos-field input:focus, .pos-field select:focus { outline: none; border-color: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,0.14); }
+        .pos-modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
         .low-stock-badge { background: #fee2e2; color: #dc2626; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 9999px; }
         .pos-add-btn { background: linear-gradient(135deg, #10b981, #059669); color: #fff; border: none; border-radius: 8px; padding: 9px 12px; font-weight: 700; cursor: pointer; }
         .pos-add-btn:disabled { background: #d1d5db; cursor: not-allowed; }
         .pos-cart-title { font-size: 18px; font-weight: 700; color: #111827; margin: 0 0 12px; }
-        .pos-cart-item { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+        .pos-cart-item { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px; margin-bottom: 10px; overflow: hidden; }
+        .pos-cart-item-error { border-color: #fca5a5; background: #fef2f2; }
+        .pos-cart-thumb { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; float: left; margin-right: 10px; background: #f3f4f6; }
         .pos-cart-name { font-weight: 600; }
-        .pos-qty-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-        .qty-btn { width: 28px; height: 28px; border-radius: 8px; border: 1px solid #d1d5db; background: #fff; font-weight: 700; cursor: pointer; }
-        .qty-val { min-width: 24px; text-align: center; font-weight: 700; }
-        .pos-cart-total { font-size: 22px; font-weight: 800; color: #059669; margin: 12px 0; }
+        .pos-cart-qty-inputs { display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+        .pos-cart-qty-label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: #6b7280; font-weight: 600; flex: 1; min-width: 100px; }
+        .pos-cart-qty-label input { width: 100%; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box; }
+        .pos-line-error { color: #dc2626; font-size: 12px; font-weight: 600; margin-top: 6px; }
+        .pos-cart-line-total { text-align: right; font-weight: 700; margin-top: 8px; }
+        .pos-discount { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+        .pos-discount label { font-size: 12.5px; font-weight: 600; color: #374151; }
+        .pos-discount input { width: 90px; padding: 8px 10px; border: 2px solid #d1d5db; border-radius: 8px; font-size: 15px; text-align: right; box-sizing: border-box; }
+        .pos-discount input:focus { outline: none; border-color: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,0.14); }
+        .pos-totals { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e5e7eb; font-size: 14px; }
+        .pos-total-row { display: flex; justify-content: space-between; padding: 2px 0; color: #374151; }
+        .pos-total-discount { color: #dc2626; font-weight: 700; }
+        .pos-cart-total { font-size: 22px; font-weight: 800; color: #059669; margin: 8px 0 12px; border-top: 1px solid #111827; padding-top: 8px; display: flex; justify-content: space-between; }
         .pay-methods { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
         .pay-btn { padding: 16px; font-size: 16px; font-weight: 700; border-radius: 10px; border: 2px solid #d1d5db; background: #fff; cursor: pointer; }
         .pay-btn.selected { border-color: #059669; background: #ecfdf5; color: #059669; }
+        .pos-cash-tendered { margin-bottom: 12px; }
+        .pos-cash-tendered label { display: block; font-size: 12.5px; font-weight: 600; color: #374151; margin-bottom: 4px; }
+        .pos-cash-tendered input { width: 100%; padding: 10px 12px; border: 2px solid #d1d5db; border-radius: 8px; font-size: 15px; box-sizing: border-box; }
+        .pos-change-due { margin-top: 6px; font-weight: 700; color: #059669; }
         .btn-green { background: linear-gradient(135deg, #10b981, #059669); color: #fff; padding: 14px 32px; border-radius: 10px; font-weight: 700; font-size: 15px; border: none; cursor: pointer; box-shadow: 0 4px 12px rgba(16,185,129,0.25); }
         .btn-green:disabled { background: #d1d5db; box-shadow: none; cursor: not-allowed; }
         .btn-outline { border: 1px solid #d1d5db; background: #fff; color: #374151; padding: 10px 18px; border-radius: 8px; font-weight: 600; cursor: pointer; }
@@ -262,12 +409,8 @@ export default function PosScreen() {
         .pos-clockout:disabled { opacity: 0.6; cursor: not-allowed; }
         .pos-blocked-banner { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 12px; padding: 24px; text-align: center; font-weight: 700; font-size: 15px; }
         .pos-blocked-banner .pos-blocked-sub { font-weight: 500; font-size: 13.5px; color: #b91c1c; margin-top: 6px; }
-        .pos-receipt { max-width: 420px; margin: 24px auto; background: #fff; border: 1px dashed #d1d5db; border-radius: 8px; padding: 24px; font-family: 'Courier New', monospace; }
-        .receipt-table { width: 100%; border-collapse: collapse; margin: 10px 0; }
-        .receipt-table th, .receipt-table td { text-align: left; padding: 4px 6px; font-size: 13px; }
         .empty-cart { text-align: center; color: #9ca3af; padding: 40px 10px; }
         @media (max-width: 768px) { .pos-grid { grid-template-columns: 1fr; } }
-        @media print { body * { visibility: hidden; } #receipt-print, #receipt-print * { visibility: visible; } #receipt-print { position: absolute; left: 0; top: 0; width: 100%; } }
       `}</style>
       {!isShiftActive ? (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 'calc(100vh - 48px)' }}>
@@ -303,7 +446,7 @@ export default function PosScreen() {
               {clocking ? 'Clocking out...' : '⏹ Clock Out'}
             </button>
           </div>
-        {orderInHand && !showReceipt && (
+        {orderInHand && (
           <div className="pos-inhand-banner">
             <div className="pos-inhand-head">
               📦 Packing order #{orderInHand.orderId}
@@ -350,17 +493,33 @@ export default function PosScreen() {
             </div>
           </div>
         )}
-        {!showReceipt ? (
+
         <div className="pos-grid">
           <div className="pos-card">
-            <div className="pos-search-wrap">
-              <span className="pos-search-icon">🔍</span>
-              <input
-                className="pos-search"
-                placeholder="Search medicines by name, generic or manufacturer…"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
+            <div className="pos-search-row">
+              <div className="pos-search-wrap">
+                <span className="pos-search-icon">🔍</span>
+                <input
+                  className="pos-search"
+                  placeholder="Search medicines by name, generic or manufacturer…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+              {/* Prefilled from whatever is in the search box — the common case
+                  is a cashier who just searched for something and found nothing. */}
+              <button
+                className="pos-missed-btn"
+                onClick={() => setMissedSale({
+                  medicineName: searchQuery.trim(),
+                  medicineId: '',
+                  requestedQty: '1',
+                  reason: searchQuery.trim() ? 'not_stocked' : 'out_of_stock',
+                  customerPhone: '',
+                })}
+              >
+                📝 Missed Sale
+              </button>
             </div>
             {filteredMedicines.length === 0 ? (
               <div className="empty-cart">
@@ -371,11 +530,35 @@ export default function PosScreen() {
             <div className="pos-grid-meds">
               {filteredMedicines.map((med) => {
                 const stock = getStock(med);
-                const inCart = cart.find((ci) => ci.medicineId === med._id)?.quantity || 0;
+                const unitsPerStrip = med.unitsPerStrip || 1;
+                const inCart = inCartBaseUnits(med._id, unitsPerStrip);
+                const medImg = getMedicineImage(med);
+                // stripPrice defaults to null on a medicine nobody has opened
+                // the updated Add/Edit form for yet — fall back to the legacy
+                // price, same rule the backend applies.
+                const stripPrice = med.stripPrice ?? med.price ?? 0;
                 return (
                   <div className="pos-med" key={med._id}>
+                    {medImg && (
+                      <img
+                        src={medImg}
+                        alt={med.name}
+                        className="pos-med-thumb"
+                        onError={(e) => e.target.style.display = 'none'}
+                      />
+                    )}
                     <div className="pos-med-name">{med.name}</div>
-                    <div className="pos-med-price">Rs {med.price}</div>
+                    {/* Nothing at all when unset — an empty placeholder would
+                        just be noise on every medicine not yet located. */}
+                    {med.rackLocation && (
+                      <div className="pos-med-rack">📍 {med.rackLocation}</div>
+                    )}
+                    <div className="pos-med-price">
+                      Rs {stripPrice}{med.sellableLoose ? '/strip' : ''}
+                      {med.sellableLoose && (
+                        <span className="pos-med-price-loose"> · Rs {med.loosePrice ?? 0}/tab</span>
+                      )}
+                    </div>
                     <div className="pos-med-stock">
                       Stock: {stock} units
                       {inCart > 0 && <span className="pos-in-cart"> · {inCart} in cart</span>}
@@ -389,6 +572,22 @@ export default function PosScreen() {
                     >
                       {inCart >= stock && stock > 0 ? 'Max in cart' : '+ Add to Cart'}
                     </button>
+                    {/* The moment it matters most: it is on the shelf list but
+                        there is none left, so log the demand right here. */}
+                    {stock === 0 && (
+                      <button
+                        className="pos-missed-btn"
+                        onClick={() => setMissedSale({
+                          medicineName: med.name,
+                          medicineId: med._id,
+                          requestedQty: '1',
+                          reason: 'out_of_stock',
+                          customerPhone: '',
+                        })}
+                      >
+                        📝 Log Missed Sale
+                      </button>
+                    )}
                   </div>
                 );
               })}
@@ -408,24 +607,96 @@ export default function PosScreen() {
               </div>
             ) : (
               <div>
-                {cart.map((ci) => (
-                  <div className="pos-cart-item" key={ci.medicineId}>
-                    <div className="pos-cart-name">{ci.name}</div>
-                    <div style={{ fontSize: '13px', color: '#6b7280' }}>
-                      Rs {ci.price} × {ci.quantity}
+                {cart.map((ci) => {
+                  const preview = previewLine(ci);
+                  const total = ci.stripQty * ci.stripPrice + ci.looseQty * ci.loosePrice;
+                  // The cart line itself deliberately carries only what a sale
+                  // needs (see cashier/cartStore.js) — image isn't part of
+                  // that shape, so look the full record up from the medicines
+                  // already fetched for the grid rather than widening the
+                  // cart line's shape for a thumbnail.
+                  const fullMed = medicines.find((m) => m._id === ci.medicineId);
+                  const cartImg = getMedicineImage(fullMed || ci);
+                  return (
+                    <div className={`pos-cart-item${!preview.ok ? ' pos-cart-item-error' : ''}`} key={ci.medicineId}>
+                      {cartImg && (
+                        <img
+                          src={cartImg}
+                          alt={ci.name}
+                          className="pos-cart-thumb"
+                          onError={(e) => e.target.style.display = 'none'}
+                        />
+                      )}
+                      <div className="pos-cart-name">{ci.name}</div>
+                      <div className="pos-cart-qty-inputs">
+                        <label className="pos-cart-qty-label">
+                          <span>{ci.sellableLoose ? 'Strip' : 'Qty'} @ Rs {ci.stripPrice}</span>
+                          <input
+                            type="number"
+                            min="0"
+                            value={ci.stripQty}
+                            onChange={(e) => handleLineQtyChange(ci, 'stripQty', e.target.value)}
+                          />
+                        </label>
+                        {ci.sellableLoose && (
+                          <label className="pos-cart-qty-label">
+                            <span>Loose Tablet @ Rs {ci.loosePrice}</span>
+                            <input
+                              type="number"
+                              min="0"
+                              value={ci.looseQty}
+                              onChange={(e) => handleLineQtyChange(ci, 'looseQty', e.target.value)}
+                            />
+                          </label>
+                        )}
+                      </div>
+                      {!preview.ok && (
+                        <div className="pos-line-error">
+                          Insufficient stock. Available: {preview.availableStrips} strips, {preview.availableLoose} loose.
+                        </div>
+                      )}
+                      <div className="pos-cart-line-total">Rs {total.toFixed(2)}</div>
+                      <button className="btn-outline" style={{ marginTop: '8px' }} onClick={() => removeFromCart(ci.medicineId)}>
+                        🗑️ Remove
+                      </button>
                     </div>
-                    <div className="pos-qty-row">
-                      <button className="qty-btn" onClick={() => changeQty(ci.medicineId, -1)}>−</button>
-                      <span className="qty-val">{ci.quantity}</span>
-                      <button className="qty-btn" onClick={() => changeQty(ci.medicineId, 1)}>+</button>
-                      <span style={{ marginLeft: 'auto', fontWeight: 700 }}>Rs {ci.price * ci.quantity}</span>
-                    </div>
-                    <button className="btn-outline" style={{ marginTop: '8px' }} onClick={() => removeFromCart(ci.medicineId)}>
-                      🗑️ Remove
-                    </button>
+                  );
+                })}
+                {/* Cart-level discount — optional, defaults to 0, percentage
+                    only. Sits above the totals so the breakdown reads in the
+                    order it is applied. The server recomputes the rupee
+                    amount from this percentage and is the only authority on
+                    what was actually discounted. */}
+                <div className="pos-discount">
+                  <label htmlFor="discountPercent">Discount (%)</label>
+                  <input
+                    id="discountPercent"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={discountPercent === 0 ? '' : discountPercent}
+                    placeholder="0"
+                    onChange={(e) => setDiscountPercent(e.target.value)}
+                  />
+                </div>
+
+                <div className="pos-totals">
+                  <div className="pos-total-row">
+                    <span>Subtotal</span>
+                    <span>Rs {cartSubtotal.toFixed(2)}</span>
                   </div>
-                ))}
-                <div className="pos-cart-total">Total: Rs {cartTotal}</div>
+                  {discountAmount > 0 && (
+                    <div className="pos-total-row pos-total-discount">
+                      <span>Discount ({discountPercent}%)</span>
+                      <span>-Rs {discountAmount.toFixed(2)}</span>
+                    </div>
+                  )}
+                </div>
+                <div className="pos-cart-total">
+                  <span>Total</span>
+                  <span>Rs {cartTotal.toFixed(2)}</span>
+                </div>
 
                 <div className="pay-methods">
                   <button
@@ -442,10 +713,28 @@ export default function PosScreen() {
                   </button>
                 </div>
 
+                {paymentMethod === 'cash' && (
+                  <div className="pos-cash-tendered">
+                    <label htmlFor="amountTendered">Amount Received (Rs)</label>
+                    <input
+                      id="amountTendered"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={amountTendered}
+                      onChange={(e) => setAmountTendered(e.target.value)}
+                      placeholder={cartTotal.toFixed(2)}
+                    />
+                    {amountTendered !== '' && Number(amountTendered) >= cartTotal && (
+                      <div className="pos-change-due">Change Due: Rs {(Number(amountTendered) - cartTotal).toFixed(2)}</div>
+                    )}
+                  </div>
+                )}
+
                 <button
                   className="btn-green complete-sale-btn"
                   style={{ width: '100%' }}
-                  disabled={cart.length === 0 || !paymentMethod || loading}
+                  disabled={cart.length === 0 || !paymentMethod || loading || hasLineError || cashTenderedInsufficient}
                   onClick={completeSale}
                 >
                   {loading
@@ -458,60 +747,89 @@ export default function PosScreen() {
             )}
           </div>
         </div>
-      ) : (
-        <div id="receipt-print" className="pos-receipt">
-          <div style={{ textAlign: 'center', marginBottom: '12px' }}>
-            <div style={{ fontWeight: 800, fontSize: '20px' }}>MEDZONE</div>
-            <div>{user?.pharmacyName || ''}</div>
-          </div>
-          {isOrderCheck && (
-            <div className="pos-receipt-kind">
-              PICK SLIP — Order #{lastOrder?.orderIdDisplay}
-            </div>
-          )}
-          <div style={{ fontSize: '13px', marginBottom: '4px' }}>Date: {new Date().toLocaleString()}</div>
-          <div style={{ fontSize: '13px', marginBottom: '8px' }}>Cashier: {user?.name || ''}</div>
-          <table className="receipt-table">
-            <thead>
-              <tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr>
-            </thead>
-            <tbody>
-              {receiptItems.map((ci, idx) => (
-                <tr key={idx}>
-                  <td>{ci.name}</td>
-                  <td>{ci.quantity}</td>
-                  <td>{ci.price}</td>
-                  <td>{ci.price * ci.quantity}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div style={{ borderTop: '1px dashed #d1d5db', margin: '8px 0' }} />
-          <div style={{ fontWeight: 800, fontSize: '16px' }}>Total: Rs {receiptTotal}</div>
-          {!isOrderCheck && (
-            <div style={{ fontSize: '14px' }}>Payment method: {receiptMethod === 'cash' ? 'Cash' : 'Card'}</div>
-          )}
-          <div style={{ textAlign: 'center', marginTop: '12px', fontSize: '13px' }}>
-            {isOrderCheck
-              ? (lastOrder?.orderType === 'pickup'
-                  ? 'Checked and ready for the customer to collect.'
-                  : 'Checked and ready for the manager to dispatch.')
-              : 'Thank you for your purchase!'}
+        </>
+      )}
+
+      {/* ── Missed sale modal ──
+          Deliberately available whether or not a shift is active and whatever
+          is in the cart: the customer asking for something we don't have is
+          not part of any sale, and making it wait on one would mean the busiest
+          moments are exactly when it never gets logged. */}
+      {missedSale && (
+        <div className="pos-modal-overlay" onClick={() => setMissedSale(null)}>
+          <div className="pos-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>Log a Missed Sale</h3>
+            <p className="pos-modal-sub">
+              Something a customer asked for and left without. Your manager sees these to decide what to order.
+            </p>
+            <form onSubmit={submitMissedSale}>
+              <div className="pos-field">
+                <label htmlFor="ms-name">Medicine asked for *</label>
+                <input
+                  id="ms-name"
+                  type="text"
+                  required
+                  autoFocus
+                  value={missedSale.medicineName}
+                  onChange={(e) => setMissedSale((m) => ({ ...m, medicineName: e.target.value, medicineId: '' }))}
+                  placeholder="e.g. Brufen 400mg"
+                />
+              </div>
+              <div className="pos-field">
+                <label htmlFor="ms-qty">Quantity requested *</label>
+                <input
+                  id="ms-qty"
+                  type="number"
+                  min="1"
+                  step="1"
+                  required
+                  value={missedSale.requestedQty}
+                  onChange={(e) => setMissedSale((m) => ({ ...m, requestedQty: e.target.value }))}
+                />
+              </div>
+              <div className="pos-field">
+                <label htmlFor="ms-reason">Reason *</label>
+                <select
+                  id="ms-reason"
+                  value={missedSale.reason}
+                  onChange={(e) => setMissedSale((m) => ({ ...m, reason: e.target.value }))}
+                >
+                  <option value="out_of_stock">Out of stock</option>
+                  <option value="not_stocked">We don&apos;t stock it</option>
+                  <option value="wrong_brand">Wanted a different brand</option>
+                  <option value="price_too_high">Price too high</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div className="pos-field">
+                <label htmlFor="ms-phone">Customer phone (optional)</label>
+                <input
+                  id="ms-phone"
+                  type="text"
+                  value={missedSale.customerPhone}
+                  onChange={(e) => setMissedSale((m) => ({ ...m, customerPhone: e.target.value }))}
+                  placeholder="To call them back when it arrives"
+                />
+              </div>
+              <div className="pos-modal-actions">
+                <button type="button" className="btn-outline" onClick={() => setMissedSale(null)}>Cancel</button>
+                <button type="submit" className="btn-green" disabled={missedSaving}>
+                  {missedSaving ? 'Saving…' : 'Log Missed Sale'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
 
-      {showReceipt && (
-        <div style={{ textAlign: 'center', marginTop: '20px' }}>
-          <button className="btn-green" onClick={() => window.print()} style={{ marginRight: '12px' }}>
-            🖨️ Print Receipt
-          </button>
-          <button className="btn-outline" onClick={startNewSale}>
-            {isOrderCheck ? '🔄 Next Order' : '🔄 New Sale'}
-          </button>
-          </div>
-        )}
-        </>
+      {showReceipt && lastOrder && (
+        <Receipt
+          pharmacy={pharmacyInfo}
+          order={lastOrder}
+          cashierName={user?.name}
+          amountTendered={lastOrder.amountTendered}
+          onClose={startNewSale}
+        />
       )}
     </div>
   );

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../services/api";
 import MedicineImage from "../../components/MedicineImage";
+import { getMedicineImage } from "../../utils/getMedicineImage";
 import medicineService from "../../services/medicine.service";
 import orderService from "../../services/order.service";
 import PrescriptionUpload from "../../components/medzone/PrescriptionUpload";
@@ -215,7 +216,7 @@ function Emergency() {
               <div className="emergency-card" key={med._id}>
                 <span className="emergency-badge-priority">🚨 Priority</span>
                 <div className="med-card-image">
-                  <MedicineImage src={med.image} alt={med.name} />
+                  <MedicineImage src={getMedicineImage(med)} alt={med.name} />
                   <div className="med-badges">
                     {isLowStock && !outOfStock && <span className="badge-low-stock">Low Stock</span>}
                     {med.prescriptionRequired && <span className="badge-prescription">Rx Required</span>}

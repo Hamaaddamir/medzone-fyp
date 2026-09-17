@@ -1,0 +1,257 @@
+/* Catalogue search + "Add to my inventory" modal (Feature #1).
+   Reuses .modal-overlay / .modal-header / .modal-close / .modal-actions /
+   .form-group / .form-row / .btn-primary / .btn-secondary / .toggle-card /
+   .verification-banner / .badge / .pharmacist-table / .table-container from
+   pharmacist.css — only the pieces unique to this modal live here. */
+
+.catalogue-modal-content {
+  background: var(--white);
+  padding: 24px;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 900px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: var(--shadow-xl);
+  box-sizing: border-box;
+}
+
+/* ── Filters ─────────────────────────────────────────────────────────── */
+.catalogue-filters {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.catalogue-search-input {
+  flex: 2;
+  min-width: 220px;
+  padding: 10px 14px;
+  border: 2px solid var(--border-color);
+  border-radius: 8px;
+  font-size: 0.95rem;
+  font-family: inherit;
+  background: #f8fafc;
+  box-sizing: border-box;
+}
+
+.catalogue-search-input:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  background: white;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.1);
+}
+
+.catalogue-filters select {
+  flex: 1;
+  min-width: 140px;
+  padding: 10px 12px;
+  border: 2px solid var(--border-color);
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  background: #f8fafc;
+  box-sizing: border-box;
+}
+
+.catalogue-clear-btn {
+  padding: 10px 16px;
+  white-space: nowrap;
+}
+
+/* ── Results ─────────────────────────────────────────────────────────── */
+.catalogue-results-wrap {
+  min-height: 200px;
+}
+
+.catalogue-loading,
+.catalogue-empty {
+  text-align: center;
+  padding: 48px 16px;
+  color: var(--text-secondary);
+}
+
+.catalogue-empty-hint {
+  font-size: 0.85rem;
+  color: var(--text-light);
+  margin-top: 6px;
+}
+
+.catalogue-table-container {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.catalogue-table {
+  min-width: 640px;
+}
+
+.catalogue-med-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.catalogue-med-thumb {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  flex-shrink: 0;
+  background: #f8fafc;
+}
+
+.catalogue-med-name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.catalogue-med-sub {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.catalogue-flags {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.catalogue-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.catalogue-badge-controlled {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.catalogue-badge-review {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.catalogue-add-btn {
+  padding: 6px 14px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.catalogue-error-banner {
+  background: #fee2e2;
+  border: 1px solid #ef4444;
+  color: #991b1b;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  margin-bottom: 14px;
+}
+
+/* ── Pagination ──────────────────────────────────────────────────────── */
+.catalogue-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  flex-wrap: wrap;
+}
+
+/* ── Confirm / add form ──────────────────────────────────────────────── */
+.catalogue-back-link {
+  background: none;
+  border: none;
+  color: var(--primary-color);
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0 0 12px 0;
+  font-size: 0.9rem;
+}
+
+.catalogue-back-link:hover {
+  text-decoration: underline;
+}
+
+.catalogue-info-block {
+  background: #f8fafc;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+
+.catalogue-info-title {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.catalogue-info-sub {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.catalogue-review-banner {
+  margin-bottom: 16px;
+  max-width: none;
+  width: auto;
+}
+
+.catalogue-field-error {
+  color: #dc2626;
+  font-size: 0.8rem;
+  margin-top: 4px;
+  display: block;
+}
+
+.catalogue-field-hint {
+  color: #92400e;
+  font-size: 0.78rem;
+  margin-top: 4px;
+  display: block;
+}
+
+.catalogue-rx-toggle {
+  display: flex;
+  gap: 10px;
+}
+
+.catalogue-rx-option {
+  flex: 1;
+  padding: 10px;
+  border: 2px solid var(--border-color);
+  border-radius: 8px;
+  background: #f8fafc;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.catalogue-rx-option.active {
+  border-color: var(--primary-color);
+  background: var(--primary-light);
+  color: var(--primary-hover);
+}
+
+/* ── Responsive (phone width) ────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .catalogue-modal-content {
+    padding: 16px;
+  }
+
+  .catalogue-search-input,
+  .catalogue-filters select {
+    flex: 1 1 100%;
+  }
+}

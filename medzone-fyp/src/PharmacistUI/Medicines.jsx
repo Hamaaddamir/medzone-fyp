@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import medicineService from '../services/medicine.service';
 import api from '../services/api'; // direct access for FormData uploads
 import MedicineImage from '../components/MedicineImage';
+import { getMedicineImage } from '../utils/getMedicineImage';
+import MasterCatalogueModal from './MasterCatalogueModal';
 import "./pharmacist.css";
 
 // Whole days until expiry, both sides floored to local midnight so the result
@@ -35,19 +37,33 @@ function Medicines() {
   const [formData, setFormData] = useState({
     name: '',
     price: '',
-    stockQuantity: '',
+    // Batch A — Loose + Strip. Two tiers only, no third "Pack" tier. Stock is
+    // no longer entered as one flat number: the server derives the legacy
+    // stockQuantity from these (stockInStrips * unitsPerStrip + stockLoose)
+    // so the storefront/CEO dashboards keep reading an accurate total.
+    stockInStrips: '',
+    stockLoose: '0',
+    unitsPerStrip: '1',
+    // Optional — the backend falls back to `price` above when left blank, so
+    // a medicine that only ever sells one way doesn't need the same number
+    // entered twice.
+    stripPrice: '',
+    sellableLoose: false,
+    loosePrice: '',
     prescriptionRequired: false,
     isEmergency: false,
     category: 'Other',
     expiryDate: '',
     description: '',
     batchNumber: '',
+    rackLocation: '',
   });
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState('');
-  const [fieldErrors, setFieldErrors] = useState({ price: '', stockQuantity: '' });
+  const [fieldErrors, setFieldErrors] = useState({ price: '', stock: '', loosePrice: '' });
   const [saving, setSaving] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
+  const [showCatalogueModal, setShowCatalogueModal] = useState(false);
 
   const categories = [
     'Pain Relief',
@@ -112,11 +128,26 @@ function Medicines() {
     return '';
   };
 
-  const validateStockQuantity = (value) => {
-    if (value === '' || value === null || value === undefined) return 'Stock quantity is required';
-    const num = parseInt(value, 10);
-    if (Number.isNaN(num)) return 'Stock quantity must be a valid number';
-    if (num <= 0) return 'Stock quantity must be greater than 0';
+  // Batch A — one combined check across all three stock fields, since
+  // "total stock must be > 0" only makes sense read together (0 strips +
+  // 5 loose is fine; 0 + 0 is not).
+  const validateStockFields = (values) => {
+    const strips = parseInt(values.stockInStrips, 10);
+    const loose = parseInt(values.stockLoose, 10);
+    const units = parseInt(values.unitsPerStrip, 10);
+    if (values.stockInStrips === '' || Number.isNaN(strips) || strips < 0) return 'Enter whole strips (0 or more)';
+    if (values.stockLoose === '' || Number.isNaN(loose) || loose < 0) return 'Enter loose units (0 or more)';
+    if (values.unitsPerStrip === '' || Number.isNaN(units) || units < 1) return 'Units per strip must be at least 1';
+    if (strips * units + loose <= 0) return 'Total stock must be greater than 0';
+    return '';
+  };
+
+  const validateLoosePrice = (values) => {
+    if (!values.sellableLoose) return '';
+    const num = parseFloat(values.loosePrice);
+    if (values.loosePrice === '' || Number.isNaN(num) || num <= 0) {
+      return 'Loose price is required when Sellable Loose is on';
+    }
     return '';
   };
 
@@ -125,7 +156,11 @@ function Medicines() {
   };
 
   const handleStockBlur = () => {
-    setFieldErrors((prev) => ({ ...prev, stockQuantity: validateStockQuantity(formData.stockQuantity) }));
+    setFieldErrors((prev) => ({ ...prev, stock: validateStockFields(formData) }));
+  };
+
+  const handleLoosePriceBlur = () => {
+    setFieldErrors((prev) => ({ ...prev, loosePrice: validateLoosePrice(formData) }));
   };
 
 
@@ -144,11 +179,13 @@ function Medicines() {
     if (saving) return;
     setError('');
 
-    // Validate price and stock quantity
+    // Validate price, the strip/loose stock fields, and loose price (only
+    // when Sellable Loose is on).
     const priceErr = validatePrice(formData.price);
-    const stockErr = validateStockQuantity(formData.stockQuantity);
-    setFieldErrors({ price: priceErr, stockQuantity: stockErr });
-    if (priceErr || stockErr) return;
+    const stockErr = validateStockFields(formData);
+    const loosePriceErr = validateLoosePrice(formData);
+    setFieldErrors({ price: priceErr, stock: stockErr, loosePrice: loosePriceErr });
+    if (priceErr || stockErr || loosePriceErr) return;
 
     setSaving(true);
     try {
@@ -158,12 +195,22 @@ function Medicines() {
       payload.append('name', formData.name);
       payload.append('category', formData.category);
       payload.append('price', formData.price);
-      payload.append('stockQuantity', formData.stockQuantity);
+      // Batch A — stockQuantity is no longer sent; the server derives it from
+      // these three so it can never drift out of sync with the real numbers.
+      payload.append('stockInStrips', formData.stockInStrips);
+      payload.append('stockLoose', formData.stockLoose);
+      payload.append('unitsPerStrip', formData.unitsPerStrip);
+      if (formData.stripPrice !== '') payload.append('stripPrice', formData.stripPrice);
+      payload.append('sellableLoose', formData.sellableLoose);
+      if (formData.sellableLoose && formData.loosePrice !== '') {
+        payload.append('loosePrice', formData.loosePrice);
+      }
       payload.append('description', formData.description);
       payload.append('prescriptionRequired', formData.prescriptionRequired);
       payload.append('isEmergency', formData.isEmergency);
       payload.append('expiryDate', formData.expiryDate);
       payload.append('batchNumber', formData.batchNumber || '');
+      payload.append('rackLocation', formData.rackLocation || '');
 
       if (imageFile) {
         payload.append('image', imageFile);
@@ -200,12 +247,21 @@ function Medicines() {
     setFormData({
       name: medicine.name || '',
       price: medicine.price || '',
-      stockQuantity: medicine.stockQuantity ?? '',
+      // Prefilled from whatever this medicine already has — a catalogue-
+      // sourced medicine already carries real values here from Feature #1's
+      // /medicines/from-master flow, not the schema defaults.
+      stockInStrips: medicine.stockInStrips ?? 0,
+      stockLoose: medicine.stockLoose ?? 0,
+      unitsPerStrip: medicine.unitsPerStrip ?? 1,
+      stripPrice: medicine.stripPrice ?? '',
+      sellableLoose: medicine.sellableLoose || false,
+      loosePrice: medicine.loosePrice ?? '',
       prescriptionRequired: medicine.prescriptionRequired || false,
       isEmergency: medicine.isEmergency || false,
       category: medicine.category || 'Other',
       expiryDate: medicine.expiryDate ? medicine.expiryDate.split('T')[0] : '',
       batchNumber: medicine.batchNumber || '',
+      rackLocation: medicine.rackLocation || '',
       description: medicine.description || '',
     });
     setImageFile(null);
@@ -232,12 +288,18 @@ function Medicines() {
     setFormData({
       name: '',
       price: '',
-      stockQuantity: '',
+      stockInStrips: '',
+      stockLoose: '0',
+      unitsPerStrip: '1',
+      stripPrice: '',
+      sellableLoose: false,
+      loosePrice: '',
       prescriptionRequired: false,
       isEmergency: false,
       category: 'Other',
       expiryDate: '',
       batchNumber: '',
+      rackLocation: '',
       description: '',
     });
     setImageFile(null);
@@ -251,7 +313,7 @@ function Medicines() {
     setError('');
     setImageFile(null);
     setImagePreview('');
-    setFieldErrors({ price: '', stockQuantity: '' });
+    setFieldErrors({ price: '', stock: '', loosePrice: '' });
   };
 
   return (
@@ -259,9 +321,14 @@ function Medicines() {
       <div className="pharmacist-container">
         <div className="page-header">
           <h2>Manage Medicines</h2>
-          <button onClick={openAddModal} className="btn-primary">
-            + Add New Medicine
-          </button>
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <button onClick={() => setShowCatalogueModal(true)} className="btn-secondary">
+              📋 Add from Catalogue
+            </button>
+            <button onClick={openAddModal} className="btn-primary">
+              + Add New Medicine
+            </button>
+          </div>
         </div>
 
         {error && <div className="error-message">{error}</div>}
@@ -281,16 +348,21 @@ function Medicines() {
         ) : medicines.length === 0 ? (
           <div className="empty-state">
             <p>No medicines added yet.</p>
-            <button onClick={openAddModal} className="btn-primary">
-              Add Your First Medicine
-            </button>
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button onClick={() => setShowCatalogueModal(true)} className="btn-secondary">
+                📋 Browse Catalogue
+              </button>
+              <button onClick={openAddModal} className="btn-primary">
+                Add Your First Medicine
+              </button>
+            </div>
           </div>
         ) : (
           <div className="medicines-grid">
             {medicines.map((medicine) => (
               <div key={medicine._id} className="medicine-card">
                 <div className="medicine-image">
-                  <MedicineImage src={medicine.image} alt={medicine.name} />
+                  <MedicineImage src={getMedicineImage(medicine)} alt={medicine.name} />
                 </div>
                 <div className="medicine-content">
                   <h3>{medicine.name}</h3>
@@ -368,6 +440,17 @@ function Medicines() {
           </div>
         )}
 
+        {/* Catalogue search + "Add to my inventory" modal (Feature #1) */}
+        {showCatalogueModal && (
+          <MasterCatalogueModal
+            onClose={() => setShowCatalogueModal(false)}
+            onAdded={() => {
+              setShowCatalogueModal(false);
+              fetchMedicines();
+            }}
+          />
+        )}
+
         {/* Add/Edit Medicine Modal */}
         {showModal && (
           <div className="modal-overlay" onClick={closeModal}>
@@ -433,28 +516,121 @@ function Medicines() {
                         {fieldErrors.price}
                       </span>
                     )}
+                    <span style={{ color: '#6b7280', fontSize: '0.8rem', marginTop: '4px', display: 'block' }}>
+                      Used by the online storefront — unchanged by Loose + Strip below.
+                    </span>
                   </div>
 
                   <div className="form-group">
-                    <label htmlFor="stockQuantity">Stock Quantity *</label>
+                    <label htmlFor="unitsPerStrip">Units per Strip *</label>
                     <input
                       type="number"
-                      id="stockQuantity"
-                      name="stockQuantity"
-                      value={formData.stockQuantity}
+                      id="unitsPerStrip"
+                      name="unitsPerStrip"
+                      value={formData.unitsPerStrip}
+                      onChange={handleInputChange}
+                      onBlur={handleStockBlur}
+                      required
+                      min="1"
+                      placeholder="1"
+                    />
+                  </div>
+                </div>
+
+                {/* Batch A — Loose + Strip. Two tiers only: a whole box is
+                    just N strips, never a separate third tier. */}
+                <div className="form-row">
+                  <div className="form-group">
+                    <label htmlFor="stockInStrips">Stock (Strips) *</label>
+                    <input
+                      type="number"
+                      id="stockInStrips"
+                      name="stockInStrips"
+                      value={formData.stockInStrips}
                       onChange={handleInputChange}
                       onBlur={handleStockBlur}
                       required
                       min="0"
                       placeholder="0"
-                      style={fieldErrors.stockQuantity ? { borderColor: '#dc2626' } : undefined}
+                      style={fieldErrors.stock ? { borderColor: '#dc2626' } : undefined}
                     />
-                    {fieldErrors.stockQuantity && (
+                  </div>
+
+                  <div className="form-group">
+                    <label htmlFor="stockLoose">Stock (Loose)</label>
+                    <input
+                      type="number"
+                      id="stockLoose"
+                      name="stockLoose"
+                      value={formData.stockLoose}
+                      onChange={handleInputChange}
+                      onBlur={handleStockBlur}
+                      min="0"
+                      placeholder="0"
+                      style={fieldErrors.stock ? { borderColor: '#dc2626' } : undefined}
+                    />
+                    {fieldErrors.stock && (
                       <span style={{ color: '#dc2626', fontSize: '0.85rem', marginTop: '4px', display: 'block' }}>
-                        {fieldErrors.stockQuantity}
+                        {fieldErrors.stock}
                       </span>
                     )}
                   </div>
+                </div>
+
+                <div className="form-row">
+                  <div className="form-group">
+                    <label htmlFor="stripPrice">Strip Price (Rs.)</label>
+                    <input
+                      type="number"
+                      id="stripPrice"
+                      name="stripPrice"
+                      value={formData.stripPrice}
+                      onChange={handleInputChange}
+                      min="0"
+                      step="0.01"
+                      placeholder={`Defaults to Rs. ${formData.price || '0.00'}`}
+                    />
+                    <span style={{ color: '#6b7280', fontSize: '0.8rem', marginTop: '4px', display: 'block' }}>
+                      Charged at the in-person POS. Leave blank to reuse Price above.
+                    </span>
+                  </div>
+
+                  <div className="form-group">
+                    <label htmlFor="loosePrice">Loose Price (Rs.){formData.sellableLoose ? ' *' : ''}</label>
+                    <input
+                      type="number"
+                      id="loosePrice"
+                      name="loosePrice"
+                      value={formData.loosePrice}
+                      onChange={handleInputChange}
+                      onBlur={handleLoosePriceBlur}
+                      min="0"
+                      step="0.01"
+                      placeholder="0.00"
+                      disabled={!formData.sellableLoose}
+                      style={fieldErrors.loosePrice ? { borderColor: '#dc2626' } : undefined}
+                    />
+                    {fieldErrors.loosePrice && (
+                      <span style={{ color: '#dc2626', fontSize: '0.85rem', marginTop: '4px', display: 'block' }}>
+                        {fieldErrors.loosePrice}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="toggle-card-row">
+                  <label
+                    className={`toggle-card toggle-card-rx ${formData.sellableLoose ? 'checked' : ''}`}
+                  >
+                    <input
+                      type="checkbox"
+                      name="sellableLoose"
+                      checked={formData.sellableLoose}
+                      onChange={handleInputChange}
+                    />
+                    <span className="toggle-card-icon" aria-hidden="true">💊</span>
+                    <span className="toggle-card-label">Sellable Loose</span>
+                  </label>
                 </div>
 
                 <div className="form-row">
@@ -479,6 +655,20 @@ function Medicines() {
                       value={formData.batchNumber || ''}
                       onChange={handleInputChange}
                       placeholder="e.g. BATCH-2026-A (optional)"
+                    />
+                  </div>
+
+                  {/* Where it physically sits. Shown to the cashier at the
+                      till so they are not hunting the shelves mid-sale. */}
+                  <div className="form-group">
+                    <label htmlFor="rackLocation">Rack/Shelf Location</label>
+                    <input
+                      type="text"
+                      id="rackLocation"
+                      name="rackLocation"
+                      value={formData.rackLocation || ''}
+                      onChange={handleInputChange}
+                      placeholder="e.g. A3-S2 (optional)"
                     />
                   </div>
 

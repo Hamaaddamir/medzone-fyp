@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import MedicineImage from "../../components/MedicineImage";
+import { getMedicineImage } from "../../utils/getMedicineImage";
 import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
 import PharmacyMap from "../../components/PharmacyMap";
@@ -408,7 +409,7 @@ function PharmacyDetail() {
             return (
               <div className="user-medicine-card" key={med._id}>
                 <div className="med-card-image">
-                  <MedicineImage src={med.image} alt={med.name} />
+                  <MedicineImage src={getMedicineImage(med)} alt={med.name} />
                 </div>
                 <div className="med-card-body">
                   <div className="med-card-name">{med.name}</div>

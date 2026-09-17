@@ -43,3 +43,8 @@ logs/
 .claude/
 /_patch_*.py
 /medzone
+
+# Personal CV artifacts (not project files)
+/Muneeb-Ahmad-Butt-CV.html
+/Muneeb-Ahmad-Butt-CV.pdf
+/cv-preview.png

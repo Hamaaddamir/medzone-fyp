@@ -1,0 +1,58 @@
+MEDZONE MEDICINE IMAGE CATALOGUE - BATCH 2
+============================================================
+
+Total Images: 50
+Total Size: ~28 MB
+
+ID | Medicine Name | Filename
+------------------------------------------------------------
+  1 | Ciprofloaxin 500mg Tablets Pharmacy           | 10_Ciprofloaxin_500mg_Tablets_Pharmacy.png
+  2 | Lactulose Duphalac Shinagawa Pharmac          | 10_Lactulose_Duphalac_Shinagawa_Pharmac.png
+  3 | Phenergan 5 mg 5 ml Oral Solution             | 10_Phenergan_5_mg_5_ml_Oral_Solution.png
+  4 | Terbinafine Hydrochloride Tablets             | 10_Terbinafine_Hydrochloride_Tablets.png
+  5 | Yasmin Medicare Coverage and Co Pay           | 10_Yasmin_Medicare_Coverage_and_Co_Pay.png
+  6 | 100ml Phenergan Promethazine Syrup            | 1_100ml_Phenergan_Promethazine_Syrup.png
+  7 | Calamine Skin Protectant Lotion 6oz           | 1_Calamine_Skin_Protectant_Lotion_6oz.png
+  8 | Doxycycline Uses Dosage Side Effects          | 1_Doxycycline_Uses_Dosage_Side_Effects.png
+  9 | Fluconazole 150 mg Tablet Fluconazole         | 1_Fluconazole_150_mg_Tablet_Fluconazole.png
+ 10 | Nifedipine 20 Mg Tablet 10 10 Alu             | 1_Nifedipine_20_Mg_Tablet_10_10_Alu.png
+ 11 | Clarithromycin 500mg Tablets CLARISTEL        | 2_Clarithromycin_500mg_Tablets_CLARISTEL.png
+ 12 | Ibuprofen Oral Suspension Children            | 2_Ibuprofen_Oral_Suspension_Children.png
+ 13 | Lactulose Solution Gentle Relief              | 2_Lactulose_Solution_Gentle_Relief.png
+ 14 | Prednisolone 5mg 28x Tablets YouCan           | 2_Prednisolone_5mg_28x_Tablets_YouCan.png
+ 15 | Ventolin salbutamol 100mcg per actuation      | 2_Ventolin_salbutamol_100mcg_per_actuation.png
+ 16 | Amoxicillin Oral Suspension 125mg             | 3_Amoxicillin_Oral_Suspension_125mg.png
+ 17 | Azithromycin 500 mg Tablets Sandoz            | 3_Azithromycin_500_mg_Tablets_Sandoz.png
+ 18 | Buy Euthyrox Levothyroxine 50mcg              | 3_Buy_Euthyrox_Levothyroxine_50mcg.png
+ 19 | Nizoral Ketoconazole Shampoo 2 Bottle         | 3_Nizoral_Ketoconazole_Shampoo_2_Bottle.png
+ 20 | Terbinafine 250mg tablets                     | 3_Terbinafine_250mg_tablets.png
+ 21 | Aciclovir 400mg 56 tablets AestheticsRX       | 4_Aciclovir_400mg_56_tablets_AestheticsRX.png
+ 22 | BuyOmeprazole 20mg 28 capsules Onlin          | 4_BuyOmeprazole_20mg_28_capsules_Onlin.png
+ 23 | Cefuroxime Axetil Tablet Manufacturer         | 4_Cefuroxime_Axetil_Tablet_Manufacturer.png
+ 24 | Diclofenac Injection 3ml Packaging            | 4_Diclofenac_Injection_3ml_Packaging.png
+ 25 | Glucose Powder 33DE 500g jar Sos              | 4_Glucose_Powder_33DE_500g_jar_Sos.png
+ 26 | ALBENDAZOLE 400MG TABLETS                     | 5_ALBENDAZOLE_400MG_TABLETS.png
+ 27 | Artemether 80 mg Lumefantrine 480             | 5_Artemether_80_mg_Lumefantrine_480.png
+ 28 | Buy Metronidazole Tablets Online              | 5_Buy_Metronidazole_Tablets_Online.png
+ 29 | Medhhanet                                     | 5_Medhhanet.png
+ 30 | Products Details                              | 5_Products_Details.png
+ 31 | Clindamycin 300 mg Capsules Clindor           | 6_Clindamycin_300_mg_Capsules_Clindor.png
+ 32 | Fichier Dexamethasone phosphate for           | 6_Fichier_Dexamethasone_phosphate_for.png
+ 33 | Hydroxyzine 25mg Helozine 25 Table            | 6_Hydroxyzine_25mg_Helozine_25_Table.png
+ 34 | Mebendazole Tablet 100mg 100 s Guardian       | 6_Mebendazole_Tablet_100mg_100_s_Guardian.png
+ 35 | Sodium Valproate 200mg at 40 stripe           | 6_Sodium_Valproate_200mg_at_40_stripe.png
+ 36 | Calamine Lotion 4 oz Calamine Lotion          | 7_Calamine_Lotion_4_oz_Calamine_Lotion.png
+ 37 | Cipro Ciprofloxacin 500mg Tablets             | 7_Cipro_Ciprofloxacin_500mg_Tablets.png
+ 38 | Restart Morning After Pill Value              | 7_Restart_Morning_After_Pill_Value.png
+ 39 | VITAMIN B COMP INJ 2ml Raheeg Medica          | 7_VITAMIN_B_COMP_INJ_2ml_Raheeg_Medica.png
+ 40 | Ventolin Evohaler Salbutamol Inhaler          | 7_Ventolin_Evohaler_Salbutamol_Inhaler.png
+ 41 | Acyclovir Dispersible Tablets IP              | 8_Acyclovir_Dispersible_Tablets_IP.png
+ 42 | Budesonide Formoterol Inhaler Asthma          | 8_Budesonide_Formoterol_Inhaler_Asthma.png
+ 43 | Clarie 500 Clarithromycin 500 mg              | 8_Clarie_500_Clarithromycin_500_mg.png
+ 44 | Ibuprofen 100mg 5ml Oral Suspension           | 8_Ibuprofen_100mg_5ml_Oral_Suspension.png
+ 45 | Product                                       | 8_Product.png
+ 46 | Azithromycin 500 mg Tablets Sandoz            | 9_Azithromycin_500_mg_Tablets_Sandoz.png
+ 47 | DICLOFENAC SODIUM INJECTION Pokupharma        | 9_DICLOFENAC_SODIUM_INJECTION_Pokupharma.png
+ 48 | Esomeprazole Gastro Resistant Tablets         | 9_Esomeprazole_Gastro_Resistant_Tablets.png
+ 49 | Mazopine 200 Tablet Carbamazepine             | 9_Mazopine_200_Tablet_Carbamazepine.png
+ 50 | Thyroxine levothyroxine 50 mcg Tablet         | 9_Thyroxine_levothyroxine_50_mcg_Tablet.png

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import MedicineImage from "../../components/MedicineImage";
+import { getMedicineImage } from "../../utils/getMedicineImage";
 import medicineService from "../../services/medicine.service";
 import pharmacyService from "../../services/pharmacy.service";
 import heroImg from "../../assets/hero_illustration.png";
@@ -255,7 +256,7 @@ function Home() {
               >
                 <div className="home-med-img-wrap">
                   <MedicineImage
-                    src={med.image}
+                    src={getMedicineImage(med)}
                     alt={med.name}
                     placeholderClassName="home-med-placeholder"
                   />

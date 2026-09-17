@@ -18,6 +18,7 @@ import { protect } from './middleware/auth.js';
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
 import medicineRoutes from './routes/medicine.js';
+import masterMedicineRoutes from './routes/masterMedicine.js';
 import orderRoutes from './routes/order.js';
 import pharmaciesRoutes from './routes/pharmacies.js';
 import chatRoutes from './routes/chat.js';
@@ -30,9 +31,14 @@ import employeesRoutes from './routes/employees.js';
 import ceoRoutes from './routes/ceo.js';
 import branchRequestsRoutes from './routes/branchRequests.js';
 import riderRoutes from './routes/rider.js';
+import purchasesRoutes from './routes/purchases.js';
+import analyticsRoutes from './routes/analytics.js';
+import stockAdjustmentRoutes from './routes/stockAdjustments.js';
+import missedSaleRoutes from './routes/missedSales.js';
 import { initSocket } from './socket.js';
 import { startExpiryChecker } from './utils/expiryChecker.js';
 import { startDepositChecker } from './utils/depositChecker.js';
+import { startCostSnapshotRetry } from './utils/costSnapshotRetry.js';
 import swaggerSpec from './swagger.js';
 
 // Load env vars
@@ -47,6 +53,10 @@ connectDB().then(() => {
     // reconciliations driven by stored timestamps, so starting late or restarting
     // mid-cycle loses nothing.
     startDepositChecker();
+    // Repairs cost snapshots the POS could not write at the moment of sale.
+    // Runs immediately, then every five minutes. The till never blocks on cost
+    // bookkeeping, so this is what keeps the profit report complete anyway.
+    startCostSnapshotRetry();
 });
 
 const app = express();
@@ -348,6 +358,7 @@ app.get('/api-docs.json', requireApiDocsEnabled, (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/medicines', medicineRoutes);
+app.use('/api/master-medicines', masterMedicineRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/pharmacies', pharmaciesRoutes);
 app.use('/api/chat', chatRoutes);
@@ -360,6 +371,10 @@ app.use('/api/employees', employeesRoutes);
 app.use('/api/ceo', ceoRoutes);
 app.use('/api/branch-requests', branchRequestsRoutes);
 app.use('/api/rider', riderRoutes);
+app.use('/api/purchases', purchasesRoutes);
+app.use('/api/analytics', analyticsRoutes);
+app.use('/api/stock-adjustments', stockAdjustmentRoutes);
+app.use('/api/missed-sales', missedSaleRoutes);
 
 // ✅ Health check endpoint
 app.get('/', (req, res) => {

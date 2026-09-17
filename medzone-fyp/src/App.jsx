@@ -51,6 +51,9 @@ const PharmacistLayout = lazy(() => import("./PharmacistUI/PharmacistLayout"));
 const PharmacistDashboardPage = lazy(() => import("./PharmacistUI/Dashboard"));
 const PharmacistMedicines = lazy(() => import("./PharmacistUI/Medicines"));
 const PharmacistOrders = lazy(() => import("./PharmacistUI/Orders"));
+const PharmacistPurchases = lazy(() => import("./PharmacistUI/Purchases"));
+const PharmacistProfit = lazy(() => import("./PharmacistUI/ProfitDashboard"));
+const PharmacistStockAdjustments = lazy(() => import("./PharmacistUI/StockAdjustments"));
 const PharmacistEmployees = lazy(() => import("./PharmacistUI/Employees"));
 const PharmacistBilling = lazy(() => import("./PharmacistUI/Billing"));
 const PharmacistSubscription = lazy(() => import("./PharmacistUI/Subscription"));
@@ -327,6 +330,9 @@ function AppContent() {
           <Route path="dashboard" element={<PharmacistDashboardPage />} />
           <Route path="medicines" element={<PharmacistMedicines />} />
           <Route path="orders" element={<PharmacistOrders />} />
+          <Route path="purchases" element={<PharmacistPurchases />} />
+          <Route path="profit" element={<PharmacistProfit />} />
+          <Route path="stock-adjustments" element={<PharmacistStockAdjustments />} />
           <Route path="employees" element={<PharmacistEmployees />} />
           <Route path="billing" element={<PharmacistBilling />} />
           <Route path="chat" element={<ChatPage />} />

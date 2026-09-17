@@ -74,6 +74,73 @@ const orderSchema = new mongoose.Schema({
             type: Boolean,
             default: false,
         },
+        // Snapshot of Medicine.isControlledDrug at sale time — lets the
+        // receipt's "[CONTROLLED — CNIC LOGGED]" tag (Batch A reserves the
+        // hook; Batch D wires up the actual logging) key off the specific
+        // line once order.controlledDrugLogged exists, rather than lighting
+        // up every line just because the order contains a controlled item
+        // somewhere.
+        isControlledDrug: {
+            type: Boolean,
+            default: false,
+        },
+        // ─── Batch A — Loose + Strip breakdown ───────────────────────────
+        // Additive and both default 0, so every order created before this
+        // batch keeps reading correctly: `quantity`/`unitPrice` above are
+        // untouched and remain what the storefront/online-order path (which
+        // this batch does not change) always used. Populated only by the
+        // in-person POS sale (routes/cashier.js /sale); the receipt's line
+        // renderer falls back to plain `quantity` when both are 0, which is
+        // exactly what an old order or a non-strip-sellable item's line
+        // (bottle/vial — see Medicine.sellableLoose) naturally is.
+        stripQty: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
+        looseQty: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
+
+        // ─── Batch B2 — cost of goods sold, snapshotted at sale time ──────
+        // Which physical lots this line drew from, and what they cost, frozen
+        // at the moment of sale. NOT a join to MedicineBatch at report time:
+        // Batch D changes which lot a future sale consumes (FEFO), and a
+        // report that re-derived cost from live lot data would silently
+        // restate every past sale under a rule that was never applied to it.
+        //
+        // `costAtSale` on each entry is the PER-UNIT landed cost of that lot;
+        // `cogs` below is the line's rollup (sum of quantity x its own cost).
+        //
+        // Written by routes/cashier.js /sale via utils/batchConsumption.js.
+        // Absent on every order created before this batch, and on every
+        // storefront/online order (that path is out of scope here) — which is
+        // exactly what costKnown:false represents.
+        batchConsumption: [{
+            medicineBatchId: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: 'MedicineBatch',
+            },
+            quantityConsumed: { type: Number, default: 0, min: 0 },
+            costAtSale: { type: Number, default: 0, min: 0 },
+        }],
+        cogs: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
+        // False means "we genuinely do not know what this cost" — stock that
+        // predates purchase-order tracking, or a snapshot still sitting in the
+        // PendingCostSnapshot retry queue. The profit report must surface this
+        // line's revenue under `unknownCostRevenue` rather than treat cogs 0
+        // as 100% margin. Defaulting to false is what makes every pre-existing
+        // order read correctly with no migration.
+        costKnown: {
+            type: Boolean,
+            default: false,
+        },
     }],
     prescriptionUrl: {
         type: String,
@@ -83,9 +150,44 @@ const orderSchema = new mongoose.Schema({
         type: Boolean,
         default: false,
     },
+    // What the customer actually pays / paid — net of any discount below.
+    // Unchanged in meaning for every order that carries no discount, which is
+    // every order created before this field's siblings existed, so the shift
+    // totals, branch revenue and CEO dashboards that sum this keep working
+    // untouched. On a discounted walk-in it is the money that came in, which
+    // is what those reports should show.
     totalAmount: {
         type: Number,
         required: true,
+        min: 0,
+    },
+
+    // ─── POS discount (cashier-applied, percentage only) ─────────────────────
+    // All three are additive with a 0 default, so no migration: an order
+    // written before this existed reads as subtotal 0 / no discount, and the
+    // receipt falls back to summing its own line items for the subtotal.
+    //
+    // Both the percentage and the resulting rupee amount are stored. The
+    // amount alone would leave "was this 10% of 550 or a flat 55?"
+    // unanswerable on a reprint, and the percentage alone would silently
+    // restate an old receipt if a price were ever corrected afterwards.
+    //
+    // routes/cashier.js /sale is the only writer: it recomputes discountAmount
+    // from its own server-side subtotal and never trusts a client figure.
+    subtotal: {
+        type: Number,
+        default: 0,
+        min: 0,
+    },
+    discountPercent: {
+        type: Number,
+        default: 0,
+        min: 0,
+        max: 100,
+    },
+    discountAmount: {
+        type: Number,
+        default: 0,
         min: 0,
     },
     paymentStatus: {

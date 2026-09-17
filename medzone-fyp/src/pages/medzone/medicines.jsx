@@ -4,6 +4,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
 import api from "../../services/api";
 import MedicineImage from "../../components/MedicineImage";
+import { getMedicineImage } from "../../utils/getMedicineImage";
 import medicineService from "../../services/medicine.service";
 import orderService from "../../services/order.service";
 import PrescriptionUpload from "../../components/medzone/PrescriptionUpload";
@@ -322,7 +323,7 @@ function Medicines() {
               <div className="user-medicine-card" key={med._id}>
                 {/* Image */}
                 <div className="med-card-image">
-                  <MedicineImage src={med.image} alt={med.name} />
+                  <MedicineImage src={getMedicineImage(med)} alt={med.name} />
                   {/* Badges */}
                   <div className="med-badges">
                     {isLowStock && !outOfStock && (

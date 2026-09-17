@@ -1,0 +1,226 @@
+/* POS receipt — preview modal + printable content. */
+
+.receipt-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1100;
+  padding: 16px;
+}
+
+.receipt-modal-content {
+  background: #fff;
+  border-radius: 14px;
+  width: 100%;
+  max-width: 480px;
+  max-height: 92vh;
+  overflow-y: auto;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
+  padding: 20px;
+  box-sizing: border-box;
+}
+
+.receipt-modal-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.receipt-modal-toolbar h3 {
+  margin: 0;
+  font-size: 1.1rem;
+  color: #111827;
+}
+
+.receipt-modal-close {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  cursor: pointer;
+  color: #6b7280;
+  line-height: 1;
+}
+
+.receipt-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+/* ── The receipt itself — styled to read like a real thermal-printer slip ── */
+.receipt {
+  font-family: 'Courier New', monospace;
+  font-size: 12.5px;
+  color: #111827;
+  border: 1px dashed #d1d5db;
+  border-radius: 6px;
+  padding: 16px;
+  background: #fff;
+}
+
+.receipt-header {
+  text-align: center;
+}
+
+.receipt-pharmacy-name {
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.5px;
+}
+
+.receipt-header-line {
+  font-size: 11.5px;
+  color: #374151;
+}
+
+.receipt-divider {
+  border-top: 1px dashed #9ca3af;
+  margin: 10px 0;
+}
+
+.receipt-meta {
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.receipt-kind {
+  text-align: center;
+  font-weight: 800;
+  letter-spacing: 1px;
+  margin-top: 8px;
+  padding: 4px;
+  border: 1px solid #111827;
+  border-radius: 4px;
+}
+
+.receipt-items {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.receipt-item-row td {
+  vertical-align: top;
+  padding: 5px 0;
+}
+
+.receipt-item-name {
+  font-weight: 700;
+}
+
+.receipt-item-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0;
+}
+
+.receipt-tag {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.receipt-tag-rx {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.receipt-tag-controlled {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.receipt-item-detail {
+  font-size: 11.5px;
+  color: #4b5563;
+}
+
+.receipt-item-total {
+  text-align: right;
+  font-weight: 700;
+  white-space: nowrap;
+  padding-left: 12px;
+}
+
+.receipt-totals {
+  font-size: 12.5px;
+}
+
+.receipt-total-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+
+.receipt-grand-total {
+  font-weight: 800;
+  font-size: 15px;
+  border-top: 1px solid #111827;
+  margin-top: 4px;
+  padding-top: 6px;
+}
+
+.receipt-payment {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.receipt-footer {
+  text-align: center;
+  font-size: 11px;
+  color: #4b5563;
+}
+
+.receipt-thanks {
+  margin-top: 6px;
+  font-weight: 700;
+  color: #111827;
+}
+
+/* ── Print: only the receipt itself, nothing else on the page ──
+   `#receipt-print` sits inside `.receipt-modal-overlay` >
+   `.receipt-modal-content`, both of which are ANCESTORS — display:none on an
+   ancestor would take the receipt down with it regardless of the receipt's
+   own visibility, and their fixed positioning / max-height / overflow would
+   still clip or reposition it even left at visibility:visible. So the
+   toolbar and action buttons are hidden directly, and the two wrapper layers
+   are reset to plain, unconstrained flow rather than hidden. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #receipt-print,
+  #receipt-print * {
+    visibility: visible;
+  }
+  .receipt-modal-overlay,
+  .receipt-modal-content {
+    position: static;
+    overflow: visible;
+    max-height: none;
+    background: none;
+    box-shadow: none;
+    padding: 0;
+  }
+  #receipt-print {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    border: none;
+  }
+  .receipt-modal-toolbar,
+  .receipt-modal-actions {
+    display: none;
+  }
+}

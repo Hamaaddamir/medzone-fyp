@@ -1,0 +1,130 @@
+/* Stock Adjustments. Layout primitives (pharmacist-container, page-header,
+   modal-*, form-group, form-row, btn-*) come from pharmacist.css. */
+
+.adj-subtitle {
+  margin: 4px 0 0;
+  color: #6b7280;
+  font-size: 0.9rem;
+}
+
+.adj-subtle {
+  color: #6b7280;
+  font-size: 0.78rem;
+  margin: 2px 0 0;
+}
+
+.adj-notice {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  padding: 10px 14px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  font-size: 0.92rem;
+}
+
+.adj-empty-icon {
+  font-size: 2rem;
+  margin-bottom: 8px;
+}
+
+/* Scrolls horizontally rather than squashing — eight columns, none of which
+   read sensibly truncated. */
+.adj-table-wrap {
+  overflow-x: auto;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.adj-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  min-width: 860px;
+}
+
+.adj-table th,
+.adj-table td {
+  padding: 11px 13px;
+  text-align: left;
+  border-bottom: 1px solid #f3f4f6;
+  vertical-align: top;
+}
+
+.adj-table th {
+  background: #f9fafb;
+  color: #374151;
+  font-weight: 700;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+.adj-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.adj-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.adj-reason {
+  max-width: 260px;
+  color: #4b5563;
+}
+
+.adj-pos { color: #059669; font-weight: 700; }
+.adj-neg { color: #b91c1c; font-weight: 700; }
+
+.adj-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+.adj-pill.type-damage { background: #fee2e2; color: #991b1b; }
+.adj-pill.type-expired { background: #fef3c7; color: #92400e; }
+.adj-pill.type-theft { background: #fecaca; color: #7f1d1d; }
+.adj-pill.type-returned_to_supplier { background: #dbeafe; color: #1e40af; }
+.adj-pill.type-correction { background: #d1fae5; color: #065f46; }
+
+/* Before/after preview inside the modal */
+.adj-preview {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-left: 4px solid #10b981;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.9rem;
+  color: #374151;
+}
+
+.adj-preview strong {
+  font-size: 1.15rem;
+  color: #111827;
+}
+
+.adj-preview.invalid {
+  border-left-color: #dc2626;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.adj-preview-error {
+  color: #b91c1c;
+  font-size: 0.82rem;
+  font-weight: 600;
+  margin-top: 2px;
+}

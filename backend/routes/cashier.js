@@ -3,10 +3,12 @@ import User from '../models/User.js';
 import Order from '../models/Order.js';
 import Medicine from '../models/Medicine.js';
 import Shift from '../models/Shift.js';
+import PendingCostSnapshot from '../models/PendingCostSnapshot.js';
 import { protect, cashierOnly } from '../middleware/auth.js';
 import { emitTo } from '../socket.js';
 import { notifyUser, notifyBranch } from '../utils/notify.js';
-import { isValidQuantity } from '../utils/orderFlow.js';
+import { buildStripLooseMongoUpdate, isValidStripLooseQty } from '../utils/stripLooseConversion.js';
+import { resolveBatchesForSale, commitBatchConsumption, cogsOf } from '../utils/batchConsumption.js';
 
 const router = express.Router();
 
@@ -134,6 +136,57 @@ const describeMismatch = (cartItems, orderItems, nameById) => {
 
 /**
  * @swagger
+ * /api/cashier/pharmacy-info:
+ *   get:
+ *     summary: Header details for the POS receipt (Cashier only)
+ *     description: >
+ *       A cashier's own User document has none of these fields populated —
+ *       pharmacyName/address/phone/licenseNumber are only required for the
+ *       'pharmacist' role. The receipt needs its manager's details, not its own.
+ *     tags: [Cashier]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: The cashier's branch/pharmacy details
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ */
+router.get('/pharmacy-info', protect, cashierOnly, async (req, res) => {
+    try {
+        const cashier = await User.findById(req.user.id);
+        const managerId = cashier?.parentId;
+        if (!managerId) {
+            return res.status(403).json({ success: false, message: 'Cashier has no assigned manager' });
+        }
+
+        const manager = await User.findById(managerId)
+            .select('pharmacyName branchName address phone licenseNumber');
+        if (!manager) {
+            return res.status(404).json({ success: false, message: 'Branch not found' });
+        }
+
+        res.json({
+            success: true,
+            data: {
+                pharmacyName: manager.pharmacyName || 'MedZone Pharmacy',
+                branchName: manager.branchName || '',
+                address: manager.address || '',
+                phone: manager.phone || '',
+                // Reused as the DRAP license number — it's the only license
+                // concept on the User model and is required for every pharmacist.
+                licenseNumber: manager.licenseNumber || '',
+            },
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to fetch pharmacy details' });
+    }
+});
+
+/**
+ * @swagger
  * /api/cashier/medicines:
  *   get:
  *     summary: Get medicines for the cashier's manager (Pharmacist branch)
@@ -158,8 +211,11 @@ router.get('/medicines', protect, cashierOnly, async (req, res) => {
             return res.status(403).json({ success: false, message: 'Cashier has no assigned manager' });
         }
 
+        // Batch A additions: unitsPerStrip/stripPrice/loosePrice/sellableLoose/
+        // stockInStrips/stockLoose drive the POS's two-tier quantity inputs.
         const medicines = await Medicine.find({ pharmacistId: managerId }).select(
-            '_id name genericName price stockQuantity manufacturer image'
+            '_id name genericName price stockQuantity manufacturer image ' +
+            'unitsPerStrip stripPrice loosePrice sellableLoose stockInStrips stockLoose rackLocation'
         );
 
         res.json({ success: true, count: medicines.length, data: medicines });
@@ -172,6 +228,15 @@ router.get('/medicines', protect, cashierOnly, async (req, res) => {
  * /api/cashier/sale:
  *   post:
  *     summary: Process a walk-in POS sale (Cashier only)
+ *     description: >
+ *       Batch A — two tiers only, Strip and Loose. Each item names how many
+ *       whole strips and how many loose units to sell; the server breaks a
+ *       strip to cover a loose shortfall automatically (never trusting the
+ *       frontend's own attempt at the same check) and refuses the sale with
+ *       a precise "available: X strips, Y loose" message if that still isn't
+ *       enough. stockQuantity is kept as a synced mirror on every deduction
+ *       so the storefront/CEO dashboards/low-stock alerts — none of which
+ *       this batch changes — keep reading an accurate number.
  *     tags: [Cashier]
  *     security:
  *       - bearerAuth: []
@@ -188,18 +253,16 @@ router.get('/medicines', protect, cashierOnly, async (req, res) => {
  *                   type: object
  *                   properties:
  *                     medicineId: { type: string }
- *                     quantity: { type: number }
- *                     unitPrice: { type: number }
+ *                     stripQty: { type: number, description: Whole strips (0 if none) }
+ *                     looseQty: { type: number, description: Loose units (0 if none, or if sellableLoose is false) }
  *               paymentMethod:
  *                 type: string
  *                 enum: ['cash', 'card']
- *               totalAmount:
- *                 type: number
  *     responses:
  *       201:
  *         description: Sale completed successfully
  *       409:
- *         description: Not enough stock for a medicine
+ *         description: Insufficient stock for a medicine, even after converting every available strip
  *       401:
  *         $ref: '#/components/responses/Unauthorized'
  */
@@ -210,13 +273,42 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
         if (!Array.isArray(items) || items.length === 0) {
             return res.status(400).json({ success: false, message: 'No items in sale' });
         }
+
+        // Cart-level discount. Validated HERE, before a single unit of stock
+        // moves, so a bad percentage is a plain 400 rather than something that
+        // has to be unwound after the fact. Absent/empty is 0, not an error —
+        // the field is optional at the till.
+        //
+        // The rupee amount is deliberately NOT taken from the body: it is
+        // recomputed further down from the server's own subtotal, which is
+        // itself derived from prices read out of the Medicine documents.
+        const discountPercent = req.body.discountPercent === undefined || req.body.discountPercent === null || req.body.discountPercent === ''
+            ? 0
+            : Number(req.body.discountPercent);
+        if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
+            return res.status(400).json({ success: false, message: 'Discount must be a percentage between 0 and 100' });
+        }
         if (items.some((i) => !i.medicineId)) {
             return res.status(400).json({ success: false, message: 'Every item must reference a medicine' });
         }
-        // A negative quantity would satisfy the `$gte` guard below trivially and
-        // then `$inc` the shelf count UPWARD, inventing stock out of nothing.
-        if (!items.every((i) => isValidQuantity(Number(i.quantity)))) {
-            return res.status(400).json({ success: false, message: 'Each quantity must be a whole number between 1 and 1000' });
+
+        // Normalise once so every branch below reads the same shape.
+        // stripQty/looseQty must each be a whole number, zero or more — a
+        // negative value would satisfy the stock check trivially and then
+        // increment the shelf count upward, inventing stock out of nothing,
+        // exactly the failure mode the old $gte guard existed to prevent.
+        const normalizedItems = items.map((i) => ({
+            medicineId: i.medicineId,
+            stripQty: Number(i.stripQty) || 0,
+            looseQty: Number(i.looseQty) || 0,
+        }));
+        for (const i of normalizedItems) {
+            if (!isValidStripLooseQty(i.stripQty) || !isValidStripLooseQty(i.looseQty)) {
+                return res.status(400).json({ success: false, message: 'Strip and loose quantities must be whole numbers, zero or more' });
+            }
+            if (i.stripQty === 0 && i.looseQty === 0) {
+                return res.status(400).json({ success: false, message: 'Every item needs at least one strip or loose unit' });
+            }
         }
 
         const cashier = await User.findById(req.user.id);
@@ -226,11 +318,49 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
             return res.status(403).json({ success: false, message: 'Cashier has no assigned manager' });
         }
 
-        // For building the order + error messages we need medicine names + prescription flag
-        const medicineInfoMap = new Map();
-        const medIds = items.map((i) => i.medicineId);
-        const foundMeds = await Medicine.find({ _id: { $in: medIds } }).select('_id name prescriptionRequired');
-        foundMeds.forEach((m) => medicineInfoMap.set(m._id.toString(), { name: m.name, prescriptionRequired: !!m.prescriptionRequired }));
+        // Full records up front. Needed here for: the sellableLoose guard and
+        // the base-unit cap below, and — for the assigned-order match path —
+        // deriving an equivalent flat quantity, since an online/pickup order's
+        // own items were priced through the single-quantity storefront path
+        // and know nothing about strips or loose units. Pricing for a sale
+        // that actually deducts stock is still taken from the freshly
+        // *updated* document inside the loop further down, never from here.
+        const medIds = normalizedItems.map((i) => i.medicineId);
+        const medsById = new Map(
+            (await Medicine.find({ _id: { $in: medIds } })
+                .select('_id name price prescriptionRequired isControlledDrug unitsPerStrip stripPrice loosePrice sellableLoose'))
+                .map((m) => [m._id.toString(), m])
+        );
+        const medicineInfoMap = new Map(
+            [...medsById].map(([id, m]) => [id, { name: m.name, prescriptionRequired: !!m.prescriptionRequired }])
+        );
+
+        for (const i of normalizedItems) {
+            const med = medsById.get(String(i.medicineId));
+            if (!med) {
+                return res.status(404).json({ success: false, message: 'One of the items in this sale no longer exists' });
+            }
+            // A malicious or stale client could send looseQty > 0 for a
+            // syrup/injection the POS never shows a loose input for at all.
+            if (i.looseQty > 0 && !med.sellableLoose) {
+                return res.status(400).json({ success: false, message: `${med.name} cannot be sold loose` });
+            }
+            // Mirrors the previous 1..1000 per-line cap, now applied to the
+            // combined quantity in the unit both tiers share.
+            const totalBaseUnits = i.stripQty * (med.unitsPerStrip || 1) + i.looseQty;
+            if (totalBaseUnits > 1000) {
+                return res.status(400).json({ success: false, message: `${med.name}: line total must be 1000 units or fewer` });
+            }
+        }
+
+        // Equivalent flat quantity, in base units, purely for matching against
+        // an assigned order's own items below. itemsExactlyMatch/describeMismatch
+        // are UNCHANGED — they still just compare a `quantity` field, exactly
+        // as they always have.
+        const matchableItems = normalizedItems.map((i) => {
+            const unitsPerStrip = medsById.get(String(i.medicineId))?.unitsPerStrip || 1;
+            return { medicineId: i.medicineId, quantity: i.stripQty * unitsPerStrip + i.looseQty };
+        });
 
         // ─── Preparing an assigned order? Then this basket IS that order. ───
         //
@@ -250,7 +380,7 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
         });
 
         if (inHand) {
-            if (!itemsExactlyMatch(items, inHand.items)) {
+            if (!itemsExactlyMatch(matchableItems, inHand.items)) {
                 // Name the medicines on BOTH sides, not just the ones in the cart —
                 // a missing item has no cart line to read a name from.
                 const nameById = new Map(medicineInfoMap);
@@ -268,10 +398,16 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
                     message: `This doesn't match order #${inHand.orderId} you're preparing. Check the items and quantities, then complete the sale again.`,
                     code: 'ORDER_MISMATCH',
                     orderId: inHand.orderId,
-                    mismatches: describeMismatch(items, inHand.items, flatNames),
+                    mismatches: describeMismatch(matchableItems, inHand.items, flatNames),
                 });
             }
 
+            // Note: a cart discount is ignored on this path, deliberately. This
+            // branch confirms a pick against an order that was already priced
+            // and (for a delivery) already paid at checkout; it creates no sale
+            // row, so there is nothing for a till-side discount to apply to.
+            // Discounting an online order belongs to the checkout flow, not the
+            // counter.
             await markOrderReady(inHand, req.user);
             const isPickup = inHand.orderType === 'pickup';
 
@@ -284,59 +420,166 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
                 orderStatus: inHand.orderStatus,
                 totalAmount: inHand.totalAmount,
                 items: inHand.items,
+                // Receipt's "[Rx VERIFIED]" tag hook — per line it also needs
+                // requiresPrescription, already present on each of inHand.items.
+                hasPrescription: !!inHand.hasPrescription,
                 message: isPickup
                     ? `Order #${inHand.orderId} checked and ready for pickup.`
                     : `Order #${inHand.orderId} checked and ready for the manager to dispatch.`,
             });
         }
 
-        // Atomically deduct stock for each item with a $gte guard (never read-then-write).
-        // Tracks what's been deducted so it can be restored if a later item in the
-        // same sale fails — the whole sale is rejected, not just the failing item.
+        // ─── Atomic per-item strip/loose deduction ───────────────────────────
+        // Each findOneAndUpdate is ONE atomic operation, not a read followed by
+        // a decision: buildStripLooseMongoUpdate re-derives the whole
+        // convert-then-check calculation from the document's OWN current
+        // fields inside the query/update itself, so there is no window for a
+        // second sale to interleave between "is there enough?" and "take it" —
+        // the same guarantee the old single $gte + $inc had, now covering a
+        // conditional (break-a-strip) update instead of a plain decrement.
         //
-        // The returned document is also the only source of the line price. Taking
-        // `unitPrice`/`totalAmount` from the request body let a cashier ring up a
-        // Rs 5000 basket as Rs 50 and keep the difference, and every downstream
-        // number — shift totals, branch revenue, top-employee rankings — inherited
-        // that figure with no way to detect it.
+        // Tracks what's been deducted so it can be restored if a later item in
+        // the same sale fails — the whole sale is rejected, not just the
+        // failing item. Undoing is a plain reversal regardless of whether some
+        // of the strips taken were broken for conversion: putting back exactly
+        // the strips and loose units this sale removed nets back to the exact
+        // pre-sale state either way.
         const updatedMedicines = [];
         const deductedItems = [];
         const restoreDeducted = async () => {
             for (const d of deductedItems) {
-                await Medicine.findByIdAndUpdate(d.medicineId, { $inc: { stockQuantity: d.quantity } });
+                await Medicine.findByIdAndUpdate(d.medicineId, {
+                    $inc: { stockInStrips: d.stripQty, stockLoose: d.looseQty, stockQuantity: d.baseUnits },
+                });
             }
         };
 
-        for (const item of items) {
-            const { medicineId } = item;
-            const quantity = Number(item.quantity);
+        for (const item of normalizedItems) {
+            const med = medsById.get(String(item.medicineId));
+            const { filterExpr, updatePipeline } = buildStripLooseMongoUpdate(item.stripQty, item.looseQty);
+
             const updated = await Medicine.findOneAndUpdate(
-                { _id: medicineId, pharmacistId: managerId, stockQuantity: { $gte: quantity } },
-                { $inc: { stockQuantity: -quantity } },
+                { _id: item.medicineId, pharmacistId: managerId, $expr: filterExpr },
+                updatePipeline,
                 { new: true }
             );
 
             if (!updated) {
                 await restoreDeducted();
+                // Re-read current stock for a precise, honest message — the
+                // pre-loop snapshot in `med` doesn't reflect the atomic update
+                // that just failed, and could be stale if an earlier line in
+                // THIS same sale already touched the same medicine.
+                const current = await Medicine.findById(item.medicineId).select('stockInStrips stockLoose');
                 return res.status(409).json({
                     success: false,
-                    message: `Not enough stock for ${medicineInfoMap.get(medicineId?.toString?.())?.name || 'this medicine'}`,
+                    message: `Insufficient stock for ${med?.name || 'this medicine'}. Available: ${current?.stockInStrips ?? 0} strips, ${current?.stockLoose ?? 0} loose.`,
+                    code: 'INSUFFICIENT_STOCK',
                 });
             }
-            deductedItems.push({ medicineId, quantity });
-            updatedMedicines.push(updated);
+
+            deductedItems.push({
+                medicineId: item.medicineId,
+                stripQty: item.stripQty,
+                looseQty: item.looseQty,
+                baseUnits: item.stripQty * (updated.unitsPerStrip || 1) + item.looseQty,
+            });
+            updatedMedicines.push({ updated, item });
         }
 
-        // Priced entirely from the documents just read, in the same order as `items`.
-        const saleLines = updatedMedicines.map((med, idx) => ({
-            medicineId: med._id,
-            name: med.name,
-            quantity: Number(items[idx].quantity),
-            unitPrice: med.price,
-            totalPrice: med.price * Number(items[idx].quantity),
-            requiresPrescription: !!med.prescriptionRequired,
-        }));
-        const totalAmount = saleLines.reduce((sum, line) => sum + line.totalPrice, 0);
+        // Priced entirely from the documents just updated, never from the
+        // client. stripPrice is null on a medicine nobody has opened the
+        // updated Add/Edit form for yet; fall back to the legacy `price` so an
+        // unconfigured medicine still sells for the same amount it always did
+        // (mirrors scripts/migrateLooseStripStock.js's own backfill rule).
+        // ─── Batch B2 — cost of goods sold, per line ─────────────────────────
+        // Which lots each line drew from, and at what cost, frozen now.
+        //
+        // NOTHING HERE MAY FAIL THE SALE. A customer is at the counter and the
+        // stock has already been deducted; refusing the sale because a cost
+        // ledger write failed would be the wrong trade every time. So each
+        // line is wrapped individually: on failure the line is recorded
+        // cost-unknown and the work is parked in PendingCostSnapshot, which
+        // utils/costSnapshotRetry.js drains on startup and every five minutes.
+        // Until it succeeds that line's revenue shows under the profit
+        // dashboard's `unknownCostRevenue`, never as free margin.
+        //
+        // Batches are counted in STRIPS (a goods receipt arrives as sealed
+        // strips — see routes/purchases.js), so only stripQty draws off a lot.
+        // Loose units sold from a broken strip are already paid for by the
+        // strip that was broken, and charging them again would double-count.
+        const costByMedicine = new Map();
+        const pendingSnapshots = [];
+        for (const { updated, item } of updatedMedicines) {
+            const key = String(updated._id);
+            try {
+                const { consumption, shortfall } = await resolveBatchesForSale({
+                    medicineId: updated._id,
+                    pharmacistId: managerId,
+                    quantity: item.stripQty,
+                });
+                await commitBatchConsumption(consumption);
+                costByMedicine.set(key, {
+                    batchConsumption: consumption,
+                    cogs: cogsOf(consumption),
+                    // Known only when every strip sold is backed by a lot. A
+                    // partially-covered line would otherwise report the cost of
+                    // two strips against the revenue of five.
+                    costKnown: item.stripQty > 0 && shortfall === 0,
+                });
+            } catch (costError) {
+                costByMedicine.set(key, { batchConsumption: [], cogs: 0, costKnown: false });
+                // medicineBatchId null — the lot was never chosen, so the retry
+                // worker resolves it from scratch rather than replaying a
+                // decision that was never made.
+                pendingSnapshots.push({
+                    medicineId: updated._id,
+                    medicineBatchId: null,
+                    quantityConsumed: item.stripQty,
+                    costAtSale: 0,
+                    lastError: String(costError?.message || costError).slice(0, 300),
+                });
+            }
+        }
+
+        // Priced entirely from the documents just updated, never from the
+        // client. stripPrice is null on a medicine nobody has opened the
+        // updated Add/Edit form for yet; fall back to the legacy `price` so an
+        // unconfigured medicine still sells for the same amount it always did
+        // (mirrors scripts/migrateLooseStripStock.js's own backfill rule).
+        const saleLines = updatedMedicines.map(({ updated, item }) => {
+            const stripPriceEffective = updated.stripPrice ?? updated.price ?? 0;
+            const loosePriceEffective = updated.loosePrice ?? 0;
+            const totalPrice = item.stripQty * stripPriceEffective + item.looseQty * loosePriceEffective;
+            const quantity = item.stripQty * (updated.unitsPerStrip || 1) + item.looseQty;
+            const cost = costByMedicine.get(String(updated._id)) || { batchConsumption: [], cogs: 0, costKnown: false };
+            return {
+                medicineId: updated._id,
+                name: updated.name,
+                // Kept for every existing reader that sums order.items[].quantity/
+                // unitPrice (shift totals, branch revenue, top-employee ranks) —
+                // quantity is the total in base units, unitPrice its blended average.
+                quantity,
+                unitPrice: quantity > 0 ? totalPrice / quantity : 0,
+                totalPrice,
+                requiresPrescription: !!updated.prescriptionRequired,
+                isControlledDrug: !!updated.isControlledDrug,
+                stripQty: item.stripQty,
+                looseQty: item.looseQty,
+                batchConsumption: cost.batchConsumption,
+                cogs: cost.cogs,
+                costKnown: cost.costKnown,
+            };
+        });
+        // Subtotal from the freshly-updated Medicine documents, then the
+        // discount recomputed from it — never the client's arithmetic.
+        // Rounded to the paisa so the stored figures and the printed receipt
+        // cannot disagree in the last digit (10% of 550.10 is otherwise
+        // 55.010000000000005).
+        const round2 = (n) => Math.round(n * 100) / 100;
+        const subtotal = round2(saleLines.reduce((sum, line) => sum + line.totalPrice, 0));
+        const discountAmount = round2((subtotal * discountPercent) / 100);
+        const totalAmount = round2(subtotal - discountAmount);
 
         // All stock deductions succeeded → create the walk-in order.
         // No prescription upload is required for cashier/walk-in sales — the
@@ -351,6 +594,9 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
                 customerId: null, // walk-in has no registered customer
                 customerName: 'Walk-in Customer',
                 items: saleLines,
+                subtotal,
+                discountPercent,
+                discountAmount,
                 totalAmount,
                 paymentMethod: paymentMethod === 'card' ? 'card' : 'cash',
                 paymentStatus: 'Paid',
@@ -363,16 +609,30 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
             throw createError;
         }
 
+        // Park any cost snapshot that failed above, now that there is an
+        // orderId to attach it to. Guarded for the same reason as the socket
+        // emit below: the sale is already committed, so a failure to queue
+        // must not turn a completed walk-in into a 500 that makes the cashier
+        // ring it up twice. Worst case the line simply stays cost-unknown.
+        if (pendingSnapshots.length > 0) {
+            try {
+                await PendingCostSnapshot.insertMany(
+                    pendingSnapshots.map((s) => ({ ...s, orderId: order._id, failedAt: new Date() }))
+                );
+            } catch { /* the line is already flagged costKnown:false */ }
+        }
+
         // Emit real-time inventory update for EACH item sold.
         //
         // Guarded: the sale is already committed and the stock already deducted
         // by this point, so a socket-layer failure must not turn a completed
         // walk-in into a 500 that makes the cashier ring it up twice.
-        updatedMedicines.forEach((med, idx) => {
-            const item = items[idx];
+        updatedMedicines.forEach(({ updated, item }) => {
             emitTo(`pharmacy_${managerId}`, 'inventory_update', {
                 medicineId: item.medicineId,
-                newStock: med.stockQuantity,
+                newStock: updated.stockQuantity,
+                newStockInStrips: updated.stockInStrips,
+                newStockLoose: updated.stockLoose,
                 updatedBy: req.user.name,
                 type: 'sale',
             });
@@ -384,8 +644,21 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
         res.status(201).json({
             success: true,
             orderId: order._id,
+            orderIdDisplay: order.orderId,
+            orderType: order.orderType,
+            // The receipt prints these rather than re-deriving them, so a
+            // disagreement between till and server shows up as a wrong
+            // receipt to question, not a silently plausible one.
+            subtotal,
+            discountPercent,
+            discountAmount,
             totalAmount,
             items: saleLines,
+            // Always false for a walk-in — no digital prescription record
+            // exists for one; the pharmacy staff verifies it in person. Echoed
+            // anyway so the receipt's Rx-tag hook reads the same field on
+            // every response shape rather than special-casing walk-ins.
+            hasPrescription: !!order.hasPrescription,
             message: 'Sale completed',
         });
     } catch (error) {

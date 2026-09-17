@@ -20,6 +20,14 @@ MedZone is a full-stack pharmacy platform that connects customers, pharmacists, 
 - Printable sale receipts and cashier sales/order history.
 - Preparation and ready-status handling for orders assigned to a cashier.
 
+### Inventory, Procurement, and Profitability
+
+- Batch-level inventory with purchase costs, expiry data, quantity tracking, and sale-time cost snapshots.
+- Supplier records, purchase orders, goods receiving, and stock-adjustment workflows.
+- Master medicine catalogue search with category mapping and pharmacy-specific medicine creation.
+- POS support for loose and strip quantities, discounts, missed-sale logging, and printable receipts.
+- Profit dashboards, trend reporting, branch comparisons, and inventory analytics for pharmacy management.
+
 ### Customer and Administration Improvements
 
 - Customer medicine browsing, pharmacy discovery, prescription upload, checkout, payment status screens, and order tracking.
