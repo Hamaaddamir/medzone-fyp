@@ -215,7 +215,7 @@ function Emergency() {
             const isLowStock = med.stockQuantity <= 2;
             const outOfStock = med.stockQuantity === 0;
             return (
-              <div className="emergency-card" key={med._id}>
+              <div className="user-medicine-card emergency-card" key={med._id}>
                 <span className="emergency-badge-priority">🚨 Priority</span>
                 <div className="med-card-image">
                   <MedicineImage src={getMedicineImage(med)} alt={med.name} />
@@ -241,15 +241,13 @@ function Emergency() {
                     </span>
                   </div>
                   <div className="med-card-order-row">
-                    <div className="qty-controls">
-                      <UnitQty
-                        medicine={med}
-                        value={qtyOf(med._id)}
-                        onChange={(next) => setQty(med._id, next)}
-                        disabled={outOfStock}
-                        compact
-                      />
-                    </div>
+                    <UnitQty
+                      medicine={med}
+                      value={qtyOf(med._id)}
+                      onChange={(next) => setQty(med._id, next)}
+                      disabled={outOfStock}
+                      compact
+                    />
                     <button className="btn-add-to-order" disabled={outOfStock} onClick={() => openOrderModal(med)}>
                       {outOfStock ? "Out of Stock" : "🚨 Order Now"}
                     </button>
