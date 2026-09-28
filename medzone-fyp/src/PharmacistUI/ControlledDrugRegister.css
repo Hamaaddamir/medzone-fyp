@@ -1,0 +1,222 @@
+/* Controlled Drug Register — DRAP audit view.
+   Layout primitives come from pharmacist.css. */
+
+.cdr-subtitle {
+  margin: 4px 0 0;
+  color: #6b7280;
+  font-size: 0.9rem;
+}
+
+.cdr-subtle {
+  color: #6b7280;
+  font-size: 0.76rem;
+  margin: 2px 0 0;
+}
+
+.cdr-empty-icon {
+  font-size: 2rem;
+  margin-bottom: 8px;
+}
+
+/* ── Filters ── */
+.cdr-filters {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 18px;
+}
+
+.cdr-filter-quick {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.cdr-filter-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.cdr-filter-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 150px;
+}
+
+.cdr-filter-row label span {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  font-weight: 700;
+  color: #6b7280;
+}
+
+.cdr-filter-row input,
+.cdr-filter-row select {
+  padding: 8px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-family: inherit;
+}
+
+.cdr-filter-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-xs {
+  padding: 8px 14px;
+  font-size: 0.85rem;
+}
+
+/* ── Table ── */
+.cdr-table-wrap {
+  overflow-x: auto;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.cdr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+  min-width: 980px;
+}
+
+.cdr-table th,
+.cdr-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid #f3f4f6;
+  vertical-align: top;
+}
+
+.cdr-table th {
+  background: #f9fafb;
+  color: #374151;
+  font-weight: 700;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+.cdr-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.cdr-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Monospace so a column of CNICs can be scanned down and compared digit by
+   digit, which is what an audit actually involves. */
+.cdr-cnic {
+  font-family: 'Courier New', monospace;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ── Print / Save-as-PDF ──
+   Only shown on paper. On screen these are hidden; the header identifies the
+   pharmacy and period, and the footer gives the pharmacist somewhere to sign,
+   both of which a DRAP printout needs and a web page does not. */
+.cdr-print-header,
+.cdr-print-footer {
+  display: none;
+}
+
+@media print {
+  /* Strip the app chrome — nav, banners, buttons — so the printed page is the
+     register and nothing else. */
+  .cdr-no-print,
+  .pharmacist-nav-wrapper,
+  .verification-banner,
+  header,
+  nav {
+    display: none !important;
+  }
+
+  .pharmacist-container {
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #fff !important;
+  }
+
+  .cdr-print-header {
+    display: block;
+    text-align: center;
+    margin-bottom: 14px;
+    font-size: 11px;
+    color: #111827;
+  }
+
+  .cdr-print-header h2 {
+    margin: 0 0 4px;
+    font-size: 16px;
+    letter-spacing: 0.5px;
+  }
+
+  .cdr-print-footer {
+    display: block;
+    margin-top: 28px;
+    font-size: 11px;
+    color: #111827;
+  }
+
+  /* The wrapper's scroll and border are screen affordances; on paper they clip
+     the table instead. */
+  .cdr-table-wrap {
+    overflow: visible !important;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+
+  .cdr-table {
+    min-width: 0 !important;
+    width: 100% !important;
+    font-size: 9.5px;
+  }
+
+  .cdr-table th,
+  .cdr-table td {
+    padding: 4px 6px;
+    border-bottom: 1px solid #d1d5db;
+  }
+
+  .cdr-table th {
+    background: #f3f4f6 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Repeat the column headers on every printed page — a multi-page register
+     whose later pages have unlabelled columns is unreadable. */
+  .cdr-table thead {
+    display: table-header-group;
+  }
+
+  .cdr-table tr {
+    page-break-inside: avoid;
+  }
+
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+}
+
+@media (max-width: 640px) {
+  .cdr-filter-row label {
+    min-width: 100%;
+  }
+}

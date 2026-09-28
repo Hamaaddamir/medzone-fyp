@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import purchaseService from '../services/purchase.service';
 import medicineService from '../services/medicine.service';
 import missedSaleService from '../services/missedSale.service';
+import { purchaseLevels, findLevel, formatStock } from '../utils/packLevels';
 import './pharmacist.css';
 import './Purchases.css';
 
@@ -28,7 +29,19 @@ const MISSED_REASONS = {
 };
 
 const blankSupplier = { name: '', phone: '', email: '', address: '', creditLimit: '', paymentTerms: '30' };
-const blankPoLine = { medicineId: '', medicineName: '', genericName: '', quantityOrdered: '', unitCost: '', discountPercent: '0', freightCost: '0' };
+const blankPoLine = {
+  medicineId: '', medicineName: '', genericName: '', quantityOrdered: '', unitCost: '',
+  discountPercent: '0', freightCost: '0',
+  // Batch F2 — which of the medicine's own units this line is raised in
+  // (Box, Strip, ...). 'Strip' is the sensible default for a line not yet
+  // linked to a medicine, matching a legacy PO line's meaning exactly.
+  unit: 'Strip', factorFromBase: 1,
+  // Add-form-simplification pass — the customer-facing selling price for a
+  // unit being configured for the FIRST time on this PO (a Box nobody has
+  // ordered before). Blank/unused once that unit already exists on the
+  // medicine's own packLevels; see the "how are you ordering this" section.
+  sellPrice: '',
+};
 
 function Purchases() {
   const [activeTab, setActiveTab] = useState('suppliers');
@@ -144,13 +157,36 @@ function Purchases() {
     }));
   };
 
-  // Picking an inventory medicine fills the name snapshot from the real record;
-  // choosing "not in inventory" clears the link and lets the name be typed.
+  // Picking an inventory medicine fills the name snapshot from the real
+  // record, AND defaults the unit to that medicine's own purchase level
+  // (usually Box or Strip) — choosing "not in inventory" clears both and
+  // lets the name and unit be typed/picked by hand.
   const pickLineMedicine = (idx, medicineId) => {
     const med = medicines.find((m) => String(m._id) === medicineId);
-    setLine(idx, med
-      ? { medicineId, medicineName: med.name, genericName: med.genericName || '' }
-      : { medicineId: '', medicineName: '', genericName: '' });
+    if (!med) {
+      setLine(idx, { medicineId: '', medicineName: '', genericName: '', unit: 'Strip', factorFromBase: 1, sellPrice: '' });
+      return;
+    }
+    const level = purchaseLevels(med)[0];
+    setLine(idx, {
+      medicineId,
+      medicineName: med.name,
+      genericName: med.genericName || '',
+      unit: level?.unitName || 'Strip',
+      factorFromBase: level?.factorFromBase || 1,
+      sellPrice: '',
+    });
+  };
+
+  // A new purchase unit for THIS medicine — one that doesn't already appear
+  // on its own packLevels. Only meaningful for a linked line: an unlinked
+  // one has no packLevels to compare against and is always "new" by
+  // definition (it becomes a real medicine, with real packLevels, only once
+  // received — see routes/purchases.js /receive's UNLINKED_ITEM path).
+  const isNewUnitFor = (line) => {
+    if (!line.medicineId) return true;
+    const med = medicines.find((m) => String(m._id) === line.medicineId);
+    return !findLevel(med, line.unit);
   };
 
   const submitPo = async (e) => {
@@ -171,6 +207,15 @@ function Purchases() {
           unitCost: Number(l.unitCost) || 0,
           discountPercent: Number(l.discountPercent) || 0,
           freightCost: Number(l.freightCost) || 0,
+          // Batch F2 — the unit this line is raised in. For a linked
+          // medicine ordering in a unit it already has, the server re-derives
+          // factorFromBase from the medicine's own packLevels; for an
+          // unlinked line, or a linked one configuring a brand-new unit, it
+          // takes factorFromBase (and, for a linked new unit, sellPrice) as
+          // entered instead.
+          unit: l.unit.trim() || 'Strip',
+          factorFromBase: Number(l.factorFromBase) || 1,
+          ...(l.sellPrice !== '' ? { sellPrice: Number(l.sellPrice) } : {}),
         })),
       };
       const res = await purchaseService.createPurchaseOrder(payload);
@@ -710,7 +755,7 @@ function Purchases() {
                   </div>
                   <div className="form-row">
                     <div className="form-group">
-                      <label htmlFor={`line-qty-${idx}`}>Strips Ordered *</label>
+                      <label htmlFor={`line-qty-${idx}`}>Quantity Ordered *</label>
                       <input
                         id={`line-qty-${idx}`}
                         type="number"
@@ -720,6 +765,104 @@ function Purchases() {
                         value={line.quantityOrdered}
                         onChange={(e) => setLine(idx, { quantityOrdered: e.target.value })}
                       />
+                    </div>
+                    <div className="form-group">
+                      <label htmlFor={`line-unit-${idx}`}>
+                        {line.medicineId ? 'Unit *' : 'How are you ordering this? *'}
+                      </label>
+                      {line.medicineId ? (
+                        // Linked to inventory: that medicine's own purchasable
+                        // levels (usually Box or Strip) are offered, pre-filled
+                        // from packLevels — plus the escape hatch for a unit
+                        // this medicine has never been ordered in before.
+                        <select
+                          id={`line-unit-${idx}`}
+                          value={isNewUnitFor(line) ? '' : line.unit}
+                          onChange={(e) => {
+                            if (e.target.value === '') {
+                              setLine(idx, { unit: '', factorFromBase: '', sellPrice: '' });
+                              return;
+                            }
+                            const med = medicines.find((m) => String(m._id) === line.medicineId);
+                            const level = findLevel(med, e.target.value);
+                            setLine(idx, { unit: e.target.value, factorFromBase: level?.factorFromBase || 1, sellPrice: '' });
+                          }}
+                        >
+                          {purchaseLevels(medicines.find((m) => String(m._id) === line.medicineId)).map((l) => (
+                            <option key={l.unitName} value={l.unitName}>{l.unitName}</option>
+                          ))}
+                          <option value="">+ Add a new unit…</option>
+                        </select>
+                      ) : (
+                        // Not yet in inventory: no catalogue data exists to
+                        // check against, so the unit and its conversion
+                        // factor are entered by hand.
+                        <div className="purchases-unit-manual">
+                          <input
+                            id={`line-unit-${idx}`}
+                            type="text"
+                            required
+                            value={line.unit}
+                            onChange={(e) => setLine(idx, { unit: e.target.value })}
+                            placeholder="e.g. Box"
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            required
+                            title="How many base units make up one of this unit"
+                            value={line.factorFromBase}
+                            onChange={(e) => setLine(idx, { factorFromBase: e.target.value })}
+                            placeholder="factor"
+                          />
+                        </div>
+                      )}
+
+                      {/* Only appears the FIRST time this unit is configured
+                          for this medicine — an existing unit already has a
+                          selling price on file and this never overwrites it.
+                          Deliberately separate from Unit Cost below: that is
+                          what the SUPPLIER charges; this is what the pharmacy
+                          charges its own customers. */}
+                      {line.medicineId && isNewUnitFor(line) && (
+                        <div className="purchases-unit-manual purchases-new-unit-name">
+                          <input
+                            type="text"
+                            required
+                            value={line.unit}
+                            onChange={(e) => setLine(idx, { unit: e.target.value })}
+                            placeholder="e.g. Box"
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            required
+                            title={`How many ${medicines.find((m) => String(m._id) === line.medicineId)?.baseUnit || 'base units'} = 1 ${line.unit || 'unit'}`}
+                            value={line.factorFromBase}
+                            onChange={(e) => setLine(idx, { factorFromBase: e.target.value })}
+                            placeholder="e.g. 60"
+                          />
+                        </div>
+                      )}
+                      {line.medicineId && isNewUnitFor(line) && (
+                        <div className="form-group purchases-sell-price">
+                          <label htmlFor={`line-sellprice-${idx}`}>
+                            Sell price per {line.unit || 'unit'} (what you charge customers) *
+                          </label>
+                          <input
+                            id={`line-sellprice-${idx}`}
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            required
+                            value={line.sellPrice}
+                            onChange={(e) => setLine(idx, { sellPrice: e.target.value })}
+                            placeholder="0.00"
+                          />
+                        </div>
+                      )}
                     </div>
                     <div className="form-group">
                       <label htmlFor={`line-cost-${idx}`}>Unit Cost (Rs) *</label>
@@ -840,18 +983,21 @@ function Purchases() {
                         {!item.medicineId && <span className="purchases-pill muted">Not linked</span>}
                         {item.genericName && <div className="purchases-subtle">{item.genericName}</div>}
                       </td>
-                      <td className="num">{item.quantityOrdered}</td>
+                      <td className="num">{item.quantityOrdered} {item.unit || 'Strip'}</td>
                       <td className="num">
-                        {item.quantityReceived}
+                        {item.quantityReceived} {item.unit || 'Strip'}
                         {outstandingOf(item) > 0 && item.quantityReceived > 0 && (
                           <div className="purchases-subtle">{outstandingOf(item)} outstanding</div>
                         )}
                       </td>
                       <td className="num">
-                        {money(item.unitCost)}
+                        {money(item.unitCost)}/{item.unit || 'Strip'}
                         {item.discountPercent > 0 && <div className="purchases-subtle">-{item.discountPercent}%</div>}
                       </td>
-                      <td className="num">{item.landedCostPerUnit != null ? money(item.landedCostPerUnit) : '—'}</td>
+                      {/* landedCostPerUnit is BASE units now (Batch F2) — a
+                          Box line's per-Box unitCost lands here as a much
+                          smaller per-base-unit figure, which is expected. */}
+                      <td className="num">{item.landedCostPerUnit != null ? `${money(item.landedCostPerUnit)}/base unit` : '—'}</td>
                       <td>
                         {(item.batches || []).length === 0 ? (
                           <span className="purchases-subtle">—</span>
@@ -928,7 +1074,11 @@ function Purchases() {
 
                       <div className="form-row">
                         <div className="form-group">
-                          <label htmlFor={`rec-qty-${item._id}`}>Strips Received</label>
+                          {/* item.unit is what this line was raised in
+                              (usually Box or Strip) — the server converts
+                              this quantity to base units via that line's own
+                              factorFromBase before it lands on the batch. */}
+                          <label htmlFor={`rec-qty-${item._id}`}>{item.unit || 'Strip'}s Received</label>
                           <input
                             id={`rec-qty-${item._id}`}
                             type="number"

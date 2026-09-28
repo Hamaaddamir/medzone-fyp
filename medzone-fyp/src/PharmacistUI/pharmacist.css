@@ -412,6 +412,44 @@ body {
   transition: background-color var(--transition-base);
 }
 
+/* Shared across pharmacist pages (Profit & Cost, Purchases, etc.) — used
+   directly, not via a page-local class, so it belongs here rather than in
+   any one page's stylesheet. */
+.error-message {
+  background: #fee2e2;
+  border: 1px solid #ef4444;
+  color: #991b1b;
+  padding: 10px 14px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  font-size: 0.9rem;
+}
+
+.empty-state {
+  text-align: center;
+  color: var(--text-secondary);
+  padding: 32px 16px;
+  font-size: 0.9rem;
+}
+
+.btn-xs {
+  padding: 5px 10px;
+  font-size: 0.8rem;
+}
+
+/* Batch G2 — the "Import your inventory" onboarding nudge, inside
+   .verification-banner on Medicines.jsx. */
+.bulk-import-nudge-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: inherit;
+}
+
 .btn-danger:hover {
   background: #dc2626;
 }
@@ -553,6 +591,7 @@ body {
 }
 
 .medicine-card {
+  position: relative;
   background: var(--white);
   border-radius: 12px;
   overflow: hidden;
@@ -566,6 +605,86 @@ body {
 .medicine-card:hover {
   transform: translateY(-4px);
   box-shadow: var(--shadow-md);
+}
+
+.medicine-card-selected {
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35);
+}
+
+/* ── Bulk delete (Manage Medicines) ── */
+.medicine-select-checkbox {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+}
+
+.medicine-select-checkbox input {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+}
+
+.bulk-select-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.bulk-select-clear {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.bulk-select-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 900;
+  background: var(--white);
+  border-top: 1px solid var(--border-color);
+  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.08);
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bulk-select-bar-text {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.bulk-select-bar-actions {
+  display: flex;
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .bulk-select-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 .medicine-image {
@@ -1626,4 +1745,262 @@ body {
     font-size: 1.35rem;
     letter-spacing: 0.28em;
     font-variant-numeric: tabular-nums;
+}
+
+/* ── Batch E1 — outstanding udhaar dashboard widget ── */
+.dashboard-card.udhaar-card {
+  border-left: 4px solid #10b981;
+}
+
+/* Amber past Rs 50,000, red past Rs 100,000 — identical thresholds to the
+   Customers page, so a manager never sees two different verdicts. */
+.dashboard-card.udhaar-card.warn {
+  border-left-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.dashboard-card.udhaar-card.danger {
+  border-left-color: #dc2626;
+  background: #fef2f2;
+}
+
+.udhaar-amount {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #111827;
+  margin: 4px 0 2px;
+}
+
+.udhaar-card.warn .udhaar-amount { color: #92400e; }
+.udhaar-card.danger .udhaar-amount { color: #b91c1c; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Medicine form — simplified pricing
+   One price is typed; the per-tablet figure is shown, not asked for.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.med-price-derived {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 8px;
+    padding: 0.65rem 0.9rem;
+    margin-bottom: 1rem;
+}
+
+.med-price-derived-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #166534;
+}
+
+.med-price-derived-value {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #15803d;
+    font-variant-numeric: tabular-nums;
+}
+
+.med-price-derived-note {
+    font-size: 0.78rem;
+    color: #6b7280;
+    margin-left: auto;
+}
+
+.med-advanced-toggle {
+    background: none;
+    border: none;
+    padding: 0;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #2563eb;
+    cursor: pointer;
+    text-decoration: underline;
+}
+
+.med-advanced-toggle:hover {
+    color: #1d4ed8;
+}
+
+.med-advanced-panel {
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 0.85rem 0.9rem 0.25rem;
+    margin-bottom: 1rem;
+    background: #fafafa;
+}
+
+.med-advanced-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.6rem;
+}
+
+.med-advanced-head > span {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #6b7280;
+}
+
+@media (max-width: 600px) {
+    .med-price-derived-note {
+        margin-left: 0;
+        width: 100%;
+    }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Medicine form — MedZone salt dictionary
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.salt-match {
+    display: block;
+    margin-top: 4px;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.salt-match.found { color: #047857; }
+.salt-match.missing { color: #6b7280; font-weight: 500; }
+
+.salt-autofill-note {
+    display: block;
+    margin-top: 4px;
+    font-size: 0.8rem;
+    color: #1d4ed8;
+}
+
+/* Read-only reference: visibly different from the editable fields above it. */
+.salt-reference {
+    border: 1px solid #dbeafe;
+    background: #f8fafc;
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    margin-bottom: 1rem;
+    font-size: 0.85rem;
+    color: #374151;
+}
+
+.salt-reference-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.6rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.salt-reference-head > span:first-child {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #6b7280;
+}
+
+.salt-reference-salt {
+    font-weight: 600;
+    color: #1f2937;
+}
+
+.salt-reference-block + .salt-reference-block {
+    margin-top: 0.6rem;
+}
+
+.salt-reference-block h4 {
+    margin: 0 0 0.25rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #4b5563;
+}
+
+.salt-reference-block ul {
+    margin: 0;
+    padding-left: 1.1rem;
+}
+
+.salt-reference-block li { margin: 0.1rem 0; }
+.salt-reference-block p { margin: 0; }
+
+/* The confirmation sits above the edit modal. */
+.salt-confirm-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    z-index: 3000;
+}
+
+.salt-confirm {
+    background: #fff;
+    border-radius: 12px;
+    padding: 1.25rem 1.4rem;
+    width: 100%;
+    max-width: 420px;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+}
+
+.salt-confirm h3 {
+    margin: 0 0 0.5rem;
+    font-size: 1.05rem;
+}
+
+.salt-confirm p {
+    margin: 0 0 1rem;
+    color: #374151;
+    line-height: 1.5;
+}
+
+.salt-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.6rem;
+}
+
+/* Batch F1 — a repeatable "larger unit" row on the Add Medicine form. Uses
+   the form's own row/group layout; only the grouping of the two checkboxes
+   and the remove button needs anything of its own. */
+.medicine-pack-level {
+    align-items: flex-start;
+    padding: 12px;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    background: #f9fafb;
+    margin-bottom: 10px;
+}
+
+.medicine-pack-level-flags {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    justify-content: flex-end;
+}
+
+.medicine-pack-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    color: #374151;
+    font-weight: 500;
+}
+
+.medicine-pack-check input {
+    width: auto;
+    margin: 0;
+}
+
+.medicine-add-level {
+    margin-bottom: 14px;
 }

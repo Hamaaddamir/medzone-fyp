@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import api from "../services/api";
 import employeeService from "../services/employee.service";
+import customerService from "../services/customer.service";
 import { useAuth } from "../context/AuthContext";
 import "./pharmacist.css";
 
@@ -14,6 +15,8 @@ function Dashboard() {
   const [expiryCount, setExpiryCount] = useState(0);
   const [expiryLoading, setExpiryLoading] = useState(true);
   const [pendingOrders, setPendingOrders] = useState(0);
+  // Batch E1 — total money owed to this pharmacy on udhaar.
+  const [outstandingUdhaar, setOutstandingUdhaar] = useState(0);
 
   useEffect(() => {
     const fetchLeaderboard = async () => {
@@ -86,6 +89,19 @@ function Dashboard() {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    customerService.list()
+      .then((res) => { if (active) setOutstandingUdhaar(res?.totalOutstanding || 0); })
+      // Non-fatal: the card simply reads Rs 0 rather than taking the page down.
+      .catch(() => { if (active) setOutstandingUdhaar(0); });
+    return () => { active = false; };
+  }, []);
+
+  // Thresholds match the Customers page exactly, so the two can never disagree
+  // about whether the pharmacy is in trouble.
+  const udhaarTone = outstandingUdhaar > 100000 ? 'danger' : outstandingUdhaar > 50000 ? 'warn' : '';
+
   const activeCashierCount = cashiers.filter((c) => c.isActive !== false).length;
   const hasCashiers = cashiers.length > 0;
   const allActive = hasCashiers && activeCashierCount === cashiers.length;
@@ -107,6 +123,24 @@ function Dashboard() {
         <h2>Dashboard</h2>
 
         <div className="dashboard-grid">
+          {/* Batch E1 — outstanding udhaar. Click-through lands on the
+              customers page already filtered to people who owe money, which is
+              the only list worth opening from here. */}
+          <Link to="/pharmacist/customers?owing=true" className={`dashboard-card udhaar-card ${udhaarTone}`}>
+            <div className="card-icon">📒</div>
+            <h3>Total Outstanding Udhaar</h3>
+            <div className="udhaar-amount">
+              Rs {Number(outstandingUdhaar).toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+            <p>
+              {udhaarTone === 'danger'
+                ? 'Well above a comfortable level — chase collections.'
+                : udhaarTone === 'warn'
+                  ? 'Creeping up. Worth reviewing who owes what.'
+                  : 'Money customers owe the pharmacy'}
+            </p>
+          </Link>
+
           <Link to="/pharmacist/medicines" className="dashboard-card">
             <div className="card-icon">💊</div>
             <h3>Medicines</h3>

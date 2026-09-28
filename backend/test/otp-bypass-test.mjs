@@ -59,9 +59,11 @@ const manager = await User.create({
 
 const expiry = new Date();
 expiry.setFullYear(expiry.getFullYear() + 2);
+// Batch F1 — a NEW medicine must declare a base unit (Medicine.js's
+// pre('validate') hook), unrelated to what this suite actually tests.
 const medicine = await Medicine.create({
     name: 'OTP Tablet', price: 500, stockQuantity: 100, category: 'Other',
-    expiryDate: expiry, pharmacistId: manager._id,
+    expiryDate: expiry, pharmacistId: manager._id, baseUnit: 'Unit',
 });
 
 // An order already mid-delivery. The OTP guard is what is under test here, not

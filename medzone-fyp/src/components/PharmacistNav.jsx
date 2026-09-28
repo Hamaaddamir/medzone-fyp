@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import useDirectoryChatUnread from "./useDirectoryChatUnread";
 import useConversationsUnread from "./useConversationsUnread";
 import notificationService from "../services/notification.service";
+import creditOverrideService from "../services/creditOverride.service";
 import "./PharmacistNav.css";
 
 const fmtExpiry = (d) => {
@@ -37,6 +38,11 @@ function PharmacistNav({ locked = false }) {
     const [menuOpen, setMenuOpen] = useState(false);
     const [bellOpen, setBellOpen] = useState(false);
     const [expiryAlerts, setExpiryAlerts] = useState([]);
+    // Batch E2 — credit override requests raised while this manager had no
+    // device connected. Read once on mount and on a socket reconnect, never
+    // polled: a missed request is already expired by definition, so there is
+    // nothing a faster refresh would let them do about it.
+    const [missedOverrides, setMissedOverrides] = useState(0);
     const [expiryLoading, setExpiryLoading] = useState(false);
     const bellRef = useRef(null);
     const navigate = useNavigate();
@@ -108,6 +114,15 @@ function PharmacistNav({ locked = false }) {
         navigate(`/pharmacist/medicines?edit=${medicineId}`);
     };
 
+    useEffect(() => {
+        if (locked) return undefined;
+        let cancelled = false;
+        creditOverrideService.getMissedCount()
+            .then((res) => { if (!cancelled) setMissedOverrides(res?.count || 0); })
+            .catch(() => { /* informational badge; a failure must not break the nav */ });
+        return () => { cancelled = true; };
+    }, [locked]);
+
     const links = [
         { to: "/pharmacist/dashboard", icon: "bi bi-speedometer2", label: "Dashboard" },
         { to: "/pharmacist/medicines", icon: "bi bi-capsule", label: "Medicines" },
@@ -115,6 +130,8 @@ function PharmacistNav({ locked = false }) {
         { to: "/pharmacist/purchases", icon: "bi bi-truck", label: "Purchases" },
         { to: "/pharmacist/profit", icon: "bi bi-graph-up-arrow", label: "Profit" },
         { to: "/pharmacist/stock-adjustments", icon: "bi bi-sliders", label: "Adjustments" },
+        { to: "/pharmacist/controlled-drugs", icon: "bi bi-shield-lock", label: "Controlled" },
+        { to: "/pharmacist/customers", icon: "bi bi-journal-text", label: "Udhaar" },
         { to: "/pharmacist/employees", icon: "bi bi-people", label: "Team" },
         { to: "/pharmacist/billing", icon: "bi bi-credit-card", label: "Billing" },
         { to: "/pharmacist/expiry-alerts", icon: "bi bi-exclamation-triangle", label: "Expiry Alerts" },
@@ -160,6 +177,11 @@ function PharmacistNav({ locked = false }) {
                                     )}
                                     {link.label === "Expiry Alerts" && expiryCount > 0 && (
                                         <span className="nav-badge">{expiryCount}</span>
+                                    )}
+                                    {link.label === "Udhaar" && missedOverrides > 0 && (
+                                        <span className="nav-badge" title={`${missedOverrides} override request${missedOverrides === 1 ? "" : "s"} came in while you were offline`}>
+                                            {missedOverrides}
+                                        </span>
                                     )}
                                 </NavLink>
                             );

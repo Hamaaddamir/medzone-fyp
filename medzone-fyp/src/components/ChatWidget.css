@@ -450,3 +450,75 @@
 .deals-map-btn:hover {
   color: #047857;
 }
+
+/* ── Medicine-finding flow: brand buttons and pharmacy cards ──
+   Built from the existing .pharmacy-btn pill and .pharmacy-card card above;
+   only layout and small state modifiers are added here, no new look. */
+
+.chat-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.chat-option {
+  width: 100%;
+  text-align: left;
+  padding: 7px 14px;
+  font-size: 0.82rem;
+}
+
+.chat-option:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* A brand nobody near the customer stocks: still offered, visibly quieter. */
+.pharmacy-btn.is-muted {
+  background: #e5e7eb;
+  color: #4b5563;
+}
+
+.pharmacy-btn.is-muted:hover {
+  background: #d1d5db;
+}
+
+.pharmacy-btn.is-selected {
+  background: #047857;
+}
+
+.chat-pharmacy-list {
+  margin-top: 4px;
+}
+
+/* The card is the button. Resets the browser's button styling so it keeps
+   the .pharmacy-card look. */
+.pharmacy-card-btn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pharmacy-card-btn:hover,
+.pharmacy-card-btn:focus-visible {
+  border-color: #10b981;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.15);
+  outline: none;
+}
+
+.pharmacy-card-price.is-highlight {
+  color: #059669;
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+.chat-location-hint {
+  margin: 6px 0 0 !important;
+  font-style: italic;
+}

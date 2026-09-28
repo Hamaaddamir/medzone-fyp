@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../services/api";
 import analyticsService from "../services/analytics.service";
+import customerService from "../services/customer.service";
 import { useAuth } from "../context/AuthContext";
 
 const fmtRs = (n) => "Rs " + (Number(n) || 0).toLocaleString();
@@ -46,6 +47,8 @@ const CeoDashboard = () => {
   const [expiryCount, setExpiryCount] = useState(0);
   const [profitBranches, setProfitBranches] = useState([]);
   const [topMedicines, setTopMedicines] = useState([]);
+  // Batch E1 — outstanding udhaar per branch.
+  const [creditExposure, setCreditExposure] = useState(null);
   const [activeShifts, setActiveShifts] = useState(0);
 
   // Active shifts across all branches for the dashboard stat card
@@ -109,6 +112,16 @@ const CeoDashboard = () => {
         }
       }
     })();
+    return () => { active = false; };
+  }, []);
+
+  // Branch credit exposure. Its own effect so a failure here cannot blank the
+  // rest of the dashboard — the card just shows its empty state.
+  useEffect(() => {
+    let active = true;
+    customerService.creditExposure()
+      .then((res) => { if (active) setCreditExposure(res?.data || null); })
+      .catch(() => { if (active) setCreditExposure(null); });
     return () => { active = false; };
   }, []);
 
@@ -241,6 +254,74 @@ const CeoDashboard = () => {
                     </tbody>
                   </table>
                 </div>
+              )}
+            </div>
+
+            {/* Branch credit exposure — money sold but not yet collected.
+                Invisible in revenue: a branch can lead on sales while most of
+                them are still sitting unpaid on a khata. */}
+            <div style={{ background: "#fff", borderRadius: "14px", padding: "20px", marginBottom: "20px",
+              border: "1px solid #e5e7eb", boxShadow: "0 2px 10px rgba(0,0,0,0.04)" }}>
+              <h2 style={{ fontSize: "1.1rem", fontWeight: 800, color: "#111827", margin: "0 0 4px" }}>
+                Branch Credit Exposure
+              </h2>
+              <p style={{ color: "#6b7280", margin: "0 0 14px", fontSize: "0.85rem" }}>
+                Outstanding udhaar owed to each branch by its customers.
+              </p>
+              {!creditExposure || creditExposure.branches.length === 0 ? (
+                <Empty text="No credit customers across any branch yet." />
+              ) : (
+                <>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center",
+                    background: creditExposure.totalExposure > 100000 ? "#fef2f2" : creditExposure.totalExposure > 50000 ? "#fffbeb" : "#f9fafb",
+                    border: "1px solid #e5e7eb", borderRadius: "10px", padding: "12px 16px", marginBottom: "14px" }}>
+                    <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "#6b7280",
+                      textTransform: "uppercase", letterSpacing: "0.4px" }}>
+                      Total Across All Branches
+                    </span>
+                    <strong style={{ fontSize: "1.3rem",
+                      color: creditExposure.totalExposure > 100000 ? "#b91c1c" : "#111827" }}>
+                      {fmtRs(creditExposure.totalExposure)}
+                    </strong>
+                  </div>
+                  <div style={{ overflowX: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.9rem", minWidth: "520px" }}>
+                      <thead>
+                        <tr style={{ color: "#6b7280", textAlign: "left", borderBottom: "2px solid #e5e7eb" }}>
+                          <th style={{ padding: "10px 8px" }}>Branch</th>
+                          <th style={{ padding: "10px 8px", textAlign: "right" }}>Outstanding</th>
+                          <th style={{ padding: "10px 8px", textAlign: "right" }}>Customers Owing</th>
+                          <th style={{ padding: "10px 8px", textAlign: "right" }}>Credit Extended</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {creditExposure.branches.map((b) => {
+                          const highest = b.branchId === creditExposure.highestRiskBranchId;
+                          return (
+                            <tr key={b.branchId} style={{ borderBottom: "1px solid #f3f4f6",
+                              background: highest ? "#fef2f2" : undefined }}>
+                              <td style={{ padding: "10px 8px", fontWeight: 600, color: "#111827" }}>
+                                {b.branchName}
+                                {/* The branch carrying the most unpaid credit —
+                                    the one worth a phone call. */}
+                                {highest && (
+                                  <span style={{ marginLeft: "8px", padding: "1px 8px", borderRadius: "999px",
+                                    background: "#fee2e2", color: "#991b1b", fontSize: "0.68rem", fontWeight: 700 }}>
+                                    Highest exposure
+                                  </span>
+                                )}
+                              </td>
+                              <td style={{ padding: "10px 8px", textAlign: "right", fontWeight: 700,
+                                color: b.outstanding > 0 ? "#b91c1c" : "#374151" }}>{fmtRs(b.outstanding)}</td>
+                              <td style={{ padding: "10px 8px", textAlign: "right", color: "#374151" }}>{b.customersOwing}</td>
+                              <td style={{ padding: "10px 8px", textAlign: "right", color: "#374151" }}>{fmtRs(b.creditLimitTotal)}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
 

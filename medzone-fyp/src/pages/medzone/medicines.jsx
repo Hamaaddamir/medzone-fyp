@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
 import api from "../../services/api";
@@ -9,10 +9,24 @@ import medicineService from "../../services/medicine.service";
 import orderService from "../../services/order.service";
 import PrescriptionUpload from "../../components/medzone/PrescriptionUpload";
 import { formatExpiry, expiryTone } from "../../utils/expiry";
+import { firstSentence } from "../../utils/firstSentence";
+import UnitQty from "../../components/UnitQty";
+import { unitsFor, priceFor, defaultQty } from "../../utils/unitSelection";
+import { expandQuery, matchesExpandedTerms } from "../../utils/romanUrduSearch";
 import "./user-medicines.css";
 import "./auth-guard.css";
 
-const CATEGORIES = ["All", "Pain Relief", "Antibiotics", "Vitamins", "Diabetes", "Cardiac", "Respiratory", "Digestive", "Skin Care", "Emergency"];
+// "Cardiac" -> "Heart": Medicine.category (backend/models/Medicine.js) has
+// never had a "Cardiac" value, only "Heart" — this tab's client-side filter
+// (`m.category === activeCategory`, below) could never match anything,
+// silently. "Skin Care" is now real too (utils/categoryMap.js's keyword
+// categoriser + a schema enum addition); "Other" added per explicit request
+// so niche/herbal items (Qarshi, Hamdard, Hakeem, ...) are still findable.
+// No "Emergency" tab here on purpose — Medicine's separate `isEmergency`
+// flag and its own dedicated storefront page (/medzone/emergency) already
+// cover that, and a same-named category tab here only ever returned zero
+// results (Medicine.category has never had an "Emergency" value).
+const CATEGORIES = ["All", "Pain Relief", "Antibiotics", "Vitamins", "Diabetes", "Heart", "Respiratory", "Digestive", "Skin Care", "Other"];
 
 function Medicines() {
   const location = useLocation();
@@ -54,7 +68,7 @@ function Medicines() {
         const meds = response.data || [];
         setMedicines(meds);
         const qMap = {};
-        meds.forEach((m) => (qMap[m._id] = 1));
+        meds.forEach((m) => (qMap[m._id] = defaultQty(m)));
         setQuantities(qMap);
       } catch (err) {
         console.error(err);
@@ -70,11 +84,16 @@ function Medicines() {
   useEffect(() => {
     const q = search.toLowerCase();
     let result = medicines;
+    // "bukhar ki dawa" also matches fever/paracetamol medicines. Only kicks in
+    // for Roman Urdu; an English query is filtered exactly as it always was,
+    // and expansion can only add matches, never drop one.
+    const { expanded, terms } = expandQuery(search);
     if (q) result = result.filter((m) =>
       m.name?.toLowerCase().includes(q) ||
       m.category?.toLowerCase().includes(q) ||
       m.description?.toLowerCase().includes(q) ||
-      m.pharmacistId?.pharmacyName?.toLowerCase().includes(q)
+      m.pharmacistId?.pharmacyName?.toLowerCase().includes(q) ||
+      (expanded && matchesExpandedTerms(m, terms))
     );
     if (activeCategory !== "All")
       result = result.filter((m) => m.category?.toLowerCase() === activeCategory.toLowerCase());
@@ -82,14 +101,11 @@ function Medicines() {
   }, [search, activeCategory, medicines]);
 
 
-  const changeQty = (id, delta) => {
-    setQuantities((prev) => {
-      const med = medicines.find((m) => m._id === id);
-      const max = med?.stockQuantity || 1;
-      const newQty = Math.max(1, Math.min(max, (prev[id] || 1) + delta));
-      return { ...prev, [id]: newQty };
-    });
-  };
+  // Each entry is now { unitName, quantity } off the medicine's own sellable
+  // packLevels, rather than a single number — every medicine offers its own
+  // consistent set of units, the same way the POS cart does.
+  const setQty = (id, next) => setQuantities((prev) => ({ ...prev, [id]: next }));
+  const qtyOf = (id) => quantities[id] || defaultQty(medicines.find((m) => m._id === id));
 
   const openOrderModal = (med) => {
     if (!isAuthenticated) {
@@ -123,8 +139,11 @@ function Medicines() {
     setOrderSuccess("");
 
     try {
-      const qty = quantities[selectedMed._id] || 1;
-      const total = Number(selectedMed.price) * qty;
+      const qty = qtyOf(selectedMed._id);
+      // Priced from the same strip/loose rules the server charges from, so the
+      // Stripe amount and the order total can never disagree.
+      const total = priceFor(selectedMed, qty);
+      const unitCount = unitsFor(selectedMed, qty);
       const pharmacyId = selectedMed.pharmacistId?._id || selectedMed.pharmacistId;
       const deliveryAddress = {
         street: orderForm.street,
@@ -148,8 +167,8 @@ function Medicines() {
             {
               medicineId: selectedMed._id,
               name: selectedMed.name,
-              quantity: qty,
-              unitPrice: selectedMed.price,
+              units: [{ unitName: qty.unitName, quantity: qty.quantity }],
+              unitPrice: unitCount > 0 ? Math.round((total / unitCount) * 100) / 100 : 0,
               totalPrice: total,
             },
           ],
@@ -172,7 +191,7 @@ function Medicines() {
         medicines: [
           {
             medicineId: selectedMed._id,
-            quantity: qty,
+            units: [{ unitName: qty.unitName, quantity: qty.quantity }],
           },
         ],
         deliveryAddress,
@@ -188,7 +207,7 @@ function Medicines() {
       const meds = response.data || [];
       setMedicines(meds);
       const qMap = {};
-      meds.forEach((m) => (qMap[m._id] = 1));
+      meds.forEach((m) => (qMap[m._id] = defaultQty(m)));
       setQuantities(qMap);
     } catch (err) {
       setOrderError(err.userMessage || err.response?.data?.message || err.message || "Failed to place order. Please make sure you are logged in.");
@@ -199,7 +218,7 @@ function Medicines() {
 
   const orderTotal =
     selectedMed
-      ? (selectedMed.price * (quantities[selectedMed?._id] || 1)).toFixed(2)
+      ? priceFor(selectedMed, qtyOf(selectedMed._id)).toFixed(2)
       : "0";
 
   return (
@@ -321,7 +340,9 @@ function Medicines() {
             const outOfStock = med.stockQuantity === 0;
             return (
               <div className="user-medicine-card" key={med._id}>
-                {/* Image */}
+                {/* Image, name and description open the medicine's page; the
+                    quantity and buttons below stay outside this link. */}
+                <Link to={`/medzone/medicines/${med._id}`} className="med-card-link">
                 <div className="med-card-image">
                   <MedicineImage src={getMedicineImage(med)} alt={med.name} />
                   {/* Badges */}
@@ -343,13 +364,20 @@ function Medicines() {
                   </div>
                 </div>
 
-                {/* Body */}
-                <div className="med-card-body">
-                  <div className="med-card-name">{med.name}</div>
+                <div className="med-card-body med-card-body-top">
+                  <div className="med-card-name">
+                    {med.name}
+                  </div>
                   <div className="med-card-category">{med.category}</div>
+                  {/* Just the first sentence — the full text and the patient
+                      information live on the medicine's own page. */}
                   {med.description && (
-                    <div className="med-card-description">{med.description}</div>
+                    <div className="med-card-description">{firstSentence(med.description)}</div>
                   )}
+                </div>
+                </Link>
+
+                <div className="med-card-body med-card-body-rest">
                   <div className="med-card-pharmacy">
                     {med.pharmacistId?.pharmacyName || "Unknown Pharmacy"}
                   </div>
@@ -365,23 +393,12 @@ function Medicines() {
 
                   {/* Quantity + Order */}
                   <div className="med-card-order-row">
-                    <div className="qty-controls">
-                      <button
-                        className="qty-btn"
-                        onClick={() => changeQty(med._id, -1)}
-                        disabled={outOfStock}
-                      >
-                        −
-                      </button>
-                      <span className="qty-display">{quantities[med._id] || 1}</span>
-                      <button
-                        className="qty-btn"
-                        onClick={() => changeQty(med._id, 1)}
-                        disabled={outOfStock}
-                      >
-                        +
-                      </button>
-                    </div>
+                    <UnitQty
+                        medicine={med}
+                        value={qtyOf(med._id)}
+                        onChange={(next) => setQty(med._id, next)}
+                        compact
+                      />
                     <button
                       className="btn-add-to-order"
                       disabled={outOfStock}
@@ -390,7 +407,7 @@ function Medicines() {
                           setShowAuthGuard(true);
                           return;
                         }
-                        addToCart(med.pharmacistId?._id || med.pharmacistId, med.pharmacistId?.pharmacyName || "Pharmacy", med, quantities[med._id] || 1);
+                        addToCart(med.pharmacistId?._id || med.pharmacistId, med.pharmacistId?.pharmacyName || "Pharmacy", med, qtyOf(med._id));
                         alert("Added to cart");
                       }}
                     >
@@ -436,7 +453,11 @@ function Medicines() {
                 <h4>Order Summary</h4>
                 <div className="order-summary-item">
                   <span>{selectedMed.name}</span>
-                  <span>x{quantities[selectedMed._id] || 1}</span>
+                  <span>
+                    {qtyOf(selectedMed._id).strip > 0 && `${qtyOf(selectedMed._id).strip} strip${qtyOf(selectedMed._id).strip === 1 ? "" : "s"}`}
+                    {qtyOf(selectedMed._id).strip > 0 && qtyOf(selectedMed._id).loose > 0 && " + "}
+                    {qtyOf(selectedMed._id).loose > 0 && `${qtyOf(selectedMed._id).loose} loose`}
+                  </span>
                 </div>
                 <div className="order-summary-item">
                   <span>Unit Price</span>

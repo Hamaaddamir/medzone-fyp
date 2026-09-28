@@ -1,0 +1,3607 @@
+[
+ {
+  "saltName": "Paracetamol",
+  "aliases": [
+   "Acetaminophen",
+   "Paracetamol"
+  ],
+  "drugClass": "Analgesic / Antipyretic",
+  "descriptionTemplate": "is a common pain reliever and fever reducer. It is one of the most widely used medicines for everyday aches and high temperature, and is generally gentle on the stomach compared to other painkillers.",
+  "uses": [
+   "Fever",
+   "Headache",
+   "Body ache",
+   "Toothache",
+   "Period pain",
+   "Cold and flu symptoms"
+  ],
+  "sideEffects": [
+   "Generally well tolerated",
+   "Skin rash (uncommon)",
+   "Nausea (uncommon)"
+  ],
+  "pregnancyWarning": "Generally considered one of the safer pain relief options during pregnancy when used as directed. Always confirm with your doctor first.",
+  "warnings": [
+   "Never exceed the daily limit shown on the pack — overdose can seriously damage the liver",
+   "Avoid alcohol while taking this medicine",
+   "Check other medicines you are taking — many cold and flu products already contain paracetamol",
+   "Consult a doctor if fever continues beyond three days"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Ibuprofen",
+  "aliases": [
+   "Ibuprofen"
+  ],
+  "drugClass": "NSAID / Anti-inflammatory",
+  "descriptionTemplate": "is an anti-inflammatory painkiller. It reduces pain, swelling and fever, and works well for conditions where inflammation is part of the problem such as joint pain or injury.",
+  "uses": [
+   "Muscle and joint pain",
+   "Back pain",
+   "Period pain",
+   "Dental pain",
+   "Fever",
+   "Sprains and sports injuries"
+  ],
+  "sideEffects": [
+   "Stomach upset or heartburn",
+   "Nausea",
+   "Dizziness",
+   "Headache"
+  ],
+  "pregnancyWarning": "Not recommended during pregnancy, particularly in the last three months. Speak to your doctor before use.",
+  "warnings": [
+   "Always take with food or milk to protect the stomach",
+   "Avoid if you have a stomach ulcer, kidney disease or asthma triggered by painkillers",
+   "Do not take alongside other anti-inflammatory painkillers",
+   "Consult your doctor before use if you take blood thinners or blood pressure medicine"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Diclofenac Sodium",
+  "aliases": [
+   "Diclofenac",
+   "Diclofenac Potassium",
+   "Diclofenac Sodium"
+  ],
+  "drugClass": "NSAID / Anti-inflammatory",
+  "descriptionTemplate": "is a strong anti-inflammatory medicine used to reduce pain, swelling and stiffness. It is commonly prescribed for joint and muscle problems and is also available as a gel applied directly to the painful area.",
+  "uses": [
+   "Arthritis and joint pain",
+   "Back pain",
+   "Muscle injury",
+   "Post-surgical pain",
+   "Gout",
+   "Period pain"
+  ],
+  "sideEffects": [
+   "Stomach irritation",
+   "Nausea",
+   "Headache",
+   "Dizziness",
+   "Skin irritation when used as a gel"
+  ],
+  "pregnancyWarning": "Should be avoided during pregnancy, especially in the final three months. Use only if your doctor specifically advises it.",
+  "warnings": [
+   "Take with food to reduce stomach irritation",
+   "Avoid if you have heart disease, kidney problems or stomach ulcers",
+   "Long-term use requires regular monitoring by a doctor",
+   "Do not combine with other anti-inflammatory painkillers"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Mefenamic Acid",
+  "aliases": [
+   "Mefenamic Acid"
+  ],
+  "drugClass": "NSAID / Anti-inflammatory",
+  "descriptionTemplate": "is an anti-inflammatory painkiller particularly effective for period pain and cramping. It also helps with general pain, fever and inflammation.",
+  "uses": [
+   "Period pain and cramps",
+   "Headache",
+   "Dental pain",
+   "Muscle pain",
+   "Fever"
+  ],
+  "sideEffects": [
+   "Stomach upset",
+   "Nausea",
+   "Diarrhoea",
+   "Drowsiness"
+  ],
+  "pregnancyWarning": "Not recommended during pregnancy. Consult your doctor before use.",
+  "warnings": [
+   "Take with food",
+   "Avoid if you have stomach ulcers, kidney disease or inflammatory bowel disease",
+   "Stop and see a doctor if diarrhoea develops",
+   "Not suitable for long-term continuous use without medical supervision"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Naproxen",
+  "aliases": [
+   "Naproxen",
+   "Naproxen Sodium"
+  ],
+  "drugClass": "NSAID / Anti-inflammatory",
+  "descriptionTemplate": "is a long-acting anti-inflammatory painkiller. Because its effect lasts longer than most painkillers, it is often used for ongoing conditions like arthritis where steady relief is needed.",
+  "uses": [
+   "Arthritis",
+   "Joint and muscle pain",
+   "Back pain",
+   "Period pain",
+   "Gout"
+  ],
+  "sideEffects": [
+   "Stomach upset",
+   "Heartburn",
+   "Dizziness",
+   "Headache",
+   "Drowsiness"
+  ],
+  "pregnancyWarning": "Avoid during pregnancy, particularly in the third trimester. Consult your doctor.",
+  "warnings": [
+   "Take with food or milk",
+   "Avoid if you have a history of stomach ulcers or bleeding",
+   "Use with caution if you have high blood pressure or heart problems",
+   "Do not take with other anti-inflammatory painkillers"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Aspirin",
+  "aliases": [
+   "Aspirin",
+   "Acetylsalicylic Acid"
+  ],
+  "drugClass": "NSAID / Antiplatelet",
+  "descriptionTemplate": "has two very different uses depending on the strength. At higher strengths it relieves pain and fever, while at low strength it is prescribed long-term to help prevent blood clots in people at risk of heart attack or stroke.",
+  "uses": [
+   "Pain relief",
+   "Fever",
+   "Blood clot prevention (low dose, prescribed)",
+   "Heart attack and stroke prevention (low dose, prescribed)"
+  ],
+  "sideEffects": [
+   "Stomach irritation",
+   "Increased bruising or bleeding",
+   "Heartburn",
+   "Ringing in the ears (with high doses)"
+  ],
+  "pregnancyWarning": "Not recommended during pregnancy unless specifically prescribed by your doctor for a medical reason.",
+  "warnings": [
+   "Never give to children or teenagers with a fever or viral illness — risk of a rare but serious condition",
+   "Take with food to protect the stomach",
+   "Tell your dentist or surgeon before any procedure — it increases bleeding",
+   "Avoid if you have stomach ulcers or a bleeding disorder"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Nimesulide",
+  "aliases": [
+   "Nimesulide"
+  ],
+  "drugClass": "NSAID / Anti-inflammatory",
+  "descriptionTemplate": "is an anti-inflammatory painkiller used for short-term relief of pain and swelling. It is intended for short courses only, not for ongoing daily use.",
+  "uses": [
+   "Acute pain",
+   "Dental pain",
+   "Period pain",
+   "Post-operative pain",
+   "Joint inflammation"
+  ],
+  "sideEffects": [
+   "Stomach upset",
+   "Nausea",
+   "Dizziness",
+   "Skin rash"
+  ],
+  "pregnancyWarning": "Not recommended during pregnancy. Consult your doctor before use.",
+  "warnings": [
+   "Intended for short-term use only — do not take continuously without medical advice",
+   "Avoid if you have liver problems",
+   "Stop and see a doctor if you notice yellowing of the skin or eyes, or dark urine",
+   "Take with food"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Meloxicam",
+  "aliases": [
+   "Meloxicam"
+  ],
+  "drugClass": "NSAID / Anti-inflammatory",
+  "descriptionTemplate": "is an anti-inflammatory medicine mainly used for arthritis. It is taken once daily and is often chosen for long-term joint conditions under a doctor's supervision.",
+  "uses": [
+   "Osteoarthritis",
+   "Rheumatoid arthritis",
+   "Joint stiffness and swelling",
+   "Ankylosing spondylitis"
+  ],
+  "sideEffects": [
+   "Stomach upset",
+   "Nausea",
+   "Dizziness",
+   "Swelling of the ankles"
+  ],
+  "pregnancyWarning": "Avoid during pregnancy. Consult your doctor.",
+  "warnings": [
+   "Take with food",
+   "Regular check-ups are needed for long-term use",
+   "Avoid if you have heart, kidney or liver disease without medical advice",
+   "Do not take with other anti-inflammatory painkillers"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Celecoxib",
+  "aliases": [
+   "Celecoxib"
+  ],
+  "drugClass": "NSAID (COX-2 selective)",
+  "descriptionTemplate": "is an anti-inflammatory medicine designed to be gentler on the stomach than older painkillers. It is used for arthritis and ongoing joint pain.",
+  "uses": [
+   "Osteoarthritis",
+   "Rheumatoid arthritis",
+   "Acute pain",
+   "Ankylosing spondylitis"
+  ],
+  "sideEffects": [
+   "Stomach discomfort",
+   "Headache",
+   "Swelling of the legs",
+   "Dizziness"
+  ],
+  "pregnancyWarning": "Not recommended during pregnancy. Consult your doctor.",
+  "warnings": [
+   "Not suitable if you have heart disease or have had a heart attack or stroke",
+   "Tell your doctor if you have a sulfa allergy",
+   "Use the lowest effective amount for the shortest time needed",
+   "Regular monitoring is required for long-term use"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Ketorolac",
+  "aliases": [
+   "Ketorolac",
+   "Ketorolac Tromethamine"
+  ],
+  "drugClass": "NSAID / Strong analgesic",
+  "descriptionTemplate": "is a strong anti-inflammatory painkiller usually given for short-term relief of moderate to severe pain, often after surgery or injury. It is normally used only for a few days.",
+  "uses": [
+   "Post-operative pain",
+   "Severe acute pain",
+   "Kidney stone pain",
+   "Injury pain"
+  ],
+  "sideEffects": [
+   "Stomach irritation",
+   "Nausea",
+   "Drowsiness",
+   "Headache"
+  ],
+  "pregnancyWarning": "Not recommended during pregnancy. Consult your doctor.",
+  "warnings": [
+   "Short-term use only — typically no more than a few days",
+   "Not suitable if you have kidney problems or a bleeding disorder",
+   "Can increase bleeding risk — tell your doctor before any procedure",
+   "Must be used under medical supervision"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Tramadol",
+  "aliases": [
+   "Tramadol",
+   "Tramadol HCl"
+  ],
+  "drugClass": "Opioid analgesic (Controlled)",
+  "descriptionTemplate": "is a strong prescription painkiller used when ordinary painkillers are not enough. It is a controlled medicine and must only be used exactly as your doctor has prescribed.",
+  "uses": [
+   "Moderate to severe pain",
+   "Post-operative pain",
+   "Pain from injury",
+   "Chronic pain (under specialist care)"
+  ],
+  "sideEffects": [
+   "Drowsiness",
+   "Dizziness",
+   "Nausea",
+   "Constipation",
+   "Dry mouth"
+  ],
+  "pregnancyWarning": "Not recommended during pregnancy. Must only be used if specifically prescribed by your doctor.",
+  "warnings": [
+   "Controlled medicine — a valid prescription and identification are required",
+   "Do not drive or operate machinery until you know how it affects you",
+   "Never drink alcohol while taking this medicine",
+   "Can cause dependence if used longer than prescribed — follow your doctor's instructions exactly",
+   "Never share this medicine with anyone else"
+  ],
+  "requiresPrescription": true,
+  "isControlled": true
+ },
+ {
+  "saltName": "Amoxicillin",
+  "aliases": [
+   "Amoxicillin",
+   "Amoxycillin"
+  ],
+  "drugClass": "Penicillin Antibiotic",
+  "descriptionTemplate": "is a penicillin antibiotic used to treat bacterial infections. It is one of the most commonly prescribed antibiotics for chest, throat, ear and urinary infections.",
+  "uses": [
+   "Chest and throat infections",
+   "Ear infections",
+   "Sinus infections",
+   "Urinary tract infections",
+   "Dental infections",
+   "Skin infections"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Diarrhoea",
+   "Skin rash",
+   "Stomach upset"
+  ],
+  "pregnancyWarning": "Generally considered acceptable during pregnancy when prescribed by a doctor. Always inform your doctor if you are pregnant.",
+  "warnings": [
+   "Complete the full course even if you feel better — stopping early allows the infection to return stronger",
+   "Tell your doctor if you have ever had an allergic reaction to penicillin",
+   "Seek medical help immediately if you develop a rash, swelling or difficulty breathing",
+   "Antibiotics do not work against viral infections like the common cold"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Amoxicillin + Clavulanic Acid",
+  "aliases": [
+   "Co-amoxiclav",
+   "Amoxiclav",
+   "Amoxicillin Clavulanate"
+  ],
+  "drugClass": "Penicillin Antibiotic + Beta-lactamase inhibitor",
+  "descriptionTemplate": "combines a penicillin antibiotic with a second ingredient that stops bacteria from resisting it. This makes it effective against infections that ordinary amoxicillin cannot clear.",
+  "uses": [
+   "Resistant chest infections",
+   "Sinus infections",
+   "Ear infections",
+   "Urinary tract infections",
+   "Dental and skin infections",
+   "Bite wound infections"
+  ],
+  "sideEffects": [
+   "Diarrhoea (common)",
+   "Nausea",
+   "Stomach upset",
+   "Skin rash",
+   "Thrush"
+  ],
+  "pregnancyWarning": "Generally considered acceptable during pregnancy when prescribed. Always tell your doctor if you are pregnant or breastfeeding.",
+  "warnings": [
+   "Take with food to reduce stomach upset and improve absorption",
+   "Complete the full course as prescribed",
+   "Tell your doctor about any penicillin allergy before taking",
+   "Contact your doctor if severe or bloody diarrhoea develops"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Azithromycin",
+  "aliases": [
+   "Azithromycin"
+  ],
+  "drugClass": "Macrolide Antibiotic",
+  "descriptionTemplate": "is an antibiotic often chosen for chest and throat infections. It is usually taken as a short course because it stays active in the body for several days after the last dose.",
+  "uses": [
+   "Chest infections",
+   "Throat and tonsil infections",
+   "Sinus infections",
+   "Skin infections",
+   "Certain sexually transmitted infections"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Stomach pain",
+   "Diarrhoea",
+   "Headache"
+  ],
+  "pregnancyWarning": "Used during pregnancy only when clearly needed and prescribed by a doctor. Always inform your doctor if you are pregnant.",
+  "warnings": [
+   "Complete the full course exactly as prescribed",
+   "Tell your doctor if you have a heart rhythm condition",
+   "Can interact with antacids — separate doses by a couple of hours",
+   "Do not use leftover antibiotics for a new illness"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Ciprofloxacin",
+  "aliases": [
+   "Ciprofloxacin"
+  ],
+  "drugClass": "Fluoroquinolone Antibiotic",
+  "descriptionTemplate": "is a broad-spectrum antibiotic often used for urinary tract and stomach infections. It works against a wide range of bacteria and is reserved for infections that need a stronger antibiotic.",
+  "uses": [
+   "Urinary tract infections",
+   "Typhoid fever",
+   "Gastrointestinal infections",
+   "Bone and joint infections",
+   "Some respiratory infections"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Diarrhoea",
+   "Dizziness",
+   "Headache",
+   "Tendon pain (uncommon but important)"
+  ],
+  "pregnancyWarning": "Generally avoided during pregnancy. Only used if your doctor decides the benefit outweighs the risk.",
+  "warnings": [
+   "Stop and contact your doctor immediately if you develop tendon, joint or muscle pain",
+   "Avoid dairy products, antacids and iron supplements around the time you take it",
+   "Drink plenty of water throughout the course",
+   "Avoid excessive sun exposure — this medicine can increase sensitivity to sunlight",
+   "Not usually given to children or teenagers"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Levofloxacin",
+  "aliases": [
+   "Levofloxacin"
+  ],
+  "drugClass": "Fluoroquinolone Antibiotic",
+  "descriptionTemplate": "is a broad-spectrum antibiotic used for more serious chest, sinus and urinary infections. It is usually reserved for infections that have not responded to first-line antibiotics.",
+  "uses": [
+   "Pneumonia",
+   "Sinus infections",
+   "Urinary tract infections",
+   "Skin infections",
+   "Chronic bronchitis flare-ups"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Diarrhoea",
+   "Headache",
+   "Dizziness",
+   "Sleep disturbance"
+  ],
+  "pregnancyWarning": "Generally avoided during pregnancy unless there is no suitable alternative. Consult your doctor.",
+  "warnings": [
+   "Report any tendon, joint or muscle pain to your doctor immediately",
+   "Separate from antacids, iron and calcium supplements by at least two hours",
+   "Avoid excessive sunlight during treatment",
+   "Complete the full course as prescribed"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Cefixime",
+  "aliases": [
+   "Cefixime"
+  ],
+  "drugClass": "Cephalosporin Antibiotic",
+  "descriptionTemplate": "is an antibiotic from the cephalosporin family, often used when penicillin is unsuitable. It is commonly prescribed for typhoid, urinary and respiratory infections.",
+  "uses": [
+   "Typhoid fever",
+   "Urinary tract infections",
+   "Throat and tonsil infections",
+   "Ear infections",
+   "Chest infections"
+  ],
+  "sideEffects": [
+   "Diarrhoea",
+   "Nausea",
+   "Stomach pain",
+   "Skin rash"
+  ],
+  "pregnancyWarning": "Generally considered acceptable during pregnancy when prescribed by a doctor. Inform your doctor if you are pregnant.",
+  "warnings": [
+   "Complete the full prescribed course",
+   "Tell your doctor about any penicillin or cephalosporin allergy",
+   "Can be taken with or without food",
+   "Contact your doctor if diarrhoea becomes severe"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Cephradine",
+  "aliases": [
+   "Cephradine",
+   "Cefradine"
+  ],
+  "drugClass": "Cephalosporin Antibiotic",
+  "descriptionTemplate": "is a cephalosporin antibiotic used to treat common bacterial infections of the skin, throat, ear and urinary tract.",
+  "uses": [
+   "Throat infections",
+   "Skin and soft tissue infections",
+   "Urinary tract infections",
+   "Ear infections",
+   "Respiratory infections"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Diarrhoea",
+   "Stomach upset",
+   "Skin rash"
+  ],
+  "pregnancyWarning": "Generally considered acceptable during pregnancy when prescribed. Always tell your doctor if you are pregnant.",
+  "warnings": [
+   "Complete the full course as prescribed",
+   "Tell your doctor about any penicillin allergy",
+   "Take at evenly spaced intervals through the day",
+   "Do not save leftover antibiotics for future use"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Ceftriaxone",
+  "aliases": [
+   "Ceftriaxone"
+  ],
+  "drugClass": "Cephalosporin Antibiotic (Injection)",
+  "descriptionTemplate": "is a powerful injectable antibiotic used in hospital and clinic settings for serious bacterial infections. It is given by a healthcare professional, not taken at home.",
+  "uses": [
+   "Severe chest infections",
+   "Typhoid fever",
+   "Meningitis",
+   "Serious urinary infections",
+   "Post-surgical infection prevention"
+  ],
+  "sideEffects": [
+   "Pain at the injection site",
+   "Diarrhoea",
+   "Nausea",
+   "Skin rash"
+  ],
+  "pregnancyWarning": "Used during pregnancy when clearly needed and prescribed. Inform your doctor if you are pregnant.",
+  "warnings": [
+   "Administered by a qualified healthcare professional only",
+   "Tell your doctor about any penicillin or cephalosporin allergy",
+   "Not to be self-administered at home",
+   "Report any breathing difficulty or swelling immediately"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Metronidazole",
+  "aliases": [
+   "Metronidazole"
+  ],
+  "drugClass": "Antibiotic / Antiprotozoal",
+  "descriptionTemplate": "treats infections caused by certain bacteria and parasites. It is commonly used for stomach and intestinal infections, dental infections and some gynaecological infections.",
+  "uses": [
+   "Amoebic dysentery",
+   "Giardia infection",
+   "Dental and gum infections",
+   "Certain gynaecological infections",
+   "Stomach infections"
+  ],
+  "sideEffects": [
+   "Metallic taste in the mouth",
+   "Nausea",
+   "Loss of appetite",
+   "Dark urine (harmless)",
+   "Headache"
+  ],
+  "pregnancyWarning": "Usually avoided in the first three months of pregnancy. Only used later if your doctor specifically prescribes it.",
+  "warnings": [
+   "Do NOT drink alcohol during treatment and for at least two days afterwards — this can cause severe nausea and vomiting",
+   "Complete the full prescribed course",
+   "Take with food to reduce stomach upset",
+   "Dark urine during treatment is normal and harmless"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Doxycycline",
+  "aliases": [
+   "Doxycycline"
+  ],
+  "drugClass": "Tetracycline Antibiotic",
+  "descriptionTemplate": "is a versatile antibiotic used for chest infections, acne, and certain infections carried by insects. It is often prescribed as a longer course for skin conditions.",
+  "uses": [
+   "Chest infections",
+   "Acne",
+   "Skin infections",
+   "Malaria prevention",
+   "Certain tick-borne infections"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Sensitivity to sunlight",
+   "Stomach upset",
+   "Throat irritation"
+  ],
+  "pregnancyWarning": "Should not be used during pregnancy — it can affect the developing baby's teeth and bones. Tell your doctor if you are pregnant or planning pregnancy.",
+  "warnings": [
+   "Take with a full glass of water and remain upright for at least 30 minutes afterwards",
+   "Avoid strong sunlight and use sun protection during treatment",
+   "Not suitable for children under 12 years",
+   "Separate from dairy, antacids and iron supplements by two hours"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Clarithromycin",
+  "aliases": [
+   "Clarithromycin"
+  ],
+  "drugClass": "Macrolide Antibiotic",
+  "descriptionTemplate": "is an antibiotic used for chest, throat and skin infections. It is also part of the combination treatment used to clear stomach ulcers caused by bacteria.",
+  "uses": [
+   "Chest infections",
+   "Throat infections",
+   "Sinus infections",
+   "Skin infections",
+   "Stomach ulcer treatment (in combination)"
+  ],
+  "sideEffects": [
+   "Altered taste",
+   "Nausea",
+   "Diarrhoea",
+   "Stomach pain",
+   "Headache"
+  ],
+  "pregnancyWarning": "Used during pregnancy only when clearly needed. Consult your doctor.",
+  "warnings": [
+   "Tell your doctor about all other medicines you take — this antibiotic interacts with many",
+   "Complete the full course",
+   "Tell your doctor if you have a heart rhythm condition",
+   "Can be taken with or without food"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Clindamycin",
+  "aliases": [
+   "Clindamycin"
+  ],
+  "drugClass": "Lincosamide Antibiotic",
+  "descriptionTemplate": "is an antibiotic used for skin, bone and dental infections, and is often chosen for patients who are allergic to penicillin.",
+  "uses": [
+   "Skin and soft tissue infections",
+   "Dental infections",
+   "Bone infections",
+   "Acne (topical form)"
+  ],
+  "sideEffects": [
+   "Diarrhoea",
+   "Nausea",
+   "Abdominal pain",
+   "Skin rash"
+  ],
+  "pregnancyWarning": "Used during pregnancy when clearly needed and prescribed by a doctor.",
+  "warnings": [
+   "Contact your doctor promptly if you develop severe or persistent diarrhoea",
+   "Take with a full glass of water",
+   "Complete the full course as prescribed",
+   "Tell your doctor if you have a history of bowel disease"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Co-trimoxazole",
+  "aliases": [
+   "Co-trimoxazole",
+   "Sulfamethoxazole + Trimethoprim",
+   "Trimethoprim"
+  ],
+  "drugClass": "Sulphonamide Antibiotic",
+  "descriptionTemplate": "is a combination antibiotic used for urinary, chest and gastrointestinal infections. It has been in use for many years and remains effective for several common infections.",
+  "uses": [
+   "Urinary tract infections",
+   "Chest infections",
+   "Traveller's diarrhoea",
+   "Certain skin infections"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Skin rash",
+   "Loss of appetite",
+   "Sensitivity to sunlight"
+  ],
+  "pregnancyWarning": "Generally avoided during pregnancy, especially in the first and last three months. Consult your doctor.",
+  "warnings": [
+   "Drink plenty of fluids during the course",
+   "Tell your doctor if you have a sulfa allergy",
+   "Stop and seek medical advice if a skin rash develops",
+   "Avoid strong sun exposure during treatment"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Nitrofurantoin",
+  "aliases": [
+   "Nitrofurantoin"
+  ],
+  "drugClass": "Urinary Antibiotic",
+  "descriptionTemplate": "is an antibiotic used specifically for urinary tract infections. It concentrates in the bladder, which makes it very effective for this type of infection.",
+  "uses": [
+   "Urinary tract infections",
+   "Bladder infections",
+   "Prevention of recurrent urinary infections"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Headache",
+   "Dark yellow or brown urine (harmless)",
+   "Loss of appetite"
+  ],
+  "pregnancyWarning": "Can be used during pregnancy but is avoided close to delivery. Always consult your doctor.",
+  "warnings": [
+   "Take with food to improve absorption and reduce nausea",
+   "Complete the full course as prescribed",
+   "Discoloured urine during treatment is normal",
+   "Tell your doctor if you have kidney problems"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Gentamicin",
+  "aliases": [
+   "Gentamicin",
+   "Gentamycin"
+  ],
+  "drugClass": "Aminoglycoside Antibiotic",
+  "descriptionTemplate": "is a strong antibiotic given by injection in hospital settings for serious infections, and also available as eye and ear drops for local infections.",
+  "uses": [
+   "Serious bacterial infections (injection)",
+   "Eye infections (drops)",
+   "Ear infections (drops)",
+   "Skin infections (cream)"
+  ],
+  "sideEffects": [
+   "Injection: kidney and hearing effects with long use",
+   "Drops: temporary stinging or irritation"
+  ],
+  "pregnancyWarning": "The injectable form is generally avoided during pregnancy. Consult your doctor before use in any form.",
+  "warnings": [
+   "Injectable form must be given and monitored by healthcare professionals",
+   "Report any hearing changes, ringing in the ears or dizziness immediately",
+   "For eye or ear drops, do not touch the dropper tip to any surface",
+   "Complete the course as prescribed"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Omeprazole",
+  "aliases": [
+   "Omeprazole"
+  ],
+  "drugClass": "Proton Pump Inhibitor (Acid reducer)",
+  "descriptionTemplate": "reduces the amount of acid your stomach produces. It is widely used for acidity, heartburn and stomach ulcers, and works best when taken before a meal.",
+  "uses": [
+   "Acidity and heartburn",
+   "Acid reflux (GERD)",
+   "Stomach and duodenal ulcers",
+   "Protection of the stomach when taking painkillers long-term"
+  ],
+  "sideEffects": [
+   "Headache",
+   "Diarrhoea or constipation",
+   "Stomach pain",
+   "Nausea"
+  ],
+  "pregnancyWarning": "Can be used during pregnancy when needed, but always discuss with your doctor first.",
+  "warnings": [
+   "Take before food, usually in the morning, for best effect",
+   "Long-term use should be reviewed by a doctor periodically",
+   "Tell your doctor if you have persistent stomach pain, vomiting or difficulty swallowing",
+   "May reduce absorption of certain other medicines — check with your pharmacist"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Esomeprazole",
+  "aliases": [
+   "Esomeprazole"
+  ],
+  "drugClass": "Proton Pump Inhibitor (Acid reducer)",
+  "descriptionTemplate": "is an acid-reducing medicine used for heartburn, reflux and stomach ulcers. It is closely related to omeprazole and works in the same way.",
+  "uses": [
+   "Acid reflux (GERD)",
+   "Heartburn",
+   "Stomach ulcers",
+   "Stomach protection alongside long-term painkillers"
+  ],
+  "sideEffects": [
+   "Headache",
+   "Nausea",
+   "Diarrhoea",
+   "Flatulence"
+  ],
+  "pregnancyWarning": "Discuss with your doctor before use during pregnancy.",
+  "warnings": [
+   "Take before a meal for best results",
+   "Swallow whole — do not crush or chew capsules",
+   "Long-term use requires periodic medical review",
+   "See a doctor if symptoms persist despite treatment"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Pantoprazole",
+  "aliases": [
+   "Pantoprazole"
+  ],
+  "drugClass": "Proton Pump Inhibitor (Acid reducer)",
+  "descriptionTemplate": "reduces stomach acid production and is used for reflux, heartburn and ulcer treatment. It is often chosen for people taking several other medicines as it has fewer interactions.",
+  "uses": [
+   "Acid reflux",
+   "Heartburn",
+   "Stomach ulcers",
+   "Gastritis"
+  ],
+  "sideEffects": [
+   "Headache",
+   "Diarrhoea",
+   "Nausea",
+   "Dizziness"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "Take before food",
+   "Swallow tablets whole with water",
+   "Review long-term use with your doctor",
+   "Report persistent or worsening symptoms to a doctor"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Ranitidine",
+  "aliases": [
+   "Ranitidine"
+  ],
+  "drugClass": "H2 Blocker (Acid reducer)",
+  "descriptionTemplate": "reduces stomach acid and has been used for many years for heartburn and ulcers. Availability varies by country and pharmacy — ask your pharmacist about current alternatives.",
+  "uses": [
+   "Heartburn",
+   "Acid indigestion",
+   "Stomach ulcers",
+   "Acid reflux"
+  ],
+  "sideEffects": [
+   "Headache",
+   "Constipation or diarrhoea",
+   "Dizziness"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "Ask your pharmacist about current availability and alternatives",
+   "See a doctor if symptoms persist beyond two weeks",
+   "Tell your doctor if you have kidney problems",
+   "Can be taken with or without food"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Domperidone",
+  "aliases": [
+   "Domperidone"
+  ],
+  "drugClass": "Prokinetic / Antiemetic",
+  "descriptionTemplate": "helps relieve nausea and vomiting and encourages the stomach to empty normally. It is often used for indigestion accompanied by feeling sick or bloated.",
+  "uses": [
+   "Nausea and vomiting",
+   "Bloating and fullness after meals",
+   "Indigestion",
+   "Slow stomach emptying"
+  ],
+  "sideEffects": [
+   "Dry mouth",
+   "Headache",
+   "Stomach cramps"
+  ],
+  "pregnancyWarning": "Only use during pregnancy if your doctor advises it.",
+  "warnings": [
+   "Take before meals for best effect",
+   "Use for the shortest time necessary",
+   "Tell your doctor if you have a heart condition or take heart medicines",
+   "Not suitable for people with certain heart rhythm problems"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Ondansetron",
+  "aliases": [
+   "Ondansetron"
+  ],
+  "drugClass": "Antiemetic",
+  "descriptionTemplate": "is an effective anti-sickness medicine used to prevent and treat nausea and vomiting, particularly after surgery or during certain medical treatments.",
+  "uses": [
+   "Severe nausea and vomiting",
+   "Post-operative sickness",
+   "Nausea during medical treatment",
+   "Gastroenteritis (when prescribed)"
+  ],
+  "sideEffects": [
+   "Headache",
+   "Constipation",
+   "Tiredness",
+   "Dizziness"
+  ],
+  "pregnancyWarning": "Used during pregnancy only when prescribed by a doctor after assessing the situation.",
+  "warnings": [
+   "Tell your doctor if you have a heart rhythm condition",
+   "Can cause constipation — increase fluid and fibre intake",
+   "Follow your doctor's instructions exactly",
+   "Seek medical attention if vomiting is severe or prolonged"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Loperamide",
+  "aliases": [
+   "Loperamide"
+  ],
+  "drugClass": "Antidiarrhoeal",
+  "descriptionTemplate": "slows down bowel movements to control diarrhoea. It provides quick relief for short-term diarrhoea but does not treat the underlying cause.",
+  "uses": [
+   "Short-term diarrhoea",
+   "Traveller's diarrhoea",
+   "Chronic diarrhoea (under medical supervision)"
+  ],
+  "sideEffects": [
+   "Constipation",
+   "Dizziness",
+   "Dry mouth",
+   "Stomach cramps"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "Do NOT use if there is blood in the stool or a high fever — see a doctor instead",
+   "Never exceed the amount shown on the pack",
+   "Drink plenty of fluids to replace what is lost — oral rehydration salts are important",
+   "Not suitable for young children without medical advice",
+   "See a doctor if diarrhoea lasts more than two days"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Oral Rehydration Salts",
+  "aliases": [
+   "ORS",
+   "Oral Rehydration Salts",
+   "Electrolyte Powder"
+  ],
+  "drugClass": "Rehydration Therapy",
+  "descriptionTemplate": "replaces the water, salts and minerals lost during diarrhoea, vomiting or heat exhaustion. It is one of the most important and effective treatments for dehydration.",
+  "uses": [
+   "Dehydration from diarrhoea",
+   "Dehydration from vomiting",
+   "Heat exhaustion",
+   "Fluid loss during illness"
+  ],
+  "sideEffects": [
+   "Generally very safe",
+   "Mild nausea if taken too quickly"
+  ],
+  "pregnancyWarning": "Safe during pregnancy and important for preventing dehydration. Follow the preparation instructions carefully.",
+  "warnings": [
+   "Mix with clean drinking water only — never with milk, juice or fizzy drinks",
+   "Prepare exactly as directed on the sachet — do not make it stronger",
+   "Sip slowly and steadily rather than drinking large amounts quickly",
+   "Seek medical help urgently for a child who is very drowsy, not passing urine, or has sunken eyes"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Lactulose",
+  "aliases": [
+   "Lactulose"
+  ],
+  "drugClass": "Osmotic Laxative",
+  "descriptionTemplate": "is a gentle laxative that softens stools by drawing water into the bowel. It works gradually over a day or two and is suitable for regular use when needed.",
+  "uses": [
+   "Constipation",
+   "Hard stools",
+   "Constipation during pregnancy (when advised)",
+   "Certain liver conditions (prescribed)"
+  ],
+  "sideEffects": [
+   "Bloating",
+   "Wind",
+   "Stomach cramps (usually settle with continued use)"
+  ],
+  "pregnancyWarning": "Considered one of the safer laxative options during pregnancy. Confirm with your doctor.",
+  "warnings": [
+   "Effects take one to two days — do not increase the amount impatiently",
+   "Drink plenty of water while taking it",
+   "See a doctor if constipation persists for more than a week",
+   "Tell your doctor if you have diabetes — it contains sugars"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Hyoscine Butylbromide",
+  "aliases": [
+   "Hyoscine",
+   "Hyoscine Butylbromide",
+   "Buscopan"
+  ],
+  "drugClass": "Antispasmodic",
+  "descriptionTemplate": "relaxes the muscles of the stomach and intestines to relieve cramping pain. It is commonly used for stomach cramps and period pain.",
+  "uses": [
+   "Stomach cramps",
+   "Period cramps",
+   "Irritable bowel symptoms",
+   "Colic pain"
+  ],
+  "sideEffects": [
+   "Dry mouth",
+   "Blurred vision",
+   "Constipation",
+   "Dizziness"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "Can cause blurred vision — do not drive until this passes",
+   "Not suitable if you have glaucoma or an enlarged prostate",
+   "See a doctor if severe abdominal pain persists",
+   "Drink plenty of fluids to reduce dry mouth"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Aluminium Hydroxide + Magnesium Hydroxide",
+  "aliases": [
+   "Antacid",
+   "Aluminium Magnesium Hydroxide",
+   "Magaldrate"
+  ],
+  "drugClass": "Antacid",
+  "descriptionTemplate": "neutralises stomach acid to give fast relief from heartburn and indigestion. It works within minutes but the effect is short-lived compared to acid-reducing tablets.",
+  "uses": [
+   "Heartburn",
+   "Acid indigestion",
+   "Sour stomach",
+   "Mild reflux symptoms"
+  ],
+  "sideEffects": [
+   "Constipation or loose stools",
+   "Chalky taste"
+  ],
+  "pregnancyWarning": "Generally considered acceptable during pregnancy for occasional use. Check with your doctor.",
+  "warnings": [
+   "Take at least two hours apart from other medicines — it can reduce their absorption",
+   "For occasional relief only — see a doctor if you need it daily",
+   "Tell your doctor if you have kidney problems",
+   "Shake liquid forms well before use"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Amlodipine",
+  "aliases": [
+   "Amlodipine"
+  ],
+  "drugClass": "Calcium Channel Blocker (Blood pressure)",
+  "descriptionTemplate": "relaxes and widens blood vessels so the heart does not have to work as hard. It is one of the most commonly prescribed medicines for high blood pressure and is taken once daily, long-term.",
+  "uses": [
+   "High blood pressure",
+   "Angina (chest pain)",
+   "Prevention of heart complications"
+  ],
+  "sideEffects": [
+   "Ankle or leg swelling",
+   "Flushing",
+   "Headache",
+   "Dizziness",
+   "Tiredness"
+  ],
+  "pregnancyWarning": "Tell your doctor if you are pregnant or planning pregnancy — your blood pressure treatment may need to be changed.",
+  "warnings": [
+   "Take at the same time every day — this medicine works by being taken continuously",
+   "Do not stop suddenly without consulting your doctor",
+   "Ankle swelling is common and not usually dangerous, but mention it to your doctor",
+   "Avoid grapefruit juice, which can increase the effect"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Losartan",
+  "aliases": [
+   "Losartan",
+   "Losartan Potassium"
+  ],
+  "drugClass": "Angiotensin Receptor Blocker (Blood pressure)",
+  "descriptionTemplate": "lowers blood pressure by relaxing blood vessels. It also helps protect the kidneys, which makes it a common choice for people who have both high blood pressure and diabetes.",
+  "uses": [
+   "High blood pressure",
+   "Kidney protection in diabetes",
+   "Reducing stroke risk",
+   "Heart failure (as prescribed)"
+  ],
+  "sideEffects": [
+   "Dizziness, especially when standing up",
+   "Tiredness",
+   "Headache",
+   "Cough (less common than with some alternatives)"
+  ],
+  "pregnancyWarning": "Must NOT be used during pregnancy — it can seriously harm the developing baby. Tell your doctor immediately if you become pregnant or are planning to.",
+  "warnings": [
+   "Stop and contact your doctor immediately if you become pregnant",
+   "Stand up slowly to avoid dizziness, especially when starting treatment",
+   "Do not use potassium supplements or salt substitutes without medical advice",
+   "Take at the same time each day and do not stop without consulting your doctor"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Valsartan",
+  "aliases": [
+   "Valsartan"
+  ],
+  "drugClass": "Angiotensin Receptor Blocker (Blood pressure)",
+  "descriptionTemplate": "lowers blood pressure by relaxing blood vessels and reducing strain on the heart. It is taken long-term as part of ongoing blood pressure control.",
+  "uses": [
+   "High blood pressure",
+   "Heart failure",
+   "After a heart attack (as prescribed)"
+  ],
+  "sideEffects": [
+   "Dizziness",
+   "Headache",
+   "Tiredness",
+   "Low blood pressure symptoms"
+  ],
+  "pregnancyWarning": "Must NOT be used during pregnancy — it can harm the developing baby. Contact your doctor immediately if you become pregnant.",
+  "warnings": [
+   "Stop immediately and see your doctor if you become pregnant",
+   "Rise slowly from sitting or lying to avoid dizziness",
+   "Avoid potassium supplements unless your doctor advises them",
+   "Continue taking even when you feel well — blood pressure often has no symptoms"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Atenolol",
+  "aliases": [
+   "Atenolol"
+  ],
+  "drugClass": "Beta Blocker (Blood pressure / Heart)",
+  "descriptionTemplate": "slows the heart rate and reduces the force of each heartbeat, lowering blood pressure and easing strain on the heart.",
+  "uses": [
+   "High blood pressure",
+   "Angina",
+   "Irregular heartbeat",
+   "After a heart attack (as prescribed)"
+  ],
+  "sideEffects": [
+   "Tiredness",
+   "Cold hands and feet",
+   "Slow heartbeat",
+   "Dizziness"
+  ],
+  "pregnancyWarning": "Tell your doctor if you are pregnant or planning pregnancy — your treatment may need adjusting.",
+  "warnings": [
+   "NEVER stop suddenly — this can be dangerous. Your doctor will reduce it gradually if needed",
+   "Tell your doctor if you have asthma — beta blockers can worsen breathing problems",
+   "May mask the warning signs of low blood sugar if you have diabetes",
+   "Take at the same time each day"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Bisoprolol",
+  "aliases": [
+   "Bisoprolol"
+  ],
+  "drugClass": "Beta Blocker (Heart)",
+  "descriptionTemplate": "slows and steadies the heartbeat, reducing the workload on the heart. It is widely used for heart failure and high blood pressure.",
+  "uses": [
+   "Heart failure",
+   "High blood pressure",
+   "Angina",
+   "Irregular heart rhythm"
+  ],
+  "sideEffects": [
+   "Tiredness",
+   "Dizziness",
+   "Slow heart rate",
+   "Cold extremities"
+  ],
+  "pregnancyWarning": "Tell your doctor if you are pregnant or planning pregnancy.",
+  "warnings": [
+   "Never stop suddenly — always follow your doctor's guidance on reducing it",
+   "Tell your doctor if you have asthma or breathing difficulties",
+   "Report a very slow pulse or severe dizziness to your doctor",
+   "Take at the same time each day, usually in the morning"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Atorvastatin",
+  "aliases": [
+   "Atorvastatin"
+  ],
+  "drugClass": "Statin (Cholesterol)",
+  "descriptionTemplate": "lowers cholesterol in the blood, reducing the long-term risk of heart attack and stroke. It is taken continuously as a preventive medicine rather than for immediate symptoms.",
+  "uses": [
+   "High cholesterol",
+   "Heart attack and stroke prevention",
+   "Cholesterol control in diabetes"
+  ],
+  "sideEffects": [
+   "Muscle aches",
+   "Headache",
+   "Digestive upset",
+   "Joint pain"
+  ],
+  "pregnancyWarning": "Must NOT be used during pregnancy or while breastfeeding. Tell your doctor immediately if you become pregnant.",
+  "warnings": [
+   "Report unexplained muscle pain, tenderness or weakness to your doctor promptly",
+   "Usually taken in the evening",
+   "Avoid large amounts of grapefruit juice",
+   "Continue a healthy diet and exercise alongside this medicine",
+   "Regular blood tests may be needed"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Rosuvastatin",
+  "aliases": [
+   "Rosuvastatin"
+  ],
+  "drugClass": "Statin (Cholesterol)",
+  "descriptionTemplate": "lowers cholesterol to reduce the risk of heart disease and stroke. It is one of the more potent statins and is taken as a long-term preventive treatment.",
+  "uses": [
+   "High cholesterol",
+   "Heart disease prevention",
+   "Stroke risk reduction"
+  ],
+  "sideEffects": [
+   "Muscle aches",
+   "Headache",
+   "Nausea",
+   "Constipation"
+  ],
+  "pregnancyWarning": "Must NOT be used during pregnancy or breastfeeding. Contact your doctor if you become pregnant.",
+  "warnings": [
+   "Report any unexplained muscle pain or weakness to your doctor",
+   "Can be taken at any time of day, but keep it consistent",
+   "Continue with dietary changes alongside the medicine",
+   "Regular blood tests may be required"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Clopidogrel",
+  "aliases": [
+   "Clopidogrel"
+  ],
+  "drugClass": "Antiplatelet (Blood thinner)",
+  "descriptionTemplate": "makes blood platelets less sticky to help prevent dangerous clots. It is prescribed after a heart attack, stroke or stent procedure to reduce the chance of a further event.",
+  "uses": [
+   "Prevention of heart attack and stroke",
+   "After stent placement",
+   "Peripheral artery disease"
+  ],
+  "sideEffects": [
+   "Easy bruising",
+   "Bleeding for longer from small cuts",
+   "Stomach upset",
+   "Nosebleeds"
+  ],
+  "pregnancyWarning": "Use during pregnancy only if specifically prescribed. Tell your doctor if you are pregnant.",
+  "warnings": [
+   "ALWAYS tell your dentist, surgeon or any doctor that you take this medicine before any procedure",
+   "Never stop taking it without consulting the doctor who prescribed it — stopping can be dangerous",
+   "Report unusual or prolonged bleeding to your doctor",
+   "Take extra care to avoid cuts and injuries"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Furosemide",
+  "aliases": [
+   "Furosemide",
+   "Frusemide"
+  ],
+  "drugClass": "Loop Diuretic (Water tablet)",
+  "descriptionTemplate": "helps the body remove excess fluid through urine. It is used to reduce swelling and ease breathing in heart, kidney and liver conditions.",
+  "uses": [
+   "Fluid retention and swelling",
+   "Heart failure",
+   "High blood pressure",
+   "Swelling from kidney or liver disease"
+  ],
+  "sideEffects": [
+   "Frequent urination",
+   "Dizziness",
+   "Dehydration",
+   "Muscle cramps",
+   "Low potassium"
+  ],
+  "pregnancyWarning": "Used during pregnancy only when clearly necessary and prescribed by a doctor.",
+  "warnings": [
+   "Take in the morning to avoid needing the toilet during the night",
+   "Regular blood tests are needed to monitor salt and potassium levels",
+   "Stand up slowly — this medicine can cause dizziness",
+   "Report severe muscle cramps, weakness or irregular heartbeat to your doctor"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Metformin",
+  "aliases": [
+   "Metformin",
+   "Metformin HCl"
+  ],
+  "drugClass": "Biguanide (Diabetes)",
+  "descriptionTemplate": "helps control blood sugar in type 2 diabetes by improving how the body responds to insulin. It is usually the first medicine prescribed for type 2 diabetes and is taken long-term.",
+  "uses": [
+   "Type 2 diabetes",
+   "Blood sugar control",
+   "Polycystic ovary syndrome (when prescribed)",
+   "Prediabetes (when prescribed)"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Diarrhoea",
+   "Stomach upset (usually settles over time)",
+   "Metallic taste"
+  ],
+  "pregnancyWarning": "Sometimes continued during pregnancy under close medical supervision. Always discuss with your doctor if you are pregnant or planning pregnancy.",
+  "warnings": [
+   "Always take with or immediately after food to reduce stomach upset",
+   "Tell your doctor before any scan involving contrast dye — this medicine may need pausing",
+   "Seek urgent medical help if you develop severe vomiting, rapid breathing or unusual muscle pain",
+   "Regular kidney function blood tests are needed",
+   "Limit alcohol intake"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Glimepiride",
+  "aliases": [
+   "Glimepiride"
+  ],
+  "drugClass": "Sulphonylurea (Diabetes)",
+  "descriptionTemplate": "helps the pancreas release more insulin to lower blood sugar in type 2 diabetes. It is taken with a meal and requires attention to regular eating.",
+  "uses": [
+   "Type 2 diabetes",
+   "Blood sugar control when metformin alone is not enough"
+  ],
+  "sideEffects": [
+   "Low blood sugar (hypoglycaemia)",
+   "Weight gain",
+   "Nausea",
+   "Dizziness"
+  ],
+  "pregnancyWarning": "Generally not used during pregnancy — your doctor will usually switch you to a different treatment.",
+  "warnings": [
+   "Never skip meals while taking this medicine — this can cause dangerously low blood sugar",
+   "Always carry a source of fast-acting sugar in case of a hypo",
+   "Learn the warning signs of low blood sugar: shakiness, sweating, confusion, hunger",
+   "Take with breakfast or the first main meal of the day",
+   "Alcohol increases the risk of low blood sugar"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Gliclazide",
+  "aliases": [
+   "Gliclazide"
+  ],
+  "drugClass": "Sulphonylurea (Diabetes)",
+  "descriptionTemplate": "stimulates the pancreas to produce more insulin, lowering blood sugar in type 2 diabetes. It is taken with meals as part of a daily diabetes routine.",
+  "uses": [
+   "Type 2 diabetes",
+   "Blood sugar control"
+  ],
+  "sideEffects": [
+   "Low blood sugar",
+   "Weight gain",
+   "Stomach upset",
+   "Dizziness"
+  ],
+  "pregnancyWarning": "Not usually used during pregnancy. Your doctor will review your treatment if you are pregnant or planning pregnancy.",
+  "warnings": [
+   "Do not skip meals — this can cause low blood sugar",
+   "Keep fast-acting sugar with you at all times",
+   "Know the signs of a hypo: sweating, trembling, confusion, sudden hunger",
+   "Take with food, usually breakfast",
+   "Monitor blood sugar as advised by your doctor"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Sitagliptin",
+  "aliases": [
+   "Sitagliptin"
+  ],
+  "drugClass": "DPP-4 Inhibitor (Diabetes)",
+  "descriptionTemplate": "helps control blood sugar in type 2 diabetes by boosting the body's own insulin response after meals. It carries a lower risk of low blood sugar than some other diabetes medicines.",
+  "uses": [
+   "Type 2 diabetes",
+   "Blood sugar control alongside metformin"
+  ],
+  "sideEffects": [
+   "Headache",
+   "Stuffy nose",
+   "Sore throat",
+   "Stomach upset"
+  ],
+  "pregnancyWarning": "Not usually recommended during pregnancy. Discuss alternatives with your doctor.",
+  "warnings": [
+   "Can be taken with or without food",
+   "Report severe, persistent stomach pain to your doctor",
+   "Tell your doctor if you have kidney problems — the amount may need adjusting",
+   "Continue with diet and exercise recommendations"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Insulin",
+  "aliases": [
+   "Insulin",
+   "Human Insulin",
+   "Insulin Glargine",
+   "Insulin Aspart",
+   "Insulin Lispro"
+  ],
+  "drugClass": "Insulin (Diabetes)",
+  "descriptionTemplate": "is the hormone that moves sugar from the blood into the body's cells. It is given by injection and is essential for type 1 diabetes and sometimes needed in type 2 diabetes.",
+  "uses": [
+   "Type 1 diabetes",
+   "Type 2 diabetes when tablets are not enough",
+   "Diabetes during pregnancy",
+   "Blood sugar control in hospital"
+  ],
+  "sideEffects": [
+   "Low blood sugar",
+   "Weight gain",
+   "Injection site reactions",
+   "Lumps at injection sites if the same spot is used repeatedly"
+  ],
+  "pregnancyWarning": "Insulin is the usual treatment of choice for diabetes during pregnancy. Your doctor will adjust your regimen carefully.",
+  "warnings": [
+   "Store unopened insulin in the refrigerator — never freeze it",
+   "Rotate injection sites to prevent lumps forming under the skin",
+   "Always carry fast-acting sugar for low blood sugar episodes",
+   "Never change your dose without consulting your doctor",
+   "Check the insulin type carefully before each injection — different types are not interchangeable"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Cetirizine",
+  "aliases": [
+   "Cetirizine",
+   "Cetrizine",
+   "Levocetirizine"
+  ],
+  "drugClass": "Antihistamine (Allergy)",
+  "descriptionTemplate": "relieves allergy symptoms such as sneezing, runny nose, itching and watery eyes. It is a once-daily antihistamine that causes less drowsiness than older allergy medicines.",
+  "uses": [
+   "Seasonal allergies and hay fever",
+   "Runny or itchy nose",
+   "Itchy watery eyes",
+   "Skin itching and hives",
+   "Dust and pollen allergy"
+  ],
+  "sideEffects": [
+   "Mild drowsiness in some people",
+   "Dry mouth",
+   "Headache",
+   "Tiredness"
+  ],
+  "pregnancyWarning": "Discuss with your doctor before use during pregnancy.",
+  "warnings": [
+   "May cause drowsiness — see how it affects you before driving",
+   "Avoid alcohol, which increases drowsiness",
+   "Usually taken once daily, often in the evening",
+   "See a doctor if symptoms do not improve after a week"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Loratadine",
+  "aliases": [
+   "Loratadine",
+   "Desloratadine"
+  ],
+  "drugClass": "Antihistamine (Allergy)",
+  "descriptionTemplate": "treats allergy symptoms without causing significant drowsiness for most people. It is a good daytime option for hay fever and skin allergies.",
+  "uses": [
+   "Hay fever",
+   "Allergic rhinitis",
+   "Skin rash and hives",
+   "Itching from allergies"
+  ],
+  "sideEffects": [
+   "Headache",
+   "Dry mouth",
+   "Tiredness (uncommon)"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "Less likely to cause drowsiness, but still check how it affects you",
+   "Take at the same time each day",
+   "See a doctor if symptoms persist despite treatment",
+   "Can be taken with or without food"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Chlorpheniramine",
+  "aliases": [
+   "Chlorpheniramine",
+   "Chlorpheniramine Maleate",
+   "CPM"
+  ],
+  "drugClass": "Antihistamine (Sedating)",
+  "descriptionTemplate": "is an older antihistamine that relieves allergy symptoms and itching. It commonly causes drowsiness, which can be helpful at night but limits daytime use.",
+  "uses": [
+   "Allergy symptoms",
+   "Itching and hives",
+   "Runny nose",
+   "Allergic skin reactions"
+  ],
+  "sideEffects": [
+   "Drowsiness (common)",
+   "Dry mouth",
+   "Blurred vision",
+   "Dizziness"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "Causes significant drowsiness — do not drive or operate machinery",
+   "Avoid alcohol completely while taking this medicine",
+   "Use caution in elderly patients — increases confusion and fall risk",
+   "Not suitable if you have glaucoma or prostate problems"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Salbutamol",
+  "aliases": [
+   "Salbutamol",
+   "Albuterol"
+  ],
+  "drugClass": "Bronchodilator (Reliever inhaler)",
+  "descriptionTemplate": "opens up the airways within minutes to relieve breathlessness and wheezing. It is the standard reliever inhaler for asthma and is used when symptoms occur, not on a fixed schedule.",
+  "uses": [
+   "Asthma attacks and wheezing",
+   "Shortness of breath",
+   "Chronic bronchitis",
+   "Before exercise if advised"
+  ],
+  "sideEffects": [
+   "Shaky hands (tremor)",
+   "Faster heartbeat",
+   "Headache",
+   "Muscle cramps"
+  ],
+  "pregnancyWarning": "Generally continued during pregnancy — uncontrolled asthma is more dangerous than the medicine. Discuss with your doctor.",
+  "warnings": [
+   "SEEK EMERGENCY HELP if your inhaler is not relieving severe breathlessness",
+   "If you need your reliever inhaler more than a few times a week, see your doctor — your asthma may not be controlled",
+   "Always carry your reliever inhaler with you",
+   "Learn correct inhaler technique from your pharmacist — poor technique means the medicine does not reach the lungs",
+   "Rinse your mouth after use if you also use a steroid inhaler"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Budesonide + Formoterol",
+  "aliases": [
+   "Budesonide Formoterol",
+   "Budesonide",
+   "Formoterol"
+  ],
+  "drugClass": "Steroid + Long-acting bronchodilator (Preventer inhaler)",
+  "descriptionTemplate": "is a combination inhaler that both reduces airway inflammation and keeps the airways open. It is a preventer used regularly every day, not only when symptoms appear.",
+  "uses": [
+   "Asthma control and prevention",
+   "COPD",
+   "Prevention of asthma attacks"
+  ],
+  "sideEffects": [
+   "Oral thrush if mouth is not rinsed",
+   "Hoarse voice",
+   "Throat irritation",
+   "Headache"
+  ],
+  "pregnancyWarning": "Usually continued during pregnancy — controlling asthma is important for both mother and baby. Discuss with your doctor.",
+  "warnings": [
+   "ALWAYS rinse your mouth with water after each use to prevent thrush",
+   "This is a preventer — take it every day even when you feel well",
+   "Do not use as a rescue inhaler for a sudden attack unless your doctor has specifically told you to",
+   "Never stop suddenly without medical advice",
+   "Have your inhaler technique checked regularly"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Montelukast",
+  "aliases": [
+   "Montelukast"
+  ],
+  "drugClass": "Leukotriene Receptor Antagonist",
+  "descriptionTemplate": "is a daily tablet that helps prevent asthma symptoms and relieve allergic rhinitis. It is not a rescue medicine — it works by preventing symptoms over time.",
+  "uses": [
+   "Asthma prevention",
+   "Allergic rhinitis",
+   "Exercise-induced asthma",
+   "Allergy symptoms alongside asthma"
+  ],
+  "sideEffects": [
+   "Headache",
+   "Stomach pain",
+   "Mood or sleep changes (report to your doctor)",
+   "Tiredness"
+  ],
+  "pregnancyWarning": "Discuss with your doctor before use during pregnancy.",
+  "warnings": [
+   "Report any changes in mood, behaviour, sleep or unusual dreams to your doctor",
+   "This is a preventive medicine — it will not help during a sudden asthma attack",
+   "Usually taken in the evening",
+   "Do not stop your other asthma medicines without medical advice"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Ambroxol",
+  "aliases": [
+   "Ambroxol",
+   "Bromhexine"
+  ],
+  "drugClass": "Mucolytic (Cough)",
+  "descriptionTemplate": "thins and loosens mucus in the airways so that a chesty cough becomes easier to clear. It is used for productive coughs where phlegm is difficult to bring up.",
+  "uses": [
+   "Chesty productive cough",
+   "Bronchitis",
+   "Loosening thick mucus",
+   "Chest congestion"
+  ],
+  "sideEffects": [
+   "Mild stomach upset",
+   "Nausea",
+   "Altered taste"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy, particularly in the first three months.",
+  "warnings": [
+   "Drink plenty of water — this helps the medicine work",
+   "Not suitable for dry irritating coughs",
+   "See a doctor if the cough lasts more than two weeks",
+   "Seek medical advice for cough with fever, blood or breathlessness"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Dextromethorphan",
+  "aliases": [
+   "Dextromethorphan",
+   "DXM"
+  ],
+  "drugClass": "Cough Suppressant",
+  "descriptionTemplate": "calms a dry, tickly cough by acting on the cough reflex in the brain. It is used when a cough is unproductive and disturbing sleep or daily activity.",
+  "uses": [
+   "Dry irritating cough",
+   "Night-time cough",
+   "Tickly throat cough"
+  ],
+  "sideEffects": [
+   "Drowsiness",
+   "Dizziness",
+   "Nausea"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "Not suitable for chesty coughs with phlegm — mucus needs to be cleared, not suppressed",
+   "May cause drowsiness — take care when driving",
+   "Never exceed the amount stated on the pack",
+   "See a doctor if the cough persists beyond two weeks or comes with fever"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Gabapentin",
+  "aliases": [
+   "Gabapentin"
+  ],
+  "drugClass": "Anticonvulsant / Nerve pain",
+  "descriptionTemplate": "calms overactive nerve signals. It is used for nerve pain such as that caused by diabetes or shingles, and also as an add-on treatment for epilepsy.",
+  "uses": [
+   "Nerve pain (neuropathy)",
+   "Diabetic nerve pain",
+   "Shingles pain",
+   "Epilepsy (as prescribed)"
+  ],
+  "sideEffects": [
+   "Drowsiness",
+   "Dizziness",
+   "Unsteadiness",
+   "Weight gain",
+   "Swelling of the legs"
+  ],
+  "pregnancyWarning": "Tell your doctor if you are pregnant or planning pregnancy — this needs careful specialist review.",
+  "warnings": [
+   "Do not drive until you know how this medicine affects you",
+   "NEVER stop suddenly — the amount must be reduced gradually under medical supervision",
+   "Avoid alcohol, which increases drowsiness",
+   "Report any mood changes or thoughts of self-harm to your doctor immediately"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Pregabalin",
+  "aliases": [
+   "Pregabalin"
+  ],
+  "drugClass": "Anticonvulsant / Nerve pain",
+  "descriptionTemplate": "reduces nerve pain by calming overactive nerve signals. It is used for nerve-related pain conditions, certain types of epilepsy and generalised anxiety.",
+  "uses": [
+   "Nerve pain",
+   "Fibromyalgia",
+   "Epilepsy (as prescribed)",
+   "Generalised anxiety disorder (as prescribed)"
+  ],
+  "sideEffects": [
+   "Drowsiness",
+   "Dizziness",
+   "Weight gain",
+   "Blurred vision",
+   "Dry mouth"
+  ],
+  "pregnancyWarning": "Tell your doctor if you are pregnant or planning pregnancy — specialist review is needed.",
+  "warnings": [
+   "Do not drive until you know how it affects you",
+   "Never stop suddenly — must be reduced gradually with medical supervision",
+   "Avoid alcohol",
+   "Report mood changes or unusual thoughts to your doctor",
+   "Can cause dependence — take exactly as prescribed"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Carbamazepine",
+  "aliases": [
+   "Carbamazepine"
+  ],
+  "drugClass": "Anticonvulsant",
+  "descriptionTemplate": "stabilises electrical activity in the brain. It is used to control seizures in epilepsy and to treat a specific type of severe facial nerve pain.",
+  "uses": [
+   "Epilepsy",
+   "Trigeminal neuralgia (facial nerve pain)",
+   "Bipolar disorder (as prescribed)"
+  ],
+  "sideEffects": [
+   "Drowsiness",
+   "Dizziness",
+   "Unsteadiness",
+   "Nausea",
+   "Double vision"
+  ],
+  "pregnancyWarning": "Requires specialist advice before and during pregnancy. Never stop without consulting your doctor, but do tell them if you are pregnant or planning pregnancy.",
+  "warnings": [
+   "Never stop suddenly — this can trigger seizures",
+   "Report any skin rash immediately — rare but serious reactions can occur",
+   "Regular blood tests are required",
+   "Interacts with many other medicines — always tell your pharmacist what you take",
+   "Avoid grapefruit juice"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Sodium Valproate",
+  "aliases": [
+   "Sodium Valproate",
+   "Valproic Acid",
+   "Divalproex"
+  ],
+  "drugClass": "Anticonvulsant",
+  "descriptionTemplate": "controls seizures by stabilising electrical activity in the brain. It is used for several types of epilepsy and sometimes for mood stabilisation.",
+  "uses": [
+   "Epilepsy",
+   "Seizure control",
+   "Bipolar disorder (as prescribed)",
+   "Migraine prevention (as prescribed)"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Weight gain",
+   "Drowsiness",
+   "Hair thinning",
+   "Tremor"
+  ],
+  "pregnancyWarning": "IMPORTANT: This medicine carries serious risks during pregnancy. Women of childbearing age must discuss contraception and pregnancy planning with a specialist before taking it. Never stop without medical advice, but contact your doctor urgently if you become pregnant.",
+  "warnings": [
+   "Women of childbearing age require specialist counselling before starting this medicine",
+   "Never stop suddenly — this can trigger seizures",
+   "Regular blood tests are required to monitor liver function",
+   "Report yellowing of the skin or eyes, or unusual bruising, immediately",
+   "Take with food to reduce stomach upset"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Diazepam",
+  "aliases": [
+   "Diazepam"
+  ],
+  "drugClass": "Benzodiazepine (Controlled)",
+  "descriptionTemplate": "is a controlled medicine used for short-term relief of severe anxiety, muscle spasm and certain seizure situations. It must only be taken exactly as prescribed.",
+  "uses": [
+   "Severe short-term anxiety",
+   "Muscle spasm",
+   "Seizure control (emergency use)",
+   "Alcohol withdrawal (medically supervised)"
+  ],
+  "sideEffects": [
+   "Drowsiness",
+   "Confusion",
+   "Unsteadiness",
+   "Muscle weakness",
+   "Memory problems"
+  ],
+  "pregnancyWarning": "Not recommended during pregnancy. Tell your doctor immediately if you are pregnant or planning pregnancy.",
+  "warnings": [
+   "Controlled medicine — a valid prescription and identification are required",
+   "Causes significant drowsiness — do not drive or operate machinery",
+   "NEVER drink alcohol with this medicine — the combination can be dangerous",
+   "Dependence can develop quickly — intended for short-term use only",
+   "Never stop suddenly after regular use — withdrawal must be medically supervised",
+   "Never share with anyone else"
+  ],
+  "requiresPrescription": true,
+  "isControlled": true
+ },
+ {
+  "saltName": "Alprazolam",
+  "aliases": [
+   "Alprazolam"
+  ],
+  "drugClass": "Benzodiazepine (Controlled)",
+  "descriptionTemplate": "is a controlled medicine prescribed for short-term management of severe anxiety and panic. It carries a real risk of dependence and must be used strictly as directed.",
+  "uses": [
+   "Severe anxiety (short-term)",
+   "Panic disorder (as prescribed)"
+  ],
+  "sideEffects": [
+   "Drowsiness",
+   "Memory problems",
+   "Confusion",
+   "Unsteadiness",
+   "Slurred speech"
+  ],
+  "pregnancyWarning": "Not recommended during pregnancy. Contact your doctor if you are pregnant or planning pregnancy.",
+  "warnings": [
+   "Controlled medicine — a valid prescription and identification are required",
+   "Do not drive or operate machinery",
+   "Never combine with alcohol",
+   "Dependence develops quickly — short-term use only",
+   "Never stop abruptly after regular use — medical supervision is required",
+   "Never share this medicine with anyone"
+  ],
+  "requiresPrescription": true,
+  "isControlled": true
+ },
+ {
+  "saltName": "Sertraline",
+  "aliases": [
+   "Sertraline"
+  ],
+  "drugClass": "SSRI Antidepressant",
+  "descriptionTemplate": "helps balance chemical messengers in the brain that affect mood. It is prescribed for depression and anxiety conditions and takes several weeks to reach full effect.",
+  "uses": [
+   "Depression",
+   "Anxiety disorders",
+   "Panic disorder",
+   "Obsessive-compulsive disorder",
+   "Post-traumatic stress disorder"
+  ],
+  "sideEffects": [
+   "Nausea (usually settles)",
+   "Sleep changes",
+   "Headache",
+   "Dry mouth",
+   "Reduced appetite initially"
+  ],
+  "pregnancyWarning": "Requires careful discussion with your doctor. Do not stop on your own if you become pregnant — speak to your doctor first.",
+  "warnings": [
+   "Takes two to four weeks before you notice benefit — do not stop early",
+   "Never stop suddenly — must be reduced gradually with your doctor's guidance",
+   "Report any worsening mood or thoughts of self-harm to your doctor immediately, especially in the first few weeks",
+   "Tell your doctor about all other medicines you take",
+   "Avoid alcohol"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Betahistine",
+  "aliases": [
+   "Betahistine"
+  ],
+  "drugClass": "Anti-vertigo",
+  "descriptionTemplate": "improves blood flow in the inner ear to reduce dizziness and vertigo. It is used for balance disorders including Ménière's disease.",
+  "uses": [
+   "Vertigo and dizziness",
+   "Ménière's disease",
+   "Balance problems",
+   "Ringing in the ears associated with vertigo"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Headache",
+   "Stomach upset"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "Take with food to reduce stomach upset",
+   "Tell your doctor if you have asthma or a history of stomach ulcers",
+   "Effects build up over time — continue as prescribed",
+   "See a doctor if dizziness suddenly worsens"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Sumatriptan",
+  "aliases": [
+   "Sumatriptan"
+  ],
+  "drugClass": "Triptan (Migraine)",
+  "descriptionTemplate": "treats a migraine attack once it has started by narrowing widened blood vessels in the brain. It is taken at the first sign of migraine, not as a daily preventive.",
+  "uses": [
+   "Migraine attacks",
+   "Cluster headache (as prescribed)"
+  ],
+  "sideEffects": [
+   "Tingling or warmth",
+   "Chest or throat tightness",
+   "Drowsiness",
+   "Dizziness"
+  ],
+  "pregnancyWarning": "Use during pregnancy only if your doctor specifically advises it.",
+  "warnings": [
+   "Take at the first sign of migraine for best effect",
+   "Not suitable if you have heart disease, uncontrolled blood pressure or have had a stroke",
+   "Do not use more than the number of doses your doctor allows per month",
+   "Seek medical advice if chest tightness or pain occurs",
+   "Frequent use can cause medication-overuse headache"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Levothyroxine",
+  "aliases": [
+   "Levothyroxine",
+   "Thyroxine",
+   "L-Thyroxine"
+  ],
+  "drugClass": "Thyroid Hormone",
+  "descriptionTemplate": "replaces the thyroid hormone that the body is not producing enough of. It is taken every morning for life in most cases and restores normal energy and metabolism.",
+  "uses": [
+   "Underactive thyroid (hypothyroidism)",
+   "Thyroid hormone replacement",
+   "Goitre (as prescribed)"
+  ],
+  "sideEffects": [
+   "If the amount is too high: palpitations, tremor, sweating, weight loss, anxiety"
+  ],
+  "pregnancyWarning": "Must be continued during pregnancy and often needs to be increased. Tell your doctor as soon as you know you are pregnant so levels can be checked.",
+  "warnings": [
+   "Take on an empty stomach in the morning, at least 30 minutes before breakfast",
+   "Separate from calcium, iron and antacids by at least four hours — these block absorption",
+   "Regular blood tests are needed to check the amount is correct",
+   "Do not switch brands without telling your doctor",
+   "Report palpitations, tremor or unexplained weight loss to your doctor"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Prednisolone",
+  "aliases": [
+   "Prednisolone",
+   "Prednisone"
+  ],
+  "drugClass": "Corticosteroid",
+  "descriptionTemplate": "is a steroid that reduces inflammation and calms an overactive immune system. It is used for a wide range of inflammatory conditions and must be taken exactly as prescribed.",
+  "uses": [
+   "Severe asthma flare-ups",
+   "Allergic reactions",
+   "Arthritis flare-ups",
+   "Inflammatory bowel disease",
+   "Skin conditions",
+   "Autoimmune conditions"
+  ],
+  "sideEffects": [
+   "Increased appetite",
+   "Difficulty sleeping",
+   "Mood changes",
+   "Raised blood sugar",
+   "Stomach irritation"
+  ],
+  "pregnancyWarning": "Can be used during pregnancy when necessary under medical supervision. Discuss with your doctor.",
+  "warnings": [
+   "NEVER stop suddenly after more than a few days — the amount must be reduced gradually",
+   "Take in the morning with food",
+   "Tell any doctor or dentist that you take steroids",
+   "Avoid contact with chickenpox or measles if you have not had them",
+   "Blood sugar may rise — important if you have diabetes",
+   "Carry a steroid card if you take it long-term"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Dexamethasone",
+  "aliases": [
+   "Dexamethasone"
+  ],
+  "drugClass": "Corticosteroid",
+  "descriptionTemplate": "is a powerful steroid that reduces inflammation and swelling. It is used in a wide range of conditions and is often given for short, intensive courses.",
+  "uses": [
+   "Severe inflammation",
+   "Allergic reactions",
+   "Certain respiratory conditions",
+   "Brain swelling (specialist use)",
+   "Some cancer treatments"
+  ],
+  "sideEffects": [
+   "Increased appetite",
+   "Sleep disturbance",
+   "Mood changes",
+   "Raised blood sugar",
+   "Fluid retention"
+  ],
+  "pregnancyWarning": "Used during pregnancy only under specialist supervision.",
+  "warnings": [
+   "Never stop suddenly after a course of more than a few days",
+   "Take with food in the morning",
+   "Monitor blood sugar closely if you have diabetes",
+   "Tell any healthcare professional that you are taking steroids",
+   "Avoid contact with chickenpox or measles if not immune"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Folic Acid",
+  "aliases": [
+   "Folic Acid",
+   "Folate",
+   "Vitamin B9"
+  ],
+  "drugClass": "Vitamin Supplement",
+  "descriptionTemplate": "is a B vitamin essential for making healthy red blood cells and for a baby's early development. It is strongly recommended before and during early pregnancy.",
+  "uses": [
+   "Pregnancy supplementation",
+   "Folate deficiency anaemia",
+   "Before conception",
+   "Alongside certain medicines that lower folate"
+  ],
+  "sideEffects": [
+   "Generally very well tolerated",
+   "Mild stomach upset (uncommon)"
+  ],
+  "pregnancyWarning": "Recommended before conception and during the first three months of pregnancy to support healthy development. Speak to your doctor about the right amount for you.",
+  "warnings": [
+   "Ideally started before conception and continued through early pregnancy",
+   "Tell your doctor if you have anaemia — the cause should be identified first",
+   "Can be taken with or without food",
+   "Talk to your doctor if you take anti-epilepsy medicines"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Ferrous Sulphate",
+  "aliases": [
+   "Iron",
+   "Ferrous Sulphate",
+   "Ferrous Fumarate",
+   "Iron Supplement"
+  ],
+  "drugClass": "Iron Supplement",
+  "descriptionTemplate": "replaces iron in the body to treat and prevent iron deficiency anaemia. It helps restore energy levels and healthy red blood cell production.",
+  "uses": [
+   "Iron deficiency anaemia",
+   "Low iron levels",
+   "Iron supplementation in pregnancy",
+   "Recovery after blood loss"
+  ],
+  "sideEffects": [
+   "Constipation",
+   "Dark or black stools (harmless and expected)",
+   "Stomach upset",
+   "Nausea",
+   "Metallic taste"
+  ],
+  "pregnancyWarning": "Commonly recommended during pregnancy. Follow your doctor's advice on the right amount.",
+  "warnings": [
+   "Black stools are normal and expected — not a cause for concern",
+   "Take with vitamin C or orange juice to improve absorption",
+   "Do not take with tea, coffee, milk or antacids — these block absorption",
+   "Keep well out of reach of children — iron overdose in children is a medical emergency",
+   "Increase fibre and fluids to manage constipation"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Calcium + Vitamin D3",
+  "aliases": [
+   "Calcium",
+   "Calcium Carbonate",
+   "Cholecalciferol",
+   "Vitamin D3",
+   "Calcium Vitamin D"
+  ],
+  "drugClass": "Mineral / Vitamin Supplement",
+  "descriptionTemplate": "supports bone strength. Calcium is the main building block of bone and vitamin D helps the body absorb it, which is why the two are usually given together.",
+  "uses": [
+   "Bone health",
+   "Osteoporosis prevention and treatment",
+   "Calcium deficiency",
+   "Vitamin D deficiency",
+   "Supplementation in pregnancy and older age"
+  ],
+  "sideEffects": [
+   "Constipation",
+   "Bloating",
+   "Wind",
+   "Stomach upset"
+  ],
+  "pregnancyWarning": "Commonly recommended during pregnancy. Follow your doctor's advice on the right amount.",
+  "warnings": [
+   "Separate from thyroid medicine, iron and certain antibiotics by at least four hours",
+   "Take with food for better absorption",
+   "Do not exceed the recommended amount — excess calcium can cause problems",
+   "Tell your doctor if you have kidney stones or kidney disease"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Vitamin B Complex",
+  "aliases": [
+   "Vitamin B Complex",
+   "B-Complex",
+   "Neurobion",
+   "Vitamin B1 B6 B12"
+  ],
+  "drugClass": "Vitamin Supplement",
+  "descriptionTemplate": "provides the group of B vitamins that support nerve function, energy production and healthy blood. It is commonly used for nerve-related symptoms and general fatigue.",
+  "uses": [
+   "Nerve pain and tingling",
+   "Vitamin B deficiency",
+   "General fatigue and weakness",
+   "Support during recovery",
+   "Nerve health in diabetes"
+  ],
+  "sideEffects": [
+   "Bright yellow urine (harmless)",
+   "Mild stomach upset",
+   "Nausea (uncommon)"
+  ],
+  "pregnancyWarning": "Generally acceptable during pregnancy. Confirm the right product and amount with your doctor.",
+  "warnings": [
+   "Bright yellow urine is normal and harmless",
+   "Take with food to reduce stomach upset",
+   "Persistent tingling or numbness should be assessed by a doctor",
+   "Very high amounts of vitamin B6 over long periods can affect nerves — follow recommended amounts"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Vitamin C",
+  "aliases": [
+   "Vitamin C",
+   "Ascorbic Acid"
+  ],
+  "drugClass": "Vitamin Supplement",
+  "descriptionTemplate": "supports the immune system, helps the body absorb iron and plays a role in healing and healthy skin. It is one of the most commonly used supplements.",
+  "uses": [
+   "Immune support",
+   "Vitamin C deficiency",
+   "Improving iron absorption",
+   "Wound healing support"
+  ],
+  "sideEffects": [
+   "Stomach upset at high amounts",
+   "Diarrhoea at very high amounts"
+  ],
+  "pregnancyWarning": "Generally acceptable during pregnancy at normal supplement amounts. Confirm with your doctor.",
+  "warnings": [
+   "Very high amounts can cause stomach upset and diarrhoea",
+   "Take with iron supplements to improve iron absorption",
+   "Tell your doctor if you have a history of kidney stones",
+   "A balanced diet with fruit and vegetables provides most of what you need"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Hydrocortisone",
+  "aliases": [
+   "Hydrocortisone"
+  ],
+  "drugClass": "Topical Corticosteroid (Mild)",
+  "descriptionTemplate": "is a mild steroid cream that reduces redness, swelling and itching of the skin. It is used for short courses on inflamed skin conditions.",
+  "uses": [
+   "Eczema",
+   "Dermatitis",
+   "Insect bite reactions",
+   "Mild skin inflammation",
+   "Itchy rashes"
+  ],
+  "sideEffects": [
+   "Skin thinning with prolonged use",
+   "Burning or stinging on application",
+   "Skin colour changes with long use"
+  ],
+  "pregnancyWarning": "Short-term use on small areas is generally acceptable. Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "Apply a thin layer only to the affected area",
+   "Do not use on the face for more than a few days without medical advice",
+   "Avoid broken or infected skin",
+   "Do not use continuously for long periods — see a doctor if the condition does not improve",
+   "Wash hands after applying unless treating the hands"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Clotrimazole",
+  "aliases": [
+   "Clotrimazole"
+  ],
+  "drugClass": "Antifungal (Topical)",
+  "descriptionTemplate": "treats fungal skin infections by killing the fungus that causes them. It is used for conditions like athlete's foot, ringworm and fungal rashes.",
+  "uses": [
+   "Athlete's foot",
+   "Ringworm",
+   "Fungal skin rashes",
+   "Jock itch",
+   "Thrush (specific formulations)"
+  ],
+  "sideEffects": [
+   "Mild burning or stinging on application",
+   "Skin irritation",
+   "Redness"
+  ],
+  "pregnancyWarning": "Topical use is generally considered acceptable during pregnancy. Confirm with your doctor.",
+  "warnings": [
+   "Continue for the full recommended period even after the rash clears — stopping early allows it to return",
+   "Keep the affected area clean and dry",
+   "Do not cover with airtight dressings unless advised",
+   "See a doctor if there is no improvement after two weeks"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Mupirocin",
+  "aliases": [
+   "Mupirocin"
+  ],
+  "drugClass": "Topical Antibiotic",
+  "descriptionTemplate": "is an antibiotic ointment applied directly to the skin to treat bacterial infections such as impetigo and infected cuts.",
+  "uses": [
+   "Impetigo",
+   "Infected cuts and grazes",
+   "Boils and folliculitis",
+   "Minor skin infections"
+  ],
+  "sideEffects": [
+   "Burning or stinging at the site",
+   "Itching",
+   "Redness"
+  ],
+  "pregnancyWarning": "Topical use is generally considered acceptable. Confirm with your doctor.",
+  "warnings": [
+   "Apply only to the affected area as directed",
+   "Complete the full course as prescribed",
+   "Avoid contact with the eyes",
+   "See a doctor if the infection spreads or does not improve in a few days"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Silver Sulfadiazine",
+  "aliases": [
+   "Silver Sulfadiazine",
+   "Silver Sulphadiazine"
+  ],
+  "drugClass": "Topical Antibacterial (Burns)",
+  "descriptionTemplate": "is an antibacterial cream used on burns and wounds to prevent infection while healing takes place.",
+  "uses": [
+   "Burn wounds",
+   "Prevention of wound infection",
+   "Skin graft sites"
+  ],
+  "sideEffects": [
+   "Burning sensation on application",
+   "Skin discolouration",
+   "Itching"
+  ],
+  "pregnancyWarning": "Avoid in late pregnancy. Consult your doctor before use.",
+  "warnings": [
+   "Seek medical assessment for any burn larger than the palm of your hand, or any burn to the face, hands or joints",
+   "Tell your doctor if you have a sulfa allergy",
+   "Apply with clean hands or a sterile applicator",
+   "Do not use on newborns"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Povidone Iodine",
+  "aliases": [
+   "Povidone Iodine",
+   "Betadine"
+  ],
+  "drugClass": "Antiseptic",
+  "descriptionTemplate": "is an antiseptic used to clean wounds and skin to prevent infection. It kills a wide range of germs on contact.",
+  "uses": [
+   "Cleaning cuts and grazes",
+   "Wound disinfection",
+   "Skin preparation before procedures",
+   "Gargle for sore throat (specific formulations)"
+  ],
+  "sideEffects": [
+   "Temporary skin staining",
+   "Mild irritation",
+   "Burning sensation on open wounds"
+  ],
+  "pregnancyWarning": "Avoid prolonged or extensive use during pregnancy as iodine can be absorbed. Consult your doctor.",
+  "warnings": [
+   "For external use only unless using a product specifically made for gargling",
+   "Tell your doctor if you have a thyroid condition",
+   "Avoid prolonged use over large areas",
+   "Do not use on deep or puncture wounds without medical advice"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Chloramphenicol (Eye)",
+  "aliases": [
+   "Chloramphenicol"
+  ],
+  "drugClass": "Antibiotic Eye Drops",
+  "descriptionTemplate": "is an antibiotic eye preparation used to treat bacterial eye infections such as conjunctivitis.",
+  "uses": [
+   "Bacterial conjunctivitis",
+   "Eye infections",
+   "Eyelid infections"
+  ],
+  "sideEffects": [
+   "Temporary stinging or blurring after application",
+   "Mild irritation"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "Do not touch the dropper tip to your eye or any surface",
+   "Remove contact lenses before use and wait as advised before reinserting",
+   "Discard the bottle after the period stated on the pack once opened",
+   "See a doctor if vision is affected, the eye is very painful, or there is no improvement in two days"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Xylometazoline",
+  "aliases": [
+   "Xylometazoline",
+   "Oxymetazoline"
+  ],
+  "drugClass": "Nasal Decongestant",
+  "descriptionTemplate": "clears a blocked nose quickly by shrinking swollen blood vessels in the nasal passages. It provides fast relief but must only be used for a few days.",
+  "uses": [
+   "Blocked nose",
+   "Nasal congestion from cold or flu",
+   "Sinus congestion",
+   "Allergy-related congestion"
+  ],
+  "sideEffects": [
+   "Nasal dryness or burning",
+   "Sneezing",
+   "Rebound congestion with overuse"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "Do NOT use for more than five to seven days — longer use causes rebound congestion that is worse than the original blockage",
+   "Do not share the spray or drops with anyone else",
+   "Tell your doctor if you have high blood pressure, heart disease or thyroid problems",
+   "Not suitable for young children without medical advice"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Tamsulosin",
+  "aliases": [
+   "Tamsulosin"
+  ],
+  "drugClass": "Alpha Blocker (Urology)",
+  "descriptionTemplate": "relaxes the muscles around the prostate and bladder outlet to make passing urine easier. It is used for urinary symptoms caused by an enlarged prostate.",
+  "uses": [
+   "Enlarged prostate symptoms",
+   "Difficulty passing urine",
+   "Weak urinary stream",
+   "Frequent night-time urination from prostate enlargement"
+  ],
+  "sideEffects": [
+   "Dizziness, especially when standing",
+   "Headache",
+   "Changes in ejaculation",
+   "Stuffy nose"
+  ],
+  "pregnancyWarning": "Not applicable — this medicine is prescribed for men.",
+  "warnings": [
+   "Take after the same meal each day",
+   "Stand up slowly, especially for the first few doses — dizziness is common at first",
+   "Tell your eye surgeon you take this medicine before any cataract surgery",
+   "Do not crush or chew capsules"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Allopurinol",
+  "aliases": [
+   "Allopurinol"
+  ],
+  "drugClass": "Anti-gout",
+  "descriptionTemplate": "lowers uric acid levels in the blood to prevent gout attacks and kidney stones. It is a preventive medicine taken daily, not a treatment for an attack in progress.",
+  "uses": [
+   "Gout prevention",
+   "High uric acid levels",
+   "Prevention of uric acid kidney stones"
+  ],
+  "sideEffects": [
+   "Skin rash",
+   "Nausea",
+   "Drowsiness",
+   "Altered taste"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "STOP and contact your doctor immediately if you develop any skin rash — this can indicate a serious reaction",
+   "This medicine prevents attacks — it does not treat an attack that has already started",
+   "Gout attacks may briefly increase when you first start — continue as prescribed",
+   "Drink plenty of water",
+   "Take after food"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Fluconazole",
+  "aliases": [
+   "Fluconazole"
+  ],
+  "drugClass": "Antifungal (Oral)",
+  "descriptionTemplate": "treats fungal infections from inside the body. It is commonly used for thrush and other fungal infections that creams cannot reach.",
+  "uses": [
+   "Vaginal thrush",
+   "Oral thrush",
+   "Fungal skin infections",
+   "Systemic fungal infections (as prescribed)"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Headache",
+   "Stomach pain",
+   "Diarrhoea"
+  ],
+  "pregnancyWarning": "Generally avoided during pregnancy, particularly higher amounts. Consult your doctor.",
+  "warnings": [
+   "Tell your doctor about all other medicines you take — this interacts with many",
+   "Report yellowing of the skin or eyes to your doctor",
+   "Complete the course as prescribed",
+   "See a doctor if symptoms do not improve"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Albendazole",
+  "aliases": [
+   "Albendazole",
+   "Mebendazole"
+  ],
+  "drugClass": "Anthelmintic (Deworming)",
+  "descriptionTemplate": "treats intestinal worm infections by stopping worms from absorbing nutrients. It is a common deworming treatment, often taken as a single dose.",
+  "uses": [
+   "Intestinal worms",
+   "Threadworm and pinworm",
+   "Roundworm",
+   "Hookworm",
+   "Routine deworming"
+  ],
+  "sideEffects": [
+   "Stomach pain",
+   "Nausea",
+   "Headache",
+   "Dizziness"
+  ],
+  "pregnancyWarning": "Generally avoided during pregnancy, especially in the first three months. Consult your doctor.",
+  "warnings": [
+   "All household members may need treating at the same time to prevent reinfection",
+   "Wash bedding, towels and clothing after treatment",
+   "Maintain careful handwashing, especially before meals",
+   "A repeat dose is sometimes needed after two weeks — follow your doctor's advice"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Chloroquine",
+  "aliases": [
+   "Chloroquine",
+   "Chloroquine Phosphate",
+   "Hydroxychloroquine"
+  ],
+  "drugClass": "Antimalarial",
+  "descriptionTemplate": "treats and prevents malaria, and is also used for certain autoimmune conditions. It must be taken exactly as prescribed for the full course.",
+  "uses": [
+   "Malaria treatment",
+   "Malaria prevention",
+   "Rheumatoid arthritis (as prescribed)",
+   "Lupus (as prescribed)"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Stomach upset",
+   "Headache",
+   "Blurred vision",
+   "Itching"
+  ],
+  "pregnancyWarning": "Used during pregnancy only when prescribed by a doctor who has assessed the situation.",
+  "warnings": [
+   "Take with food to reduce stomach upset",
+   "Long-term use requires regular eye examinations",
+   "Report any vision changes to your doctor immediately",
+   "Complete the full course as prescribed",
+   "Keep well out of reach of children — overdose is dangerous"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Artemether + Lumefantrine",
+  "aliases": [
+   "Artemether Lumefantrine",
+   "Artemether",
+   "Coartem"
+  ],
+  "drugClass": "Antimalarial (Combination)",
+  "descriptionTemplate": "is a combination treatment for malaria. It is highly effective when the full course is completed exactly as prescribed.",
+  "uses": [
+   "Malaria treatment",
+   "Falciparum malaria"
+  ],
+  "sideEffects": [
+   "Headache",
+   "Dizziness",
+   "Loss of appetite",
+   "Nausea",
+   "Tiredness"
+  ],
+  "pregnancyWarning": "Used during pregnancy when malaria treatment is needed, under medical supervision. Tell your doctor if you are pregnant.",
+  "warnings": [
+   "Take with fatty food or milk — this is essential for the medicine to be absorbed properly",
+   "Complete the full course exactly as prescribed even if you feel better",
+   "Return to the doctor if fever continues after completing the course",
+   "Seek urgent medical help for confusion, seizures or difficulty breathing"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Acyclovir",
+  "aliases": [
+   "Acyclovir",
+   "Aciclovir"
+  ],
+  "drugClass": "Antiviral",
+  "descriptionTemplate": "treats infections caused by the herpes family of viruses, including cold sores, genital herpes and shingles. It works best when started as early as possible.",
+  "uses": [
+   "Cold sores",
+   "Shingles",
+   "Genital herpes",
+   "Chickenpox (as prescribed)"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Headache",
+   "Diarrhoea",
+   "Dizziness"
+  ],
+  "pregnancyWarning": "Used during pregnancy when needed and prescribed by a doctor.",
+  "warnings": [
+   "Start treatment as early as possible — ideally at the first tingling sensation",
+   "Drink plenty of water during treatment",
+   "Tell your doctor if you have kidney problems",
+   "Complete the full course as prescribed"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Multivitamin",
+  "aliases": [
+   "Multivitamin",
+   "Multivitamins",
+   "Vitamin Complex"
+  ],
+  "drugClass": "Vitamin / Mineral Supplement",
+  "descriptionTemplate": "provides a combination of vitamins and minerals to support general health. It is used to cover dietary gaps and support recovery, energy and immunity.",
+  "uses": [
+   "General health support",
+   "Dietary gaps",
+   "Fatigue and weakness",
+   "Recovery after illness",
+   "Nutritional support"
+  ],
+  "sideEffects": [
+   "Mild stomach upset",
+   "Changes in urine colour (harmless)",
+   "Nausea if taken on an empty stomach"
+  ],
+  "pregnancyWarning": "Use a multivitamin formulated specifically for pregnancy. Standard multivitamins may contain amounts of vitamin A that are unsuitable. Consult your doctor.",
+  "warnings": [
+   "Take with food to reduce stomach upset",
+   "Do not take more than the recommended amount",
+   "A balanced diet remains the best source of nutrition",
+   "Tell your doctor about supplements if you take other medicines"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Ampicillin",
+  "aliases": [
+   "Ampicillin"
+  ],
+  "drugClass": "Penicillin Antibiotic",
+  "descriptionTemplate": "is a penicillin antibiotic used to treat a range of bacterial infections including respiratory, urinary and gastrointestinal infections.",
+  "uses": [
+   "Respiratory infections",
+   "Urinary tract infections",
+   "Gastrointestinal infections",
+   "Ear and throat infections"
+  ],
+  "sideEffects": [
+   "Diarrhoea",
+   "Nausea",
+   "Skin rash",
+   "Stomach upset"
+  ],
+  "pregnancyWarning": "Generally considered acceptable during pregnancy when prescribed. Inform your doctor if you are pregnant.",
+  "warnings": [
+   "Take on an empty stomach, about an hour before food, for best absorption",
+   "Complete the full prescribed course",
+   "Tell your doctor about any penicillin allergy",
+   "Seek urgent help for rash, swelling or breathing difficulty"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Fluticasone + Salmeterol",
+  "aliases": [
+   "Fluticasone Salmeterol",
+   "Fluticasone",
+   "Salmeterol"
+  ],
+  "drugClass": "Steroid + Long-acting bronchodilator (Preventer inhaler)",
+  "descriptionTemplate": "is a combination preventer inhaler that reduces airway inflammation and keeps airways open for up to twelve hours. It is used every day to control asthma, not for sudden attacks.",
+  "uses": [
+   "Asthma control and prevention",
+   "COPD",
+   "Long-term breathing management"
+  ],
+  "sideEffects": [
+   "Oral thrush if mouth is not rinsed",
+   "Hoarse voice",
+   "Throat irritation",
+   "Headache"
+  ],
+  "pregnancyWarning": "Usually continued during pregnancy — controlled asthma is safer for both mother and baby. Discuss with your doctor.",
+  "warnings": [
+   "ALWAYS rinse your mouth with water after each use",
+   "This is a preventer — use every day even when you feel well",
+   "Do NOT use for a sudden asthma attack — use your reliever inhaler",
+   "Never stop suddenly without medical advice",
+   "Have your inhaler technique checked by your pharmacist"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Propranolol",
+  "aliases": [
+   "Propranolol"
+  ],
+  "drugClass": "Beta Blocker",
+  "descriptionTemplate": "slows the heart rate and reduces the physical effects of adrenaline. It is used for blood pressure, heart rhythm, migraine prevention and the physical symptoms of anxiety.",
+  "uses": [
+   "High blood pressure",
+   "Migraine prevention",
+   "Irregular heartbeat",
+   "Physical symptoms of anxiety",
+   "Tremor"
+  ],
+  "sideEffects": [
+   "Tiredness",
+   "Cold hands and feet",
+   "Slow heartbeat",
+   "Dizziness",
+   "Vivid dreams"
+  ],
+  "pregnancyWarning": "Tell your doctor if you are pregnant or planning pregnancy.",
+  "warnings": [
+   "NEVER stop suddenly — this can be dangerous and must be reduced gradually",
+   "Tell your doctor if you have asthma — beta blockers can worsen breathing",
+   "May mask warning signs of low blood sugar in diabetes",
+   "Take at the same time each day"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Isoniazid",
+  "aliases": [
+   "Isoniazid",
+   "INH"
+  ],
+  "drugClass": "Anti-tuberculosis",
+  "descriptionTemplate": "is a core medicine in the treatment of tuberculosis. It is taken as part of a combination regimen for several months and the full course must be completed.",
+  "uses": [
+   "Tuberculosis treatment",
+   "Tuberculosis prevention in at-risk contacts"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Tingling in hands and feet",
+   "Tiredness",
+   "Loss of appetite"
+  ],
+  "pregnancyWarning": "TB treatment is usually continued during pregnancy under specialist supervision. Tell your doctor if you are pregnant.",
+  "warnings": [
+   "COMPLETING the full course is essential — stopping early allows drug-resistant TB to develop",
+   "Vitamin B6 is usually prescribed alongside to prevent nerve problems",
+   "Avoid alcohol completely during treatment",
+   "Report yellowing of the skin or eyes, dark urine or persistent nausea immediately",
+   "Take on an empty stomach where possible"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Betamethasone",
+  "aliases": [
+   "Betamethasone"
+  ],
+  "drugClass": "Corticosteroid (Potent)",
+  "descriptionTemplate": "is a potent steroid used to reduce inflammation. It is available as creams for skin conditions and as injections or tablets for more widespread inflammation.",
+  "uses": [
+   "Severe eczema and dermatitis",
+   "Psoriasis",
+   "Inflammatory skin conditions",
+   "Severe allergic reactions (systemic form)"
+  ],
+  "sideEffects": [
+   "Skin thinning with prolonged use",
+   "Burning or stinging",
+   "Stretch marks with long use",
+   "Changes in skin colour"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy. Short-term topical use on small areas is generally lower risk.",
+  "warnings": [
+   "Apply a thin layer to the affected area only",
+   "Avoid use on the face unless specifically directed by a doctor",
+   "Do not use for long periods without medical review",
+   "Do not use on infected skin",
+   "Never stop systemic steroid courses suddenly"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Piroxicam",
+  "aliases": [
+   "Piroxicam"
+  ],
+  "drugClass": "NSAID / Anti-inflammatory",
+  "descriptionTemplate": "is a long-acting anti-inflammatory painkiller taken once daily. It is used for arthritis and ongoing joint inflammation.",
+  "uses": [
+   "Osteoarthritis",
+   "Rheumatoid arthritis",
+   "Joint pain and stiffness",
+   "Ankylosing spondylitis"
+  ],
+  "sideEffects": [
+   "Stomach irritation",
+   "Nausea",
+   "Dizziness",
+   "Headache"
+  ],
+  "pregnancyWarning": "Avoid during pregnancy. Consult your doctor.",
+  "warnings": [
+   "Take with food",
+   "Higher risk of stomach irritation than some alternatives — your doctor may prescribe stomach protection",
+   "Avoid if you have a history of stomach ulcers",
+   "Long-term use requires regular medical review"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Fexofenadine",
+  "aliases": [
+   "Fexofenadine"
+  ],
+  "drugClass": "Antihistamine (Non-drowsy)",
+  "descriptionTemplate": "relieves allergy symptoms with minimal drowsiness, making it a good choice for daytime use. It treats hay fever and chronic skin itching.",
+  "uses": [
+   "Hay fever",
+   "Allergic rhinitis",
+   "Chronic hives and itching",
+   "Seasonal allergies"
+  ],
+  "sideEffects": [
+   "Headache",
+   "Drowsiness (uncommon)",
+   "Nausea",
+   "Dry mouth"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "Do not take with fruit juice — this reduces absorption significantly",
+   "Separate from antacids by at least two hours",
+   "Take with water only",
+   "See a doctor if symptoms persist"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Cefuroxime",
+  "aliases": [
+   "Cefuroxime",
+   "Cefuroxime Axetil"
+  ],
+  "drugClass": "Cephalosporin Antibiotic",
+  "descriptionTemplate": "is a cephalosporin antibiotic effective against a broad range of bacteria. It is used for respiratory, urinary and skin infections.",
+  "uses": [
+   "Chest infections",
+   "Sinus and throat infections",
+   "Urinary tract infections",
+   "Skin infections",
+   "Ear infections"
+  ],
+  "sideEffects": [
+   "Diarrhoea",
+   "Nausea",
+   "Stomach upset",
+   "Skin rash"
+  ],
+  "pregnancyWarning": "Generally considered acceptable during pregnancy when prescribed. Inform your doctor.",
+  "warnings": [
+   "Take with food for better absorption",
+   "Complete the full prescribed course",
+   "Tell your doctor about any penicillin or cephalosporin allergy",
+   "Contact your doctor if severe diarrhoea develops"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Nifedipine",
+  "aliases": [
+   "Nifedipine"
+  ],
+  "drugClass": "Calcium Channel Blocker",
+  "descriptionTemplate": "relaxes and widens blood vessels to lower blood pressure and improve blood flow to the heart.",
+  "uses": [
+   "High blood pressure",
+   "Angina",
+   "Raynaud's phenomenon"
+  ],
+  "sideEffects": [
+   "Ankle swelling",
+   "Flushing",
+   "Headache",
+   "Dizziness",
+   "Palpitations"
+  ],
+  "pregnancyWarning": "Sometimes used during pregnancy under medical supervision. Tell your doctor if you are pregnant.",
+  "warnings": [
+   "Swallow slow-release tablets whole — do not crush or chew",
+   "Avoid grapefruit juice",
+   "Do not stop suddenly without medical advice",
+   "Ankle swelling is common — mention it to your doctor"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Enalapril",
+  "aliases": [
+   "Enalapril",
+   "Lisinopril",
+   "Captopril",
+   "Perindopril",
+   "Ramipril"
+  ],
+  "drugClass": "ACE Inhibitor (Blood pressure)",
+  "descriptionTemplate": "lowers blood pressure by relaxing blood vessels, and helps protect the heart and kidneys. It is taken long-term as part of ongoing blood pressure management.",
+  "uses": [
+   "High blood pressure",
+   "Heart failure",
+   "Kidney protection in diabetes",
+   "After a heart attack"
+  ],
+  "sideEffects": [
+   "Dry persistent cough (common)",
+   "Dizziness",
+   "Tiredness",
+   "Headache"
+  ],
+  "pregnancyWarning": "Must NOT be used during pregnancy — can seriously harm the developing baby. Contact your doctor immediately if you become pregnant.",
+  "warnings": [
+   "Stop and contact your doctor immediately if you become pregnant",
+   "A dry cough is a common side effect — tell your doctor, an alternative may suit you better",
+   "Seek urgent help for swelling of the face, lips or tongue",
+   "Avoid potassium supplements and salt substitutes unless advised",
+   "Stand up slowly to avoid dizziness"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Carvedilol",
+  "aliases": [
+   "Carvedilol",
+   "Metoprolol"
+  ],
+  "drugClass": "Beta Blocker (Heart)",
+  "descriptionTemplate": "reduces the workload on the heart by slowing the heart rate and relaxing blood vessels. It is widely used in heart failure and high blood pressure.",
+  "uses": [
+   "Heart failure",
+   "High blood pressure",
+   "Angina",
+   "After a heart attack"
+  ],
+  "sideEffects": [
+   "Dizziness",
+   "Tiredness",
+   "Slow heart rate",
+   "Low blood pressure"
+  ],
+  "pregnancyWarning": "Tell your doctor if you are pregnant or planning pregnancy.",
+  "warnings": [
+   "Never stop suddenly — the amount must be reduced gradually",
+   "Take with food to reduce dizziness",
+   "Tell your doctor if you have asthma",
+   "Stand up slowly, especially when starting treatment"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Theophylline",
+  "aliases": [
+   "Theophylline",
+   "Aminophylline",
+   "Acefylline"
+  ],
+  "drugClass": "Xanthine Bronchodilator",
+  "descriptionTemplate": "relaxes the airway muscles to ease breathing. It is used for asthma and chronic lung conditions, usually alongside inhalers.",
+  "uses": [
+   "Asthma",
+   "COPD",
+   "Chronic bronchitis",
+   "Breathing difficulty"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Palpitations",
+   "Restlessness",
+   "Difficulty sleeping",
+   "Headache"
+  ],
+  "pregnancyWarning": "Used during pregnancy only when necessary and under medical supervision.",
+  "warnings": [
+   "Blood level monitoring may be required — the effective range is narrow",
+   "Avoid excessive tea, coffee and caffeinated drinks",
+   "Tell your doctor about all other medicines — many interact with this one",
+   "Report palpitations, persistent vomiting or severe restlessness to your doctor",
+   "Do not crush slow-release tablets"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Risperidone",
+  "aliases": [
+   "Risperidone",
+   "Olanzapine",
+   "Quetiapine",
+   "Haloperidol",
+   "Aripiprazole"
+  ],
+  "drugClass": "Antipsychotic",
+  "descriptionTemplate": "helps balance chemical messengers in the brain. It is prescribed by specialists for conditions affecting thoughts, mood and perception, and requires regular medical review.",
+  "uses": [
+   "Schizophrenia",
+   "Bipolar disorder",
+   "Severe agitation (as prescribed)",
+   "Other specialist psychiatric use"
+  ],
+  "sideEffects": [
+   "Drowsiness",
+   "Weight gain",
+   "Dizziness",
+   "Movement stiffness or tremor",
+   "Increased appetite"
+  ],
+  "pregnancyWarning": "Requires specialist review. Do not stop on your own — speak to your doctor if you are pregnant or planning pregnancy.",
+  "warnings": [
+   "Never stop suddenly — this must be managed by your doctor",
+   "Attend all review appointments — regular monitoring is important",
+   "Report any unusual movements, stiffness or restlessness to your doctor",
+   "Avoid alcohol",
+   "Rise slowly from sitting or lying down"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Miconazole",
+  "aliases": [
+   "Miconazole",
+   "Ketoconazole",
+   "Terbinafine"
+  ],
+  "drugClass": "Antifungal (Topical)",
+  "descriptionTemplate": "treats fungal infections of the skin, nails and mucous membranes by stopping the fungus from growing.",
+  "uses": [
+   "Athlete's foot",
+   "Ringworm",
+   "Fungal nail infections",
+   "Oral thrush (gel form)",
+   "Fungal skin rashes"
+  ],
+  "sideEffects": [
+   "Local irritation",
+   "Burning sensation",
+   "Redness at the site"
+  ],
+  "pregnancyWarning": "Topical use is generally considered acceptable. Confirm with your doctor before use.",
+  "warnings": [
+   "Continue for the full recommended period even after symptoms improve",
+   "Keep the affected area clean and dry",
+   "Avoid contact with the eyes",
+   "See a doctor if there is no improvement after two weeks"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Erythromycin",
+  "aliases": [
+   "Erythromycin"
+  ],
+  "drugClass": "Macrolide Antibiotic",
+  "descriptionTemplate": "is an antibiotic often used as an alternative for people allergic to penicillin. It treats chest, skin and throat infections and is also used topically for acne.",
+  "uses": [
+   "Chest infections",
+   "Throat infections",
+   "Skin infections",
+   "Acne (topical)",
+   "Alternative for penicillin allergy"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Stomach cramps",
+   "Diarrhoea",
+   "Vomiting"
+  ],
+  "pregnancyWarning": "Generally considered acceptable during pregnancy when prescribed. Inform your doctor.",
+  "warnings": [
+   "Take with food to reduce stomach upset",
+   "Tell your doctor about all other medicines — this interacts with many",
+   "Complete the full prescribed course",
+   "Tell your doctor if you have a heart rhythm condition"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Fusidic Acid",
+  "aliases": [
+   "Fusidic Acid",
+   "Sodium Fusidate"
+  ],
+  "drugClass": "Topical Antibiotic",
+  "descriptionTemplate": "is an antibiotic applied to the skin or eye to treat bacterial infections such as impetigo and conjunctivitis.",
+  "uses": [
+   "Impetigo",
+   "Infected eczema",
+   "Bacterial eye infections",
+   "Minor infected wounds"
+  ],
+  "sideEffects": [
+   "Local irritation",
+   "Itching",
+   "Redness",
+   "Stinging on application"
+  ],
+  "pregnancyWarning": "Topical use is generally considered acceptable. Confirm with your doctor.",
+  "warnings": [
+   "Apply only to the affected area",
+   "Complete the course as directed — do not use longer than prescribed",
+   "Avoid prolonged use, which can lead to resistance",
+   "See a doctor if the infection spreads or worsens"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Vildagliptin",
+  "aliases": [
+   "Vildagliptin",
+   "Linagliptin",
+   "Saxagliptin"
+  ],
+  "drugClass": "DPP-4 Inhibitor (Diabetes)",
+  "descriptionTemplate": "helps control blood sugar in type 2 diabetes by enhancing the body's own insulin response after eating. It carries a low risk of causing low blood sugar on its own.",
+  "uses": [
+   "Type 2 diabetes",
+   "Blood sugar control",
+   "Combination therapy with metformin"
+  ],
+  "sideEffects": [
+   "Headache",
+   "Dizziness",
+   "Nausea",
+   "Stomach upset"
+  ],
+  "pregnancyWarning": "Not usually recommended during pregnancy. Discuss alternatives with your doctor.",
+  "warnings": [
+   "Report severe, persistent stomach pain to your doctor",
+   "Liver function tests may be required",
+   "Can be taken with or without food",
+   "Continue diet and exercise alongside the medicine"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Heparin",
+  "aliases": [
+   "Heparin",
+   "Enoxaparin",
+   "Low Molecular Weight Heparin"
+  ],
+  "drugClass": "Anticoagulant (Blood thinner)",
+  "descriptionTemplate": "prevents and treats blood clots by thinning the blood. It is given by injection and is commonly used in hospital and after surgery.",
+  "uses": [
+   "Blood clot prevention",
+   "Deep vein thrombosis treatment",
+   "After surgery",
+   "Clot prevention during pregnancy (as prescribed)"
+  ],
+  "sideEffects": [
+   "Bruising at injection sites",
+   "Bleeding more easily",
+   "Injection site pain"
+  ],
+  "pregnancyWarning": "Certain forms are used during pregnancy when clot prevention is needed, under specialist supervision.",
+  "warnings": [
+   "Tell any doctor, dentist or surgeon that you are taking a blood thinner",
+   "Report unusual bruising, prolonged bleeding or blood in urine or stool immediately",
+   "Rotate injection sites",
+   "Never change the amount without medical advice",
+   "Seek urgent help after any significant fall or head injury"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Codeine",
+  "aliases": [
+   "Codeine",
+   "Codeine Phosphate"
+  ],
+  "drugClass": "Opioid (Controlled)",
+  "descriptionTemplate": "is a controlled medicine used for moderate pain and sometimes for persistent dry cough. It must only be used exactly as prescribed.",
+  "uses": [
+   "Moderate pain",
+   "Persistent dry cough (as prescribed)",
+   "Pain not relieved by ordinary painkillers"
+  ],
+  "sideEffects": [
+   "Drowsiness",
+   "Constipation",
+   "Nausea",
+   "Dizziness",
+   "Dry mouth"
+  ],
+  "pregnancyWarning": "Not recommended during pregnancy, particularly near delivery. Consult your doctor.",
+  "warnings": [
+   "Controlled medicine — a valid prescription and identification are required",
+   "Do not drive or operate machinery",
+   "Never combine with alcohol",
+   "Can cause dependence — use only for as long as prescribed",
+   "Constipation is common — increase fluids and fibre",
+   "Never give to children without specific medical direction"
+  ],
+  "requiresPrescription": true,
+  "isControlled": true
+ },
+ {
+  "saltName": "Nalbuphine",
+  "aliases": [
+   "Nalbuphine"
+  ],
+  "drugClass": "Opioid Analgesic (Controlled)",
+  "descriptionTemplate": "is a controlled injectable painkiller used in clinical settings for moderate to severe pain. It is administered by a healthcare professional.",
+  "uses": [
+   "Moderate to severe pain",
+   "Post-operative pain",
+   "Pain during labour (as prescribed)"
+  ],
+  "sideEffects": [
+   "Drowsiness",
+   "Dizziness",
+   "Nausea",
+   "Sweating",
+   "Dry mouth"
+  ],
+  "pregnancyWarning": "Used during pregnancy only under direct medical supervision.",
+  "warnings": [
+   "Controlled medicine — prescription and identification required",
+   "Administered by a healthcare professional",
+   "Causes significant drowsiness",
+   "Never combine with alcohol or other sedatives",
+   "Never share with anyone else"
+  ],
+  "requiresPrescription": true,
+  "isControlled": true
+ },
+ {
+  "saltName": "Amikacin",
+  "aliases": [
+   "Amikacin",
+   "Tobramycin"
+  ],
+  "drugClass": "Aminoglycoside Antibiotic (Injection)",
+  "descriptionTemplate": "is a strong injectable antibiotic used in hospital for serious bacterial infections that have not responded to other treatments.",
+  "uses": [
+   "Serious bacterial infections",
+   "Hospital-acquired infections",
+   "Resistant infections"
+  ],
+  "sideEffects": [
+   "Kidney effects with prolonged use",
+   "Hearing changes",
+   "Dizziness",
+   "Injection site reactions"
+  ],
+  "pregnancyWarning": "Generally avoided during pregnancy. Used only if there is no alternative, under specialist supervision.",
+  "warnings": [
+   "Administered and monitored by healthcare professionals only",
+   "Report any hearing changes, ringing in the ears or dizziness immediately",
+   "Regular kidney function and blood level monitoring is required",
+   "Tell your doctor about all other medicines you take"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Cefotaxime",
+  "aliases": [
+   "Cefotaxime",
+   "Ceftazidime",
+   "Cefepime"
+  ],
+  "drugClass": "Cephalosporin Antibiotic (Injection)",
+  "descriptionTemplate": "is an injectable cephalosporin antibiotic used in hospital for serious bacterial infections.",
+  "uses": [
+   "Severe bacterial infections",
+   "Meningitis",
+   "Serious chest infections",
+   "Hospital-acquired infections"
+  ],
+  "sideEffects": [
+   "Injection site pain",
+   "Diarrhoea",
+   "Nausea",
+   "Skin rash"
+  ],
+  "pregnancyWarning": "Used during pregnancy when clearly needed and prescribed.",
+  "warnings": [
+   "Administered by a healthcare professional",
+   "Tell your doctor about any penicillin or cephalosporin allergy",
+   "Report any breathing difficulty or swelling immediately",
+   "Complete the prescribed course"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Oxytocin",
+  "aliases": [
+   "Oxytocin"
+  ],
+  "drugClass": "Uterine Stimulant (Hospital use)",
+  "descriptionTemplate": "is a hormone medicine used in hospital settings during and after childbirth. It is administered only by qualified medical staff.",
+  "uses": [
+   "Labour induction and augmentation",
+   "Control of bleeding after delivery"
+  ],
+  "sideEffects": [
+   "Strong uterine contractions",
+   "Nausea",
+   "Headache"
+  ],
+  "pregnancyWarning": "Used specifically in obstetric care under close medical supervision only.",
+  "warnings": [
+   "Hospital use only — administered and monitored by qualified medical staff",
+   "Requires continuous monitoring of mother and baby during administration",
+   "Never to be used outside a clinical setting"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Tranexamic Acid",
+  "aliases": [
+   "Tranexamic Acid"
+  ],
+  "drugClass": "Antifibrinolytic (Bleeding control)",
+  "descriptionTemplate": "helps reduce excessive bleeding by slowing the breakdown of blood clots. It is used for heavy periods, nosebleeds and bleeding after surgery.",
+  "uses": [
+   "Heavy menstrual bleeding",
+   "Nosebleeds",
+   "Bleeding after dental procedures",
+   "Bleeding after surgery"
+  ],
+  "sideEffects": [
+   "Nausea",
+   "Diarrhoea",
+   "Stomach upset",
+   "Headache"
+  ],
+  "pregnancyWarning": "Used during pregnancy only when prescribed by a doctor.",
+  "warnings": [
+   "Tell your doctor if you have a history of blood clots",
+   "Do not use alongside hormonal contraception without medical advice",
+   "Seek urgent help for chest pain, breathlessness or leg swelling",
+   "Follow the prescribed course length"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Levocetirizine",
+  "aliases": [
+   "Levocetirizine"
+  ],
+  "drugClass": "Antihistamine (Allergy)",
+  "descriptionTemplate": "relieves allergy symptoms such as sneezing, itching and a runny nose. It is a refined form of cetirizine with a similar effect.",
+  "uses": [
+   "Hay fever",
+   "Allergic rhinitis",
+   "Chronic hives",
+   "Itchy skin from allergies"
+  ],
+  "sideEffects": [
+   "Drowsiness in some people",
+   "Dry mouth",
+   "Headache",
+   "Tiredness"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "May cause drowsiness — check how it affects you before driving",
+   "Avoid alcohol",
+   "Usually taken once daily in the evening",
+   "See a doctor if symptoms persist"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Sucralfate",
+  "aliases": [
+   "Sucralfate"
+  ],
+  "drugClass": "Ulcer Protectant",
+  "descriptionTemplate": "forms a protective coating over ulcers in the stomach and intestine, shielding them from acid while they heal.",
+  "uses": [
+   "Stomach ulcers",
+   "Duodenal ulcers",
+   "Ulcer prevention",
+   "Protection of the stomach lining"
+  ],
+  "sideEffects": [
+   "Constipation",
+   "Dry mouth",
+   "Nausea"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "Take on an empty stomach, about an hour before meals",
+   "Separate from other medicines by at least two hours — it can block their absorption",
+   "Drink plenty of water",
+   "Complete the course as prescribed"
+  ],
+  "requiresPrescription": true,
+  "isControlled": false
+ },
+ {
+  "saltName": "Drotaverine",
+  "aliases": [
+   "Drotaverine",
+   "Dicyclomine"
+  ],
+  "drugClass": "Antispasmodic",
+  "descriptionTemplate": "relaxes smooth muscle to relieve cramping pain in the stomach, intestines and urinary tract.",
+  "uses": [
+   "Stomach cramps",
+   "Period pain",
+   "Irritable bowel cramping",
+   "Kidney stone pain",
+   "Colic"
+  ],
+  "sideEffects": [
+   "Dizziness",
+   "Dry mouth",
+   "Nausea",
+   "Headache"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "See a doctor for severe or persistent abdominal pain",
+   "May cause dizziness — take care when driving",
+   "Not suitable for people with certain heart or liver conditions",
+   "Do not use to mask pain that needs medical assessment"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Silymarin",
+  "aliases": [
+   "Silymarin",
+   "Milk Thistle"
+  ],
+  "drugClass": "Hepatoprotective Supplement",
+  "descriptionTemplate": "is a plant-based supplement used to support liver function. It is often taken alongside medical treatment for liver conditions.",
+  "uses": [
+   "Liver support",
+   "Fatty liver",
+   "Supportive care in liver conditions"
+  ],
+  "sideEffects": [
+   "Mild stomach upset",
+   "Loose stools",
+   "Nausea"
+  ],
+  "pregnancyWarning": "Consult your doctor before use during pregnancy.",
+  "warnings": [
+   "This is supportive care — it does not replace medical treatment for liver disease",
+   "Tell your doctor about all supplements you take",
+   "See a doctor for yellowing of the skin or eyes, or persistent abdominal pain",
+   "Take with food"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ },
+ {
+  "saltName": "Zinc",
+  "aliases": [
+   "Zinc",
+   "Zinc Sulphate",
+   "Zinc Acetate"
+  ],
+  "drugClass": "Mineral Supplement",
+  "descriptionTemplate": "is a mineral that supports immune function, wound healing and growth. It is commonly given alongside rehydration salts in childhood diarrhoea.",
+  "uses": [
+   "Zinc deficiency",
+   "Childhood diarrhoea (alongside ORS)",
+   "Immune support",
+   "Wound healing support",
+   "Skin conditions"
+  ],
+  "sideEffects": [
+   "Nausea if taken on an empty stomach",
+   "Metallic taste",
+   "Stomach upset"
+  ],
+  "pregnancyWarning": "Generally acceptable at recommended amounts during pregnancy. Confirm with your doctor.",
+  "warnings": [
+   "Take with food to reduce nausea",
+   "Separate from iron and calcium supplements by two hours",
+   "Do not exceed recommended amounts — excess zinc interferes with copper absorption",
+   "In childhood diarrhoea, zinc is given alongside — not instead of — oral rehydration salts"
+  ],
+  "requiresPrescription": false,
+  "isControlled": false
+ }
+]

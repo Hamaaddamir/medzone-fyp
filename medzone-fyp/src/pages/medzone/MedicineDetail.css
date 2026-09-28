@@ -1,0 +1,228 @@
+/* Customer medicine detail page. Reuses the storefront's existing badge and
+   button classes (.badge-prescription, .btn-add-to-order, ...) so it looks like
+   the pages around it. */
+
+.md-page {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 1.5rem 16px 3rem;
+    box-sizing: border-box;
+}
+
+.md-state {
+    text-align: center;
+    padding: 4rem 1rem;
+    color: #6b7280;
+}
+
+.md-back {
+    display: inline-block;
+    margin-bottom: 1rem;
+    font-size: 0.9rem;
+    color: #059669;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.md-back:hover { text-decoration: underline; }
+
+.md-top {
+    display: grid;
+    grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+    gap: 2rem;
+    align-items: start;
+}
+
+.md-image {
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 14px;
+    aspect-ratio: 1 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.md-image img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.md-name {
+    margin: 0;
+    font-size: 1.75rem;
+    font-weight: 800;
+    color: #111827;
+    line-height: 1.2;
+}
+
+.md-generic {
+    margin-top: 0.25rem;
+    font-size: 0.95rem;
+    color: #6b7280;
+}
+
+.md-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0.75rem 0;
+}
+
+.md-prices {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.75rem;
+    margin: 0.5rem 0;
+}
+
+.md-price {
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: #059669;
+}
+
+.md-price small {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: #6b7280;
+}
+
+.md-price-loose {
+    font-size: 0.95rem;
+    color: #4b5563;
+}
+
+.md-pharmacy {
+    font-size: 0.9rem;
+    color: #4b5563;
+    margin-bottom: 1rem;
+}
+
+.md-pharmacy a { color: #059669; font-weight: 600; }
+
+.md-buy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    max-width: 340px;
+    padding: 1rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+}
+
+.md-add { width: 100%; }
+
+/* ── Patient information ── */
+.md-info {
+    margin-top: 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.md-description {
+    margin: 0;
+    font-size: 1.05rem;
+    line-height: 1.65;
+    color: #1f2937;
+}
+
+.md-block h2,
+.md-box h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #111827;
+}
+
+.md-uses {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 0.4rem 1rem;
+}
+
+.md-uses li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    color: #374151;
+}
+
+.md-tick {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #d1fae5;
+    color: #047857;
+    font-size: 0.75rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.md-list {
+    margin: 0;
+    padding-left: 1.2rem;
+    color: #374151;
+}
+
+.md-list li { margin: 0.2rem 0; }
+
+.md-box {
+    border-radius: 12px;
+    padding: 0.9rem 1.1rem;
+    border: 1px solid;
+}
+
+.md-box p { margin: 0; line-height: 1.55; }
+.md-box ul { margin: 0; padding-left: 1.2rem; }
+.md-box li { margin: 0.25rem 0; line-height: 1.5; }
+
+.md-box-amber {
+    background: #fffbeb;
+    border-color: #fcd34d;
+    color: #78350f;
+}
+
+.md-box-amber h2 { color: #92400e; }
+
+.md-box-red {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    color: #7f1d1d;
+}
+
+.md-box-red h2 { color: #991b1b; }
+
+.md-unverified {
+    background: #f3f4f6;
+    border: 1px dashed #d1d5db;
+    border-radius: 12px;
+    padding: 1rem 1.1rem;
+    color: #4b5563;
+}
+
+.md-footnote {
+    margin: 0;
+    font-size: 0.8rem;
+    color: #9ca3af;
+}
+
+@media (max-width: 720px) {
+    .md-top {
+        grid-template-columns: 1fr;
+        gap: 1.25rem;
+    }
+
+    .md-image { max-width: 320px; }
+    .md-buy { max-width: none; }
+}

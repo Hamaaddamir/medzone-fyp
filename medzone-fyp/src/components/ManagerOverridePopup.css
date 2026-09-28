@@ -1,0 +1,253 @@
+/* Batch E2 — the manager's approval popup.
+   A global overlay, so it sits above every pharmacist page including the nav
+   and any page-level modal. */
+
+.mop-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    z-index: 4000;
+}
+
+.mop-card {
+    background: #fff;
+    border-radius: 14px;
+    width: 100%;
+    max-width: 440px;
+    max-height: 92vh;
+    overflow-y: auto;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3);
+    border-top: 5px solid #f59e0b;
+}
+
+.mop-header {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 1rem 1.25rem 0.75rem;
+    background: #fffbeb;
+    border-bottom: 1px solid #fde68a;
+}
+
+.mop-header i {
+    color: #d97706;
+    font-size: 1.3rem;
+}
+
+.mop-header h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #92400e;
+    flex: 1;
+}
+
+.mop-queue {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #92400e;
+    background: #fde68a;
+    border-radius: 999px;
+    padding: 0.15rem 0.5rem;
+    white-space: nowrap;
+}
+
+.mop-facts {
+    margin: 0;
+    padding: 1rem 1.25rem 0.5rem;
+}
+
+.mop-facts > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    padding: 0.3rem 0;
+}
+
+.mop-facts dt {
+    font-size: 0.82rem;
+    color: #6b7280;
+    font-weight: 500;
+}
+
+.mop-facts dd {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #1f2937;
+    text-align: right;
+}
+
+.mop-muted {
+    font-weight: 500;
+    color: #9ca3af;
+}
+
+/* The number the decision actually turns on. */
+.mop-over {
+    border-top: 1px dashed #e5e7eb;
+    margin-top: 0.35rem;
+    padding-top: 0.6rem !important;
+}
+
+.mop-over dt {
+    color: #b45309 !important;
+    font-weight: 700 !important;
+}
+
+.mop-over dd {
+    color: #b45309;
+    font-size: 1.05rem;
+}
+
+.mop-items {
+    padding: 0 1.25rem;
+}
+
+.mop-items-toggle {
+    background: none;
+    border: none;
+    padding: 0.35rem 0;
+    font-size: 0.82rem;
+    color: #2563eb;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.mop-items-list {
+    list-style: none;
+    margin: 0.35rem 0 0.5rem;
+    padding: 0.5rem 0.65rem;
+    background: #f9fafb;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    max-height: 160px;
+    overflow-y: auto;
+}
+
+.mop-items-list li {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.2rem 0;
+}
+
+.mop-item-name {
+    flex: 1;
+    color: #374151;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mop-item-qty {
+    color: #9ca3af;
+    white-space: nowrap;
+}
+
+.mop-item-total {
+    color: #1f2937;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.mop-timer {
+    margin: 0.5rem 1.25rem 0;
+    padding: 0.45rem 0.75rem;
+    background: #f3f4f6;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    color: #4b5563;
+    text-align: center;
+}
+
+.mop-timer strong {
+    font-variant-numeric: tabular-nums;
+}
+
+.mop-timer.urgent {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.mop-error {
+    margin: 0.75rem 1.25rem 0;
+    padding: 0.5rem 0.75rem;
+    background: #fee2e2;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    color: #b91c1c;
+    font-size: 0.85rem;
+}
+
+.mop-card form {
+    padding: 0.85rem 1.25rem 1.25rem;
+}
+
+.mop-card label {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #374151;
+    margin-bottom: 0.35rem;
+}
+
+.mop-card input {
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    font-size: 0.95rem;
+}
+
+.mop-card input:focus {
+    outline: none;
+    border-color: #059669;
+    box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15);
+}
+
+.mop-actions {
+    display: flex;
+    gap: 0.6rem;
+    margin-top: 0.85rem;
+}
+
+.mop-actions button {
+    flex: 1;
+    padding: 0.6rem 0.75rem;
+    border-radius: 8px;
+    font-weight: 700;
+    font-size: 0.9rem;
+    cursor: pointer;
+    border: 1px solid transparent;
+}
+
+.mop-actions button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.mop-deny {
+    background: #fff;
+    border-color: #fca5a5;
+    color: #b91c1c;
+}
+
+.mop-approve {
+    background: #059669;
+    color: #fff;
+}
+
+@media (max-width: 480px) {
+    .mop-card {
+        max-width: 100%;
+    }
+}

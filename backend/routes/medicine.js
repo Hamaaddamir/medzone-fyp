@@ -1,13 +1,18 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import Medicine from '../models/Medicine.js';
+import MedicineBatch from '../models/MedicineBatch.js';
+import Order from '../models/Order.js';
 import User from '../models/User.js';
 import MasterMedicine from '../models/MasterMedicine.js';
+import { deriveBaseUnit, buildPackLevelsFromLegacy, parsePackLevels, toBaseUnits } from '../utils/baseUnits.js';
 import { protect, authorize, checkApproval } from '../middleware/auth.js';
 import { requireSubscription } from '../middleware/subscriptionGate.js';
 import { uploadMedicineImage } from '../middleware/upload.js';
 import { customerExpiryCutoff } from '../utils/expiryChecker.js';
 import { asString } from '../utils/sanitize.js';
 import { mapToMedicineCategory, MEDICINE_CATEGORIES } from '../utils/categoryMap.js';
+import { effectiveStripPrice } from '../utils/medicinePricing.js';
 
 const router = express.Router();
 
@@ -129,6 +134,14 @@ router.get('/search', async (req, res) => {
         let query = {
             isEmergency: { $ne: true },
             expiryDate: { $gte: customerExpiryCutoff() },
+            // Batch G2 — a bulk-imported medicine whose catalogue match was
+            // only fuzzy/normalized-approved, or one created with no match at
+            // all, is not customer-facing until a pharmacist opens it and
+            // confirms it (see the note on PUT /medicines/:id below). Every
+            // medicine added by hand or via Add-from-Catalogue already has
+            // needsReview: false by schema default, so this excludes nothing
+            // that was visible before this batch.
+            needsReview: { $ne: true },
         };
 
         // Text search
@@ -196,6 +209,14 @@ router.get('/compare/:name', async (req, res) => {
             name: { $regex: medicineName, $options: 'i' },
             stockQuantity: { $gt: 0 },
             expiryDate: { $gte: customerExpiryCutoff() },
+            // Batch G2 — a bulk-imported medicine whose catalogue match was
+            // only fuzzy/normalized-approved, or one created with no match at
+            // all, is not customer-facing until a pharmacist opens it and
+            // confirms it (see the note on PUT /medicines/:id below). Every
+            // medicine added by hand or via Add-from-Catalogue already has
+            // needsReview: false by schema default, so this excludes nothing
+            // that was visible before this batch.
+            needsReview: { $ne: true },
         })
         .populate({ path: 'pharmacistId', select: 'pharmacyName name licenseNumber address', match: { role: 'pharmacist', isApproved: true } })
         .sort({ price: 1 }); // Cheapest first
@@ -254,20 +275,37 @@ router.get('/compare/:name', async (req, res) => {
  */
 router.get('/best-deals', async (req, res) => {
     try {
-        const { q, lat, lon } = req.query;
+        const q = asString(req.query.q);
+        const { lat, lon } = req.query;
 
-        // Validate required params
-        if (!q || lat === undefined || lon === undefined) {
-            return res.status(400).json({ success: false, message: 'q, lat, and lon query params are required' });
+        if (!q || !q.trim()) {
+            return res.status(400).json({ success: false, message: 'q query param is required' });
         }
 
+        // lat/lon are sent together or not at all. Without them the ranking
+        // falls back to price alone rather than refusing: the PharmaBot asks
+        // for location, and a customer who declines should still see where the
+        // medicine is sold — just without distances. Sending only one of the
+        // two is still an error.
+        const hasLocation = lat !== undefined || lon !== undefined;
         const userLat = parseFloat(lat);
         const userLon = parseFloat(lon);
-        if (Number.isNaN(userLat) || Number.isNaN(userLon)) {
+        if (hasLocation && (Number.isNaN(userLat) || Number.isNaN(userLon))) {
             return res.status(400).json({ success: false, message: 'lat and lon must be valid numbers' });
         }
 
-        const searchTerm = escapeRegex(q.trim().slice(0, 100));
+        // Optional, all additive — the defaults reproduce the previous
+        // behaviour exactly for existing callers.
+        //   exact=true        match the medicine name exactly (case-insensitive),
+        //                     so "Panadol" does not also rank "Panadol Extra"
+        //   inStockOnly=true  leave out stock that has run out
+        //   limit             how many to return (1-10, default 4)
+        const exact = req.query.exact === 'true';
+        const inStockOnly = req.query.inStockOnly === 'true';
+        const limit = Math.min(10, Math.max(1, parseInt(req.query.limit, 10) || 4));
+
+        const escaped = escapeRegex(q.trim().slice(0, 100));
+        const searchTerm = exact ? `^${escaped}$` : escaped;
 
 
         // STEP 1: Find all approved pharmacist IDs
@@ -279,6 +317,19 @@ router.get('/best-deals', async (req, res) => {
             name: { $regex: searchTerm, $options: 'i' },
             pharmacistId: { $in: validIds },
             expiryDate: { $gte: customerExpiryCutoff() },
+            // Batch G2 — a bulk-imported medicine whose catalogue match was
+            // only fuzzy/normalized-approved, or one created with no match at
+            // all, is not customer-facing until a pharmacist opens it and
+            // confirms it (see the note on PUT /medicines/:id below). Every
+            // medicine added by hand or via Add-from-Catalogue already has
+            // needsReview: false by schema default, so this excludes nothing
+            // that was visible before this batch.
+            needsReview: { $ne: true },
+            // Batch F3 — checked directly against stockInBase, the
+            // authoritative figure since Batch F2, rather than its legacy
+            // stockQuantity mirror. This is the PharmaBot's "nearest 3
+            // pharmacies" step (product_flow.py's _best_deals).
+            ...(inStockOnly ? { stockInBase: { $gt: 0 } } : {}),
         });
 
         // STEP 3: Resolve every pharmacy in ONE query and index it by id.
@@ -293,26 +344,37 @@ router.get('/best-deals', async (req, res) => {
             const pharmacy = pharmacyById.get(String(med.pharmacistId));
             if (!pharmacy) continue;
 
-            const distanceKm = haversineKm(
-                userLat,
-                userLon,
-                pharmacy.latitude,
-                pharmacy.longitude
-            );
-            const fuelCost = Math.round(distanceKm * 10); // Rs 10/km bike rate
-            const effectiveCost = med.price + fuelCost;
-            const timeMinutes = Math.round(distanceKm * 3); // ~20km/h city speed
+            // A pharmacy with no coordinates on file used to produce NaN here,
+            // which then poisoned the sort below (NaN comparisons are
+            // unordered, so the "cheapest first" ranking silently became
+            // arbitrary). It now reports an unknown distance instead, and is
+            // ranked after every pharmacy whose distance is known.
+            const pharmacyHasCoords = Number.isFinite(pharmacy.latitude) && Number.isFinite(pharmacy.longitude);
+            const distanceKm = hasLocation && pharmacyHasCoords
+                ? haversineKm(userLat, userLon, pharmacy.latitude, pharmacy.longitude)
+                : null;
+
+            // What a strip actually costs at checkout. `price` alone is wrong on
+            // records whose legacy price is per unit (e.g. 10.30 against a
+            // 103.00 strip) — the card would advertise a tenth of the real cost.
+            const price = effectiveStripPrice(med);
+            const fuelCost = distanceKm === null ? null : Math.round(distanceKm * 10); // Rs 10/km bike rate
+            const effectiveCost = fuelCost === null ? price : price + fuelCost;
+            const timeMinutes = distanceKm === null ? null : Math.round(distanceKm * 3); // ~20km/h city speed
 
             deals.push({
                 pharmacyId: pharmacy._id,
                 pharmacyName: pharmacy.pharmacyName,
+                // The exact listing, so a caller can link straight to it.
+                medicineId: med._id,
+                medicineName: med.name,
                 address: pharmacy.address,
-                price: med.price,
-                distanceKm: Math.round(distanceKm * 10) / 10,
+                price,
+                distanceKm: distanceKm === null ? null : Math.round(distanceKm * 10) / 10,
                 fuelCost,
                 effectiveCost,
                 timeMinutes,
-                inStock: med.stockQuantity > 0,
+                inStock: med.stockInBase > 0,
                 prescriptionRequired: !!med.prescriptionRequired,
                 openingTime: pharmacy.openingTime,
                 closingTime: pharmacy.closingTime,
@@ -321,19 +383,86 @@ router.get('/best-deals', async (req, res) => {
             });
         }
 
-        // Sort by effective cost ascending (cheapest total first), take top 4
-        deals.sort((a, b) => a.effectiveCost - b.effectiveCost);
-        const topDeals = deals.slice(0, 4);
+        // Cheapest total first among pharmacies whose distance is known, then
+        // the rest by price. Previously the unknown-distance ones carried NaN
+        // and landed wherever the sort happened to leave them.
+        deals.sort((a, b) => {
+            const aKnown = a.distanceKm !== null;
+            const bKnown = b.distanceKm !== null;
+            if (aKnown !== bKnown) return aKnown ? -1 : 1;
+            return a.effectiveCost - b.effectiveCost;
+        });
+        const topDeals = deals.slice(0, limit);
 
 
         res.json({
             success: true,
             medicine: q.trim(),
             fuelRate: 10,
+            hasLocation,
             results: topDeals,
         });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+/**
+ * @swagger
+ * /api/medicines/availability:
+ *   get:
+ *     summary: How many pharmacies have each named medicine in stock (public)
+ *     description: >
+ *       Exact, case-insensitive name match, same visibility rules as the
+ *       storefront. Lets the PharmaBot put brands a customer can actually buy
+ *       at the top of its list, instead of offering dead ends.
+ *     tags: [Medicines]
+ *     security: []
+ *     parameters:
+ *       - { in: query, name: names, required: true, schema: { type: string }, description: Comma-separated, up to 50 }
+ *     responses:
+ *       200: { description: "Map of name to number of pharmacies stocking it" }
+ */
+// Registered here, with the other public routes, BEFORE the public GET /:id
+// below — that route passes any non-ObjectId path on with next(), and past it
+// sits router.use(protect), which would put this behind a login.
+router.get('/availability', async (req, res) => {
+    try {
+        const raw = asString(req.query.names) || '';
+        const names = [...new Set(
+            raw.split(',').map((n) => n.trim()).filter((n) => n && n.length <= 80)
+        )].slice(0, 50);
+        if (names.length === 0) return res.json({ success: true, data: {} });
+
+        const pharmacists = await User.find({ role: 'pharmacist', isApproved: true }).select('_id');
+        const rows = await Medicine.find({
+            name: { $in: names.map((n) => new RegExp(`^${escapeRegex(n)}$`, 'i')) },
+            pharmacistId: { $in: pharmacists.map((p) => p._id) },
+            // Batch F3 — stockInBase directly, the authoritative figure since
+            // Batch F2. This is the PharmaBot's brand-ranking step
+            // (product_flow.py's _availability / _brand_list): in-stock
+            // brands must keep ranking ahead of out-of-stock ones.
+            stockInBase: { $gt: 0 },
+            expiryDate: { $gte: customerExpiryCutoff() },
+            // Batch G2 — a bulk-imported medicine whose catalogue match was
+            // only fuzzy/normalized-approved, or one created with no match at
+            // all, is not customer-facing until a pharmacist opens it and
+            // confirms it (see the note on PUT /medicines/:id below). Every
+            // medicine added by hand or via Add-from-Catalogue already has
+            // needsReview: false by schema default, so this excludes nothing
+            // that was visible before this batch.
+            needsReview: { $ne: true },
+        }).select('name pharmacistId').lean();
+
+        // Distinct pharmacies per name, reported under the name as it was asked.
+        const byName = new Map(names.map((n) => [n.toLowerCase(), new Set()]));
+        for (const row of rows) {
+            byName.get(String(row.name).toLowerCase())?.add(String(row.pharmacistId));
+        }
+        const data = Object.fromEntries(names.map((n) => [n, byName.get(n.toLowerCase())?.size || 0]));
+        res.json({ success: true, data });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to check availability' });
     }
 });
 
@@ -372,6 +501,14 @@ router.get('/emergency', async (req, res) => {
             isEmergency: true,
             stockQuantity: { $gt: 0 },
             expiryDate: { $gte: customerExpiryCutoff() },
+            // Batch G2 — a bulk-imported medicine whose catalogue match was
+            // only fuzzy/normalized-approved, or one created with no match at
+            // all, is not customer-facing until a pharmacist opens it and
+            // confirms it (see the note on PUT /medicines/:id below). Every
+            // medicine added by hand or via Add-from-Catalogue already has
+            // needsReview: false by schema default, so this excludes nothing
+            // that was visible before this batch.
+            needsReview: { $ne: true },
         })
             .populate({ path: 'pharmacistId', select: 'pharmacyName name', match: { role: 'pharmacist', isApproved: true } })
             .sort({ createdAt: -1 });
@@ -379,6 +516,70 @@ router.get('/emergency', async (req, res) => {
         res.json({ success: true, count: availableMedicines.length, data: availableMedicines });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to fetch emergency medicines' });
+    }
+});
+
+/**
+ * @swagger
+ * /api/medicines/{id}:
+ *   get:
+ *     summary: One medicine, for the customer detail page (public)
+ *     description: >
+ *       Same visibility rules as search — approved pharmacy only, and nothing
+ *       inside the 7-day customer expiry cutoff.
+ *     tags: [Medicines]
+ *     security: []
+ *     responses:
+ *       200: { description: The medicine }
+ *       404: { description: Not found, or not visible to customers }
+ */
+// Registered here, BEFORE router.use(protect), because customers open it. Any
+// path that is not an ObjectId falls through with next() instead of 404ing —
+// otherwise this would swallow the pharmacist-only GET /expiry-alerts below,
+// which Express would otherwise read as an id.
+//
+// medicineService.getMedicineById has called this path for a long time with
+// no route behind it; Checkout's stock re-check depended on it and has been
+// silently doing nothing. It works now.
+router.get('/:id', async (req, res, next) => {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) return next();
+    try {
+        const medicine = await Medicine.findOne({
+            _id: req.params.id,
+            expiryDate: { $gte: customerExpiryCutoff() },
+            // Batch G2 — a bulk-imported medicine whose catalogue match was
+            // only fuzzy/normalized-approved, or one created with no match at
+            // all, is not customer-facing until a pharmacist opens it and
+            // confirms it (see the note on PUT /medicines/:id below). Every
+            // medicine added by hand or via Add-from-Catalogue already has
+            // needsReview: false by schema default, so this excludes nothing
+            // that was visible before this batch.
+            needsReview: { $ne: true },
+        })
+            .populate({
+                path: 'pharmacistId',
+                select: 'pharmacyName name licenseNumber',
+                match: { role: 'pharmacist', isApproved: true },
+            })
+            .lean();
+
+        if (!medicine || !medicine.pharmacistId) {
+            return res.status(404).json({ success: false, message: 'Medicine not found' });
+        }
+        // Purchase cost is the pharmacy's own business, not the customer's.
+        delete medicine.purchaseCost;
+
+        res.json({
+            success: true,
+            data: {
+                ...medicine,
+                inStock: medicine.stockQuantity > 0,
+                stockStatus: medicine.stockQuantity > 10 ? 'In Stock'
+                    : medicine.stockQuantity > 0 ? 'Low Stock' : 'Out of Stock',
+            },
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to fetch medicine' });
     }
 });
 
@@ -517,12 +718,24 @@ router.post('/', requireSubscription, uploadMedicineImage.single('image'), async
             stockQuantity,
             prescriptionRequired: parseBoolean(req.body.prescriptionRequired),
             isEmergency: parseBoolean(req.body.isEmergency),
+            // The manual Add form gained a Controlled Drug toggle alongside
+            // Rx (Add-Medicine-simplification pass) — the from-master route
+            // already read this; the manual one never did, so the toggle
+            // would have silently done nothing without this.
+            isControlledDrug: parseBoolean(req.body.isControlledDrug),
             category: req.body.category,
             expiryDate: req.body.expiryDate,
             batchNumber: req.body.batchNumber,
             description: req.body.description || '',
             image: toImageUrl(req.file),
             pharmacistId: req.user.id,
+
+            // The salt this medicine contains — what utils/saltLookup.js keys
+            // on. A manually added medicine had no way to carry one before.
+            genericName: asString(req.body.genericName)?.trim().slice(0, 200) || '',
+            // Only ever true when the pharmacist confirmed a description the
+            // form auto-filled from the salt dictionary.
+            infoVerified: parseBoolean(req.body.infoVerified, false),
 
             // Batch A — Loose + Strip. stripPrice defaults to the legacy price
             // so a manager who hasn't touched these new fields yet still gets
@@ -539,6 +752,32 @@ router.post('/', requireSubscription, uploadMedicineImage.single('image'), async
             // so it was always ''. The POS shows it under the medicine name.
             rackLocation: asString(req.body.rackLocation)?.trim() || '',
         };
+
+        // Batch F1 — the base-unit model. The form sends baseUnit and
+        // packLevels; anything that does not (an older client, a script) still
+        // saves, because both are derived from the legacy fields rather than
+        // rejected. `baseUnit` is required on new documents, so without this
+        // fallback every such caller would start failing validation.
+        medicineData.baseUnit = deriveBaseUnit({
+            baseUnit: req.body.baseUnit,
+            dosageForm: req.body.dosageForm,
+            packSize: req.body.packSize,
+        });
+        medicineData.packLevels = parsePackLevels(req.body.packLevels)
+            || buildPackLevelsFromLegacy({
+                baseUnit: medicineData.baseUnit,
+                unitsPerStrip: medicineData.unitsPerStrip,
+                price: medicineData.price,
+                stripPrice: medicineData.stripPrice,
+                loosePrice: medicineData.loosePrice,
+            });
+        medicineData.stockInBase = req.body.stockInBase !== undefined
+            ? toBaseUnits(req.body.stockInBase, 1)
+            : (medicineData.stockInStrips * medicineData.unitsPerStrip) + medicineData.stockLoose;
+        if (req.body.reorderThresholdBase !== undefined) {
+            medicineData.reorderThresholdBase = toBaseUnits(req.body.reorderThresholdBase, 1);
+        }
+
         const medicine = await Medicine.create(medicineData);
         res.status(201).json({ success: true, data: medicine, message: 'Medicine added successfully' });
     } catch (error) {
@@ -596,7 +835,11 @@ router.post('/', requireSubscription, uploadMedicineImage.single('image'), async
  *       500:
  *         $ref: '#/components/responses/ServerError'
  */
-router.post('/from-master', requireSubscription, async (req, res) => {
+// `uploadMedicineImage` is added so the catalogue form can carry a photo, the
+// same as the manual Add Medicine form. multer passes a non-multipart request
+// straight through to express.json(), so existing JSON callers of this
+// endpoint keep working unchanged.
+router.post('/from-master', requireSubscription, uploadMedicineImage.single('image'), async (req, res) => {
     try {
         const masterId = req.body.masterId;
         if (!masterId || typeof masterId !== 'string') {
@@ -607,7 +850,9 @@ router.post('/from-master', requireSubscription, async (req, res) => {
         // all come from here, never from whatever the client claims about them.
         let master;
         try {
-            master = await MasterMedicine.findById(masterId);
+            // Archived records stay readable for stock that already points at
+            // them, but cannot be copied into inventory as something new.
+            master = await MasterMedicine.findOne({ _id: masterId, isArchived: { $ne: true } });
         } catch (err) {
             if (err.name === 'CastError') {
                 return res.status(404).json({ success: false, message: 'Master medicine not found' });
@@ -670,6 +915,15 @@ router.post('/from-master', requireSubscription, async (req, res) => {
             prescriptionRequired = rxOverride;
         } else {
             category = mapToMedicineCategory(master.category);
+
+            // The catalogue flag is a PREFILL, not a verdict. A pharmacist
+            // holding the physical pack can see what the dataset got wrong, and
+            // on a `needsReview` row above they are already required to say.
+            // Only an explicit true/false is honoured — anything unparseable
+            // leaves the catalogue's own value standing rather than silently
+            // flipping a prescription-only medicine to over-the-counter.
+            const rxOverride = parseStrictBoolean(req.body.prescriptionRequired);
+            if (rxOverride !== null) prescriptionRequired = rxOverride;
         }
 
         // ── Packaging: if the catalogue couldn't confirm units-per-strip (or
@@ -732,6 +986,15 @@ router.post('/from-master', requireSubscription, async (req, res) => {
             expiryDate,
             batchNumber: req.body.batchNumber || '',
             description: req.body.description || '',
+            // True only when the pharmacist confirmed an auto-filled
+            // description in the Add-from-Catalogue popup, the same contract
+            // the manual form uses.
+            infoVerified: parseBoolean(req.body.infoVerified, false),
+            image: toImageUrl(req.file),
+            // Where it physically sits on the shelf — the catalogue cannot know
+            // this, it is a fact about this pharmacy's own racking. The POS
+            // shows it under the medicine name.
+            rackLocation: asString(req.body.rackLocation)?.trim() || '',
             pharmacistId: req.user.id,
 
             masterId: master._id,
@@ -743,6 +1006,16 @@ router.post('/from-master', requireSubscription, async (req, res) => {
             dosageForm: master.dosageForm || '',
             packagingType: master.packagingType || '',
             catalogueCategory: master.category || '',
+
+            // Batch F1 — the catalogue knows the dosage form and how many
+            // units a strip holds, so both are a real suggestion rather than
+            // a guess. The form may override either; if it sends nothing,
+            // these are what gets saved.
+            baseUnit: deriveBaseUnit({
+                baseUnit: req.body.baseUnit,
+                dosageForm: master.dosageForm,
+                packSize: master.packSize,
+            }),
 
             unitsPerStrip,
             stockInStrips,
@@ -764,6 +1037,19 @@ router.post('/from-master', requireSubscription, async (req, res) => {
             verifiedByPharmacist: true,
             masterNeedsReview: master.needsReview,
         };
+
+        // Same derivation as the manual form, from the catalogue's own numbers.
+        medicineData.packLevels = parsePackLevels(req.body.packLevels)
+            || buildPackLevelsFromLegacy({
+                baseUnit: medicineData.baseUnit,
+                unitsPerStrip: medicineData.unitsPerStrip,
+                price: medicineData.price,
+                stripPrice: medicineData.stripPrice,
+                loosePrice: medicineData.loosePrice,
+            });
+        medicineData.stockInBase = req.body.stockInBase !== undefined
+            ? toBaseUnits(req.body.stockInBase, 1)
+            : (medicineData.stockInStrips * medicineData.unitsPerStrip) + medicineData.stockLoose;
 
         const medicine = await Medicine.create(medicineData);
         res.status(201).json({ success: true, data: medicine, message: 'Medicine added to your inventory' });
@@ -947,12 +1233,138 @@ router.put('/:id', requireSubscription, uploadMedicineImage.single('image'), asy
             rackLocation: req.body.rackLocation !== undefined
                 ? (asString(req.body.rackLocation)?.trim() || '')
                 : medicine.rackLocation,
+
+            // Same rule: an edit that does not send these leaves them alone.
+            genericName: req.body.genericName !== undefined
+                ? (asString(req.body.genericName)?.trim().slice(0, 200) || '')
+                : medicine.genericName,
+            infoVerified: req.body.infoVerified !== undefined
+                ? parseBoolean(req.body.infoVerified, false)
+                : medicine.infoVerified,
+
+            isControlledDrug: req.body.isControlledDrug !== undefined
+                ? parseBoolean(req.body.isControlledDrug)
+                : medicine.isControlledDrug,
         };
+
+        // The base-unit model. Missing from this route since Batch F1 — the
+        // two CREATE routes derive baseUnit/packLevels/stockInBase, but this
+        // one never did, so editing a medicine's price or stock through the
+        // form never actually touched them. Same fallback rule as everything
+        // above: only overwritten when the request actually sends it,
+        // otherwise the medicine keeps what it already had.
+        if (req.body.baseUnit !== undefined || req.body.packLevels !== undefined) {
+            updatePayload.baseUnit = deriveBaseUnit({
+                baseUnit: req.body.baseUnit ?? medicine.baseUnit,
+                dosageForm: req.body.dosageForm ?? medicine.dosageForm,
+                packSize: req.body.packSize ?? medicine.packSize,
+            });
+            updatePayload.packLevels = parsePackLevels(req.body.packLevels)
+                || buildPackLevelsFromLegacy({
+                    baseUnit: updatePayload.baseUnit,
+                    unitsPerStrip: updatePayload.unitsPerStrip,
+                    price: updatePayload.price,
+                    stripPrice: updatePayload.stripPrice,
+                    loosePrice: updatePayload.loosePrice,
+                });
+        }
+        if (req.body.stockInBase !== undefined) {
+            updatePayload.stockInBase = toBaseUnits(req.body.stockInBase, 1);
+        }
+        if (req.body.reorderThresholdBase !== undefined) {
+            updatePayload.reorderThresholdBase = toBaseUnits(req.body.reorderThresholdBase, 1);
+        }
+
+        // Batch G2 — a bulk-imported medicine that still needs review (an
+        // approved fuzzy match, or a custom row) clears that flag the same
+        // way any other unverified record gets confirmed: the pharmacist
+        // opens Edit Medicine and saves. There is no separate "confirm"
+        // endpoint for an existing medicine, so this save IS the
+        // confirmation gesture — a no-op for the vast majority of medicines,
+        // which already have needsReview: false.
+        if (medicine.needsReview) {
+            updatePayload.needsReview = false;
+        }
 
         medicine = await Medicine.findByIdAndUpdate(req.params.id, updatePayload, { new: true, runValidators: true });
         res.json({ success: true, data: medicine, message: 'Medicine updated successfully' });
     } catch (error) {
         res.status(400).json({ success: false, message: 'Failed to update medicine' });
+    }
+});
+
+/**
+ * @swagger
+ * /api/medicines/bulk-delete:
+ *   post:
+ *     summary: Delete many medicines at once (up to 200), skipping any with sales history
+ *     tags: [Medicines]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: '{ deletedCount, excludedCount, excludedIds }' }
+ *       400: { description: No ids given, or more than 200 given }
+ */
+// A medicine that has ever appeared on an order is never deleted here — doing
+// so would leave that order's line (and every profit/COGS figure computed
+// from it) pointing at nothing. This is a hard rule, not a warning: such a
+// medicine is always moved to the excluded list, never deleted, regardless
+// of what the caller asks for.
+router.post('/bulk-delete', requireSubscription, async (req, res) => {
+    try {
+        const ids = Array.isArray(req.body.ids) ? req.body.ids : [];
+        if (ids.length === 0) {
+            return res.status(400).json({ success: false, message: 'No medicine IDs provided' });
+        }
+        if (ids.length > 200) {
+            return res.status(400).json({ success: false, message: 'Cannot delete more than 200 medicines in one request' });
+        }
+
+        const validIds = ids.filter((id) => mongoose.isValidObjectId(id));
+
+        // Ownership is checked here, not trusted from the request — an id
+        // belonging to another pharmacist is silently dropped rather than
+        // deleted or reported, the same as the single-delete route's 403
+        // achieves for one id at a time.
+        const owned = await Medicine.find({ _id: { $in: validIds }, pharmacistId: req.user.id })
+            .select('_id')
+            .lean();
+        const ownedIds = owned.map((m) => m._id);
+
+        const soldMedicineIds = new Set(
+            (await Order.find({ 'items.medicineId': { $in: ownedIds } })
+                .select('items.medicineId')
+                .lean())
+                .flatMap((o) => (o.items || []).map((i) => String(i.medicineId)))
+        );
+
+        const toDelete = ownedIds.filter((id) => !soldMedicineIds.has(String(id)));
+        const excludedIds = ownedIds.filter((id) => soldMedicineIds.has(String(id))).map(String);
+
+        if (toDelete.length > 0) {
+            const session = await mongoose.startSession();
+            try {
+                await session.withTransaction(async () => {
+                    // Batches are cascade-deleted for a medicine that IS being
+                    // deleted; an excluded (sold) medicine's batches are never
+                    // touched — they still back that medicine's FEFO history.
+                    await MedicineBatch.deleteMany({ medicineId: { $in: toDelete } }, { session });
+                    await Medicine.deleteMany({ _id: { $in: toDelete } }, { session });
+                });
+            } finally {
+                await session.endSession();
+            }
+        }
+
+        res.json({
+            success: true,
+            data: {
+                deletedCount: toDelete.length,
+                excludedCount: excludedIds.length,
+                excludedIds,
+            },
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to delete medicines' });
     }
 });
 

@@ -7,6 +7,10 @@ import { protect, authorize, checkApproval } from '../middleware/auth.js';
 import { requireSubscription } from '../middleware/subscriptionGate.js';
 import { asString } from '../utils/sanitize.js';
 import { resolveBatchesForSale, commitBatchConsumption } from '../utils/batchConsumption.js';
+import { normalizeLegacyStock } from '../utils/medicinePricing.js';
+import {
+    effectivePackLevels, findSellingLevel, syncBaseStockFromLegacy, deriveLegacyFromBase, formatStock,
+} from '../utils/baseUnits.js';
 
 const router = express.Router();
 
@@ -17,7 +21,6 @@ router.use(authorize('pharmacist'));
 router.use(checkApproval);
 
 const ADJUSTMENT_TYPES = ['damage', 'expired', 'returned_to_supplier', 'theft', 'correction', 'other'];
-const UNIT_TYPES = ['strip', 'loose'];
 
 const isObjectId = (v) => typeof v === 'string' && mongoose.Types.ObjectId.isValid(v);
 
@@ -38,7 +41,7 @@ router.get('/', async (req, res) => {
         if (medicineId && isObjectId(medicineId)) filter.medicineId = medicineId;
 
         const adjustments = await StockAdjustment.find(filter)
-            .populate('medicineId', 'name strength unitsPerStrip')
+            .populate('medicineId', 'name strength unitsPerStrip baseUnit packLevels')
             .populate('adjustedBy', 'name')
             .sort({ createdAt: -1 })
             .limit(500)
@@ -69,7 +72,7 @@ router.get('/', async (req, res) => {
 router.post('/', requireSubscription, async (req, res) => {
     const session = await mongoose.startSession();
     try {
-        const { medicineId, type, unitType } = req.body;
+        const { medicineId, type, unitName, direction } = req.body;
 
         if (!isObjectId(medicineId)) {
             return res.status(400).json({ success: false, message: 'A medicine must be selected' });
@@ -77,16 +80,13 @@ router.post('/', requireSubscription, async (req, res) => {
         if (!ADJUSTMENT_TYPES.includes(asString(type))) {
             return res.status(400).json({ success: false, message: 'Choose a valid adjustment type' });
         }
-        if (!UNIT_TYPES.includes(asString(unitType))) {
-            return res.status(400).json({ success: false, message: 'Choose whether this adjustment is in strips or loose units' });
+        if (!['add', 'remove'].includes(asString(direction))) {
+            return res.status(400).json({ success: false, message: 'Choose whether this adjustment adds or removes stock' });
         }
 
-        const quantityAdjusted = Number(req.body.quantityAdjusted);
-        if (!Number.isInteger(quantityAdjusted) || quantityAdjusted === 0) {
-            return res.status(400).json({ success: false, message: 'Quantity must be a non-zero whole number' });
-        }
-        if (Math.abs(quantityAdjusted) > 100000) {
-            return res.status(400).json({ success: false, message: 'Quantity is out of range' });
+        const unitQuantity = Number(req.body.unitQuantity ?? req.body.quantity);
+        if (!Number.isInteger(unitQuantity) || unitQuantity <= 0) {
+            return res.status(400).json({ success: false, message: 'Quantity must be a whole number greater than zero' });
         }
 
         // Ownership is part of the lookup, not a check afterwards — a manager
@@ -94,26 +94,27 @@ router.post('/', requireSubscription, async (req, res) => {
         const medicine = await Medicine.findOne({ _id: medicineId, pharmacistId: req.user.id });
         if (!medicine) return res.status(404).json({ success: false, message: 'Medicine not found' });
 
-        const previousStripStock = medicine.stockInStrips || 0;
-        const previousLooseStock = medicine.stockLoose || 0;
-        const unitsPerStrip = medicine.unitsPerStrip || 1;
-
-        const isStrip = unitType === 'strip';
-        const newStripStock = isStrip ? previousStripStock + quantityAdjusted : previousStripStock;
-        const newLooseStock = isStrip ? previousLooseStock : previousLooseStock + quantityAdjusted;
-
-        // Stock cannot go negative. Caught here rather than by the schema's
-        // min:0 so the manager gets a message naming what they actually have.
-        if (newStripStock < 0 || newLooseStock < 0) {
+        // ─── Batch F2 — resolve the chosen unit against this medicine's own
+        // selling levels (effectivePackLevels synthesises base+Strip for a
+        // medicine F1 could not migrate, so this works even for Suprax).
+        const level = findSellingLevel(medicine, unitName);
+        if (!level) {
+            const levels = effectivePackLevels(medicine);
             return res.status(400).json({
                 success: false,
-                message: `Not enough stock to remove that much. Available: ${previousStripStock} strips, ${previousLooseStock} loose.`,
-                code: 'INSUFFICIENT_STOCK',
+                message: `Choose one of this medicine's own units (${levels.map((l) => l.unitName).join(', ')})`,
             });
         }
+        const factorFromBase = level.factorFromBase;
+        const baseQty = unitQuantity * factorFromBase;
+        if (baseQty > 100000) {
+            return res.status(400).json({ success: false, message: 'Quantity is out of range' });
+        }
+        const quantityAdjusted = direction === 'remove' ? -baseQty : baseQty;
 
         let batchShortfall = 0;
         let adjustment;
+        let previewMessage;
 
         // One transaction across Medicine, MedicineBatch and StockAdjustment.
         // Same reasoning as the goods receipt in routes/purchases.js: a manager
@@ -122,19 +123,40 @@ router.post('/', requireSubscription, async (req, res) => {
         // disagreeing with the shelf count. (The POS sale path deliberately
         // does NOT do this — there a customer is waiting.)
         await session.withTransaction(async () => {
+            // Same bootstrap cascade the sale path runs: repair a pre-strip-era
+            // record, then derive stockInBase from strips/loose for anything
+            // that hasn't been through the base-unit form yet. Idempotent.
+            await normalizeLegacyStock(Medicine, [medicine._id], session);
+            await syncBaseStockFromLegacy(Medicine, [medicine._id], session);
+
+            const fresh = await Medicine.findById(medicine._id).session(session);
+            const previousStockInBase = fresh.stockInBase || 0;
+            const newStockInBase = previousStockInBase + quantityAdjusted;
+
+            // Stock cannot go negative. Caught here rather than by the
+            // schema's min:0 so the manager gets a message naming what they
+            // actually have.
+            if (newStockInBase < 0) {
+                throw Object.assign(new Error('INSUFFICIENT_STOCK'), {
+                    status: 400,
+                    body: {
+                        success: false,
+                        message: `Not enough stock to remove that much. Available: ${formatStock(previousStockInBase, fresh.packLevels)}.`,
+                        code: 'INSUFFICIENT_STOCK',
+                    },
+                });
+            }
+
             // ─── Batch ledger, stock-down only ───────────────────────────────
-            // Only strips draw off lots. MedicineBatch.quantityRemaining counts
-            // STRIPS — a purchase receipt arrives as sealed strips — so a loose
-            // adjustment has no whole-strip equivalent to deduct. That mirrors
-            // the sale path exactly: routes/cashier.js draws batches from
-            // stripQty alone, because loose units were already paid for by the
-            // strip that was broken to create them.
-            if (quantityAdjusted < 0 && isStrip) {
+            // MedicineBatch.quantityRemaining is counted in base units now
+            // (Batch F2), so ANY negative adjustment draws off a lot in that
+            // same unit — not just a strip-sized one, the way it was limited
+            // to before base units made a loose-equivalent removal
+            // lot-trackable too. The SAME function a sale uses, deliberately
+            // not a second ordering rule: it draws earliest-expiry first,
+            // exactly as Batch D built it.
+            if (quantityAdjusted < 0) {
                 const wanted = Math.abs(quantityAdjusted);
-                // The SAME function a sale uses, deliberately not a second
-                // ordering rule. Today it draws in arrival order; when Batch D
-                // changes that one sort to expiryDate, adjustments become FEFO
-                // along with sales, for free and without touching this file.
                 const { consumption, shortfall } = await resolveBatchesForSale({
                     medicineId: medicine._id,
                     pharmacistId: req.user.id,
@@ -150,49 +172,53 @@ router.post('/', requireSubscription, async (req, res) => {
             }
 
             // ─── Aggregate stock ─────────────────────────────────────────────
-            // stockQuantity is Batch A's synced mirror
-            // (stockInStrips * unitsPerStrip + stockLoose). The storefront, the
-            // CEO dashboards and every low-stock alert still read it directly,
-            // so it moves in the same write or they all go stale.
-            //
-            // A positive adjustment stops here:
-            // positive adjustment updates aggregate only; batch-level tracking
-            // requires a Purchase Order receive (Batch B1)
+            // stockInBase is now the authority; stockInStrips/stockLoose/
+            // stockQuantity are derived from it in the same write, since the
+            // storefront, the CEO dashboards and every low-stock alert still
+            // read those directly. A positive adjustment stops here — batch-
+            // level tracking requires a Purchase Order receive (Batch B1).
+            const legacyNew = deriveLegacyFromBase(newStockInBase, medicine.unitsPerStrip);
             await Medicine.updateOne(
                 { _id: medicine._id, pharmacistId: req.user.id },
                 {
                     $set: {
-                        stockInStrips: newStripStock,
-                        stockLoose: newLooseStock,
-                        stockQuantity: newStripStock * unitsPerStrip + newLooseStock,
+                        stockInBase: newStockInBase,
+                        stockInStrips: legacyNew.stockInStrips,
+                        stockLoose: legacyNew.stockLoose,
+                        stockQuantity: legacyNew.stockQuantity,
                     },
                 },
                 { session }
             );
 
+            const legacyPrev = deriveLegacyFromBase(previousStockInBase, medicine.unitsPerStrip);
             const [created] = await StockAdjustment.create([{
                 medicineId: medicine._id,
                 pharmacistId: req.user.id,
                 type,
                 quantityAdjusted,
-                unitType,
+                unitName: level.unitName,
+                factorFromBase,
+                unitQuantity,
                 reason: asString(req.body.reason)?.trim() || '',
-                previousStripStock,
-                newStripStock,
-                previousLooseStock,
-                newLooseStock,
+                previousStockInBase,
+                newStockInBase,
+                previousStripStock: legacyPrev.stockInStrips,
+                newStripStock: legacyNew.stockInStrips,
+                previousLooseStock: legacyPrev.stockLoose,
+                newLooseStock: legacyNew.stockLoose,
                 batchShortfall,
                 adjustedBy: req.user.id,
             }], { session });
             adjustment = created;
+            previewMessage = `Stock adjusted: ${formatStock(previousStockInBase, fresh.packLevels)} to ${formatStock(newStockInBase, fresh.packLevels)}.`;
         });
 
-        res.status(201).json({
-            success: true,
-            data: adjustment,
-            message: `Stock adjusted: ${previousStripStock} to ${newStripStock} strips, ${previousLooseStock} to ${newLooseStock} loose.`,
-        });
+        res.status(201).json({ success: true, data: adjustment, message: previewMessage });
     } catch (error) {
+        if (error?.status && error?.body) {
+            return res.status(error.status).json(error.body);
+        }
         res.status(500).json({ success: false, message: 'Failed to record the stock adjustment' });
     } finally {
         await session.endSession();

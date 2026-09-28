@@ -1,0 +1,102 @@
+/* Batch E2 — the cashier's side of remote manager approval.
+   Layered on top of the existing .pos-modal styles; only the states that did
+   not exist before are defined here. */
+
+.cof-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 1.5rem 0.5rem 1rem;
+    text-align: center;
+}
+
+.cof-waiting-title {
+    margin: 0;
+    font-weight: 700;
+    font-size: 1.05rem;
+    color: #1f2937;
+}
+
+.cof-hint {
+    margin: 0;
+    font-size: 0.875rem;
+    color: #6b7280;
+    line-height: 1.5;
+}
+
+.cof-countdown {
+    margin: 0;
+    font-size: 0.95rem;
+    color: #374151;
+}
+
+.cof-countdown strong {
+    font-variant-numeric: tabular-nums;
+    color: #059669;
+}
+
+.cof-attempts {
+    margin: 0.25rem 0 0;
+    font-size: 0.85rem;
+    color: #b45309;
+}
+
+/* Spinner while the request is being raised. */
+.cof-spinner {
+    width: 34px;
+    height: 34px;
+    border: 3px solid #d1fae5;
+    border-top-color: #059669;
+    border-radius: 50%;
+    animation: cof-spin 0.8s linear infinite;
+}
+
+@keyframes cof-spin {
+    to { transform: rotate(360deg); }
+}
+
+/* A slow pulse while waiting — it signals "still alive, still waiting" without
+   the urgency of a spinner, since the answer is a person, not a request. */
+.cof-pulse {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #059669;
+    animation: cof-pulse 1.6s ease-out infinite;
+}
+
+@keyframes cof-pulse {
+    0%   { box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.45); opacity: 1; }
+    70%  { box-shadow: 0 0 0 18px rgba(5, 150, 105, 0); opacity: 0.85; }
+    100% { box-shadow: 0 0 0 0 rgba(5, 150, 105, 0); opacity: 1; }
+}
+
+.cof-tick,
+.cof-cross {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.6rem;
+    font-weight: 800;
+    color: #fff;
+}
+
+.cof-tick { background: #059669; }
+.cof-cross { background: #dc2626; }
+.cof-cross.cof-muted { background: #9ca3af; font-size: 1.4rem; }
+
+.cof-approved .cof-waiting-title { color: #047857; }
+.cof-denied .cof-waiting-title { color: #b91c1c; }
+
+/* Respect a reduced-motion preference: the animations here are decoration, and
+   the countdown text carries the same information on its own. */
+@media (prefers-reduced-motion: reduce) {
+    .cof-spinner,
+    .cof-pulse {
+        animation: none;
+    }
+}

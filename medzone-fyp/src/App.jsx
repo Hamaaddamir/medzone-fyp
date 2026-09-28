@@ -16,6 +16,7 @@ import Home from "./pages/medzone/home";
 import Medicines from "./pages/medzone/medicines";
 import Pharmacies from "./pages/medzone/pharmacies";
 import PharmacyDetail from "./pages/medzone/PharmacyDetail";
+import MedicineDetail from "./pages/medzone/MedicineDetail";
 import About from "./pages/medzone/about";
 import Emergency from "./pages/medzone/Emergency";
 import UserChats from "./pages/medzone/UserChats";
@@ -54,6 +55,8 @@ const PharmacistOrders = lazy(() => import("./PharmacistUI/Orders"));
 const PharmacistPurchases = lazy(() => import("./PharmacistUI/Purchases"));
 const PharmacistProfit = lazy(() => import("./PharmacistUI/ProfitDashboard"));
 const PharmacistStockAdjustments = lazy(() => import("./PharmacistUI/StockAdjustments"));
+const PharmacistControlledDrugs = lazy(() => import("./PharmacistUI/ControlledDrugRegister"));
+const PharmacistCustomers = lazy(() => import("./PharmacistUI/Customers"));
 const PharmacistEmployees = lazy(() => import("./PharmacistUI/Employees"));
 const PharmacistBilling = lazy(() => import("./PharmacistUI/Billing"));
 const PharmacistSubscription = lazy(() => import("./PharmacistUI/Subscription"));
@@ -265,6 +268,7 @@ function AppContent() {
         <Route element={<UserLayout />}>
           <Route path="/medzone" element={<Home />} />
           <Route path="/medzone/medicines" element={<Medicines />} />
+          <Route path="/medzone/medicines/:id" element={<MedicineDetail />} />
           <Route path="/medzone/pharmacies" element={<Pharmacies />} />
           <Route path="/medzone/pharmacies/:id" element={<PharmacyDetail />} />
           <Route path="/medzone/about" element={<About />} />
@@ -333,6 +337,8 @@ function AppContent() {
           <Route path="purchases" element={<PharmacistPurchases />} />
           <Route path="profit" element={<PharmacistProfit />} />
           <Route path="stock-adjustments" element={<PharmacistStockAdjustments />} />
+          <Route path="controlled-drugs" element={<PharmacistControlledDrugs />} />
+          <Route path="customers" element={<PharmacistCustomers />} />
           <Route path="employees" element={<PharmacistEmployees />} />
           <Route path="billing" element={<PharmacistBilling />} />
           <Route path="chat" element={<ChatPage />} />

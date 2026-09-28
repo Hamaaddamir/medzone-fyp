@@ -1,0 +1,83 @@
+/* Batch F3 — the storefront's unit + quantity picker, replacing
+   StripLooseQty.css. Reuses the existing .qty-btn / .qty-display styling
+   from the page it sits in, so it inherits each storefront page's look. */
+
+.unitqty {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    width: 100%;
+}
+
+.unitqty-select {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #374151;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    padding: 4px 8px;
+    background: #fff;
+}
+
+.unitqty-select:disabled {
+    opacity: 0.7;
+    cursor: default;
+}
+
+.unitqty-stepper {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.unitqty-price {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #059669;
+}
+
+.unitqty-stock {
+    flex-basis: 100%;
+    font-size: 0.72rem;
+    color: #9ca3af;
+}
+
+.unitqty-compact {
+    gap: 0.35rem;
+}
+
+.unitqty-compact .unitqty-select {
+    font-size: 0.76rem;
+    padding: 3px 6px;
+}
+
+.unitqty-compact .unitqty-stock {
+    font-size: 0.68rem;
+}
+
+/* Fallbacks, for any page that renders this without its own stepper styles. */
+.unitqty .qty-btn {
+    min-width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    border: 1px solid #d1d5db;
+    background: #fff;
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+    color: #374151;
+}
+
+.unitqty .qty-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.unitqty .qty-display {
+    min-width: 26px;
+    text-align: center;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #111827;
+}

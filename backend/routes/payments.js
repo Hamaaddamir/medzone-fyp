@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import express from 'express';
+import mongoose from 'mongoose';
 import Stripe from 'stripe';
 import PaymentOrder from '../models/PaymentOrder.js';
 import Order from '../models/Order.js';
@@ -12,6 +13,9 @@ import { DELIVERY_FEE } from '../utils/riderPay.js';
 import { emitTo } from '../socket.js';
 import { clearRoute } from '../utils/routeStore.js';
 import { notifyBranch, notifyUser } from '../utils/notify.js';
+import { normalizeLegacyStock } from '../utils/medicinePricing.js';
+import { syncBaseStockFromLegacy } from '../utils/baseUnits.js';
+import { resolveLineUnits, resolveLegacyQuantity, deductAndConsume, restoreConsumption, StockRefused } from '../utils/saleConsumption.js';
 
 // Load env vars BEFORE Stripe client init (server.js loads dotenv AFTER imports,
 // but ES module imports are hoisted — so payments.js must load .env itself)
@@ -212,6 +216,9 @@ router.get('/plans-by-role', protect, async (req, res) => {
 // POST /api/payments/create-checkout-session
 // Creates a Stripe Checkout Session for a one-time medicine order (protected)
 router.post('/create-checkout-session', protect, async (req, res) => {
+    // Named dbSession throughout this route to keep it distinct from the
+    // Stripe checkout `session` object created further down.
+    const dbSession = await mongoose.startSession();
     try {
         const { items, successUrl, cancelUrl } = req.body;
         // Fulfilment type for the Order document. Note this is unrelated to the
@@ -234,157 +241,253 @@ router.post('/create-checkout-session', protect, async (req, res) => {
         if (items.some((item) => !item.medicineId)) {
             return res.status(400).json({ success: false, message: 'Every item must reference a medicine' });
         }
-        if (!items.every((item) => isValidQuantity(Number(item.quantity)))) {
-            return res.status(400).json({ success: false, message: 'Each quantity must be a whole number between 1 and 1000' });
-        }
 
-        // Reserve stock atomically before creating the Stripe session — the $gte
-        // guard means concurrent checkouts for the same medicine can never both
-        // succeed and drive stock negative (mirrors cashier.js's POS sale route).
-        // Reserved stock is restored if the session expires unused (see the
-        // checkout.session.expired webhook handler below).
-        //
-        // The document this returns is also the ONLY source of price and name.
-        // Both used to be taken from the request body, which let a client name its
-        // own price: `unitPrice: 1` on a Rs 5000 medicine charged Stripe Rs 1 and
-        // recorded a Rs 1 order. Nothing the client sends about money is trusted.
-        const normalizedItems = [];
-        const deductedItems = [];
-        let needsPrescription = false;
-        const restoreDeducted = async () => {
-            for (const d of deductedItems) {
-                await Medicine.findByIdAndUpdate(d.medicineId, { $inc: { stockQuantity: d.quantity } });
+        // ─── Batch F3 — the SAME unit resolver every buy point uses ───────────
+        // Before this batch, a card checkout deducted a flat `stockQuantity`
+        // with no strip/loose split, no base-unit awareness and no FEFO lot
+        // consumption at all — a genuinely separate, more primitive path than
+        // the POS or even the COD online order. Now it resolves and deducts
+        // exactly the way they do; see utils/saleConsumption.js.
+        const medIds = items.map((i) => i.medicineId);
+        const medsById = new Map(
+            (await Medicine.find({
+                _id: { $in: medIds },
+                // Stripe checkout is a customer-facing purchase path. Do not
+                // let a stale or handcrafted id bypass the review gate.
+                needsReview: { $ne: true },
+            })
+                .select('_id name price prescriptionRequired isControlledDrug unitsPerStrip stripPrice loosePrice '
+                    + 'baseUnit packLevels dosageForm packSize pharmacistId'))
+                .map((m) => [m._id.toString(), m])
+        );
+        const parsedItems = [];
+        for (const raw of items) {
+            const med = medsById.get(String(raw.medicineId));
+            if (!med) {
+                return res.status(404).json({ success: false, message: `Medicine not found: ${raw.medicineId}` });
             }
-        };
-        for (const item of items) {
-            const quantity = Number(item.quantity);
-            const updated = await Medicine.findOneAndUpdate(
-                { _id: item.medicineId, stockQuantity: { $gte: quantity } },
-                { $inc: { stockQuantity: -quantity } },
-                { new: true }
-            );
-            if (!updated) {
-                await restoreDeducted();
-                const existing = await Medicine.findById(item.medicineId).select('name');
-                return res.status(409).json({
-                    success: false,
-                    message: existing ? `Insufficient stock for ${existing.name}` : `Medicine not found: ${item.medicineId}`,
-                });
+            let baseQty;
+            let lineTotalPrice;
+            try {
+                if (Array.isArray(raw.units) && raw.units.length > 0) {
+                    ({ baseQty, lineTotalPrice } = resolveLineUnits(med, raw.units));
+                } else if (raw.stripQty !== undefined || raw.looseQty !== undefined) {
+                    const stripQty = Number(raw.stripQty) || 0;
+                    const looseQty = Number(raw.looseQty) || 0;
+                    const baseUnitName = med.packLevels?.[0]?.unitName || med.baseUnit || 'Tablet';
+                    ({ baseQty, lineTotalPrice } = resolveLineUnits(med, [
+                        { unitName: 'Strip', quantity: stripQty },
+                        { unitName: baseUnitName, quantity: looseQty },
+                    ]));
+                } else {
+                    if (!isValidQuantity(Number(raw.quantity))) {
+                        return res.status(400).json({ success: false, message: 'Each quantity must be a whole number between 1 and 1000' });
+                    }
+                    ({ baseQty, lineTotalPrice } = resolveLegacyQuantity(med, Number(raw.quantity)));
+                }
+            } catch (err) {
+                if (err instanceof StockRefused) {
+                    return res.status(400).json({ success: false, message: err.message });
+                }
+                throw err;
             }
-            deductedItems.push({ medicineId: item.medicineId, quantity });
-            if (updated.prescriptionRequired) needsPrescription = true;
-            normalizedItems.push({
-                medicineId: updated._id,
-                name: updated.name,
-                quantity,
-                unitPrice: updated.price,
-                requiresPrescription: !!updated.prescriptionRequired,
-                pharmacistId: updated.pharmacistId,
-            });
-        }
-
-        const totalAmount = normalizedItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-        if (totalAmount <= 0) {
-            await restoreDeducted();
-            return res.status(400).json({ success: false, message: 'Invalid item prices' });
-        }
-
-        let prescriptionUrl = '';
-        if (needsPrescription) {
-            const check = await assertUsablePrescription(req.body.prescriptionUrl, req.user.id);
-            if (!check.ok) {
-                await restoreDeducted();
-                return res.status(400).json({ success: false, message: check.message });
+            if (baseQty <= 0) {
+                return res.status(400).json({ success: false, message: `${med.name}: every item needs a quantity` });
             }
-            prescriptionUrl = check.url;
+            if (baseQty > 1000) {
+                return res.status(400).json({ success: false, message: `${med.name}: line total must be 1000 units or fewer` });
+            }
+            parsedItems.push({ medicineId: raw.medicineId, med, baseQty, lineTotalPrice, unitsSold: raw.units });
         }
 
         // The receiving pharmacy is derived from the medicines, never from the
         // request: `pharmacistId: pharmacyId || user._id` previously let a customer
         // attribute an order to any pharmacy — or, via the fallback, to themselves.
-        const distinctPharmacists = new Set(normalizedItems.map((i) => i.pharmacistId.toString()));
+        const distinctPharmacists = new Set(parsedItems.map((i) => String(i.med.pharmacistId)));
         if (distinctPharmacists.size > 1) {
-            await restoreDeducted();
             return res.status(400).json({ success: false, message: 'All items in an order must be from the same pharmacy' });
         }
-        const resolvedPharmacistId = normalizedItems[0].pharmacistId.toString();
+        const resolvedPharmacistId = String(parsedItems[0].med.pharmacistId);
 
-        // Ensure the user has a Stripe customer (create if missing)
-        let customerId = user.stripeCustomerId;
-        if (!customerId) {
-            const customer = await stripe.customers.create({
-                email: user.email,
-                name: user.name,
-                metadata: { userId: user._id.toString() },
-            });
-            customerId = customer.id;
-            user.stripeCustomerId = customerId;
-            await user.save();
+        const pharmacist = await User.findOne({
+            _id: resolvedPharmacistId,
+            role: 'pharmacist',
+            isApproved: true,
+        }).select('_id');
+        if (!pharmacist) {
+            return res.status(404).json({ success: false, message: 'Pharmacy is not available' });
         }
 
-        // Create Stripe Checkout Session
-        const session = await stripe.checkout.sessions.create({
-            payment_method_types: ['card'],
-            customer: customerId,
-            // A delivery order charges the customer the medicine total plus a flat
-            // delivery fee, as a separate line item so the receipt itemizes it —
-            // a pickup order has no rider and is never charged this.
-            line_items: [
-                ...normalizedItems.map(item => ({
-                    price_data: {
-                        currency: 'pkr',
-                        product_data: { name: item.name },
-                        unit_amount: Math.round(item.unitPrice * 100), // PKR has 2 decimal places
-                    },
+        const needsPrescription = parsedItems.some((i) => i.med.prescriptionRequired);
+        // Checked before anything is deducted — a bad prescription now fails
+        // fast rather than unwinding a completed deduction.
+        let prescriptionUrl = '';
+        if (needsPrescription) {
+            const check = await assertUsablePrescription(req.body.prescriptionUrl, req.user.id);
+            if (!check.ok) {
+                return res.status(400).json({ success: false, message: check.message });
+            }
+            prescriptionUrl = check.url;
+        }
+
+        // Reserve stock atomically before creating the Stripe session — the
+        // same deduct-and-draw-from-lots function the POS sale and the COD
+        // online order both call. Reserved stock (aggregate AND lots) is
+        // restored if the session expires unused (checkout.session.expired
+        // below, via restoreOrderStock).
+        //
+        // The document this returns is also the ONLY source of price and
+        // name. Both used to be taken from the request body, which let a
+        // client name its own price: `unitPrice: 1` on a Rs 5000 medicine
+        // charged Stripe Rs 1 and recorded a Rs 1 order. Nothing the client
+        // sends about money is trusted.
+        const normalizedItems = [];
+        try {
+            await dbSession.withTransaction(async () => {
+                normalizedItems.length = 0;
+                await normalizeLegacyStock(Medicine, medIds, dbSession);
+                await syncBaseStockFromLegacy(Medicine, medIds, dbSession);
+                for (const item of parsedItems) {
+                    const result = await deductAndConsume({
+                        medicineId: item.medicineId, baseQty: item.baseQty, session: dbSession,
+                    });
+                    const { updated } = result;
+                    const quantity = item.baseQty;
+                    const unitPrice = quantity > 0 ? Math.round((item.lineTotalPrice / quantity) * 100) / 100 : 0;
+                    normalizedItems.push({
+                        medicineId: updated._id,
+                        name: updated.name,
+                        quantity,
+                        unitPrice,
+                        totalPrice: item.lineTotalPrice,
+                        requiresPrescription: !!updated.prescriptionRequired,
+                        isControlledDrug: !!updated.isControlledDrug,
+                        stripQty: Math.floor(quantity / (updated.unitsPerStrip || 1)),
+                        looseQty: quantity % (updated.unitsPerStrip || 1),
+                        unitsSold: item.unitsSold || [],
+                        batchConsumption: result.batchConsumption,
+                        cogs: result.cogs,
+                        costKnown: result.costKnown,
+                    });
+                }
+            });
+        } catch (err) {
+            if (err instanceof StockRefused) {
+                return res.status(err.code === 'INSUFFICIENT_STOCK' ? 409 : 400).json({ success: false, message: err.message });
+            }
+            throw err;
+        } finally {
+            await dbSession.endSession();
+        }
+
+        const totalAmount = normalizedItems.reduce((sum, item) => sum + item.totalPrice, 0);
+        if (totalAmount <= 0) {
+            // Reserved stock (this transaction already committed) must be
+            // given back — there is no Stripe session yet to expire and do
+            // it for us.
+            for (const item of normalizedItems) {
+                await restoreConsumption({ medicineId: item.medicineId, baseQty: item.quantity, batchConsumption: item.batchConsumption });
+            }
+            return res.status(400).json({ success: false, message: 'Invalid item prices' });
+        }
+
+        // Everything past this point can fail without a transaction to unwind
+        // it (a Stripe API call cannot be part of a Mongo transaction), so a
+        // failure anywhere below explicitly gives the reserved stock back —
+        // previously a Stripe error here left stock deducted with nothing to
+        // show for it.
+        let session;
+        let order;
+        try {
+            // Ensure the user has a Stripe customer (create if missing)
+            let customerId = user.stripeCustomerId;
+            if (!customerId) {
+                const customer = await stripe.customers.create({
+                    email: user.email,
+                    name: user.name,
+                    metadata: { userId: user._id.toString() },
+                });
+                customerId = customer.id;
+                user.stripeCustomerId = customerId;
+                await user.save();
+            }
+
+            // Create Stripe Checkout Session
+            session = await stripe.checkout.sessions.create({
+                payment_method_types: ['card'],
+                customer: customerId,
+                // A delivery order charges the customer the medicine total plus a flat
+                // delivery fee, as a separate line item so the receipt itemizes it —
+                // a pickup order has no rider and is never charged this.
+                line_items: [
+                    ...normalizedItems.map(item => ({
+                        price_data: {
+                            currency: 'pkr',
+                            product_data: { name: item.name },
+                            unit_amount: Math.round(item.unitPrice * 100), // PKR has 2 decimal places
+                        },
+                        quantity: item.quantity,
+                    })),
+                    ...(fulfilmentType !== 'pickup' ? [{
+                        price_data: {
+                            currency: 'pkr',
+                            product_data: { name: 'Delivery Fee' },
+                            unit_amount: DELIVERY_FEE * 100,
+                        },
+                        quantity: 1,
+                    }] : []),
+                ],
+                mode: 'payment',
+                success_url: successUrl || `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-success?session_id={CHECKOUT_SESSION_ID}`,
+                cancel_url: cancelUrl || `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-cancelled`,
+                metadata: {
+                    userId: req.user.id,
+                    pharmacyId: resolvedPharmacistId,
+                    orderType: 'medicine',
+                },
+            });
+
+            // Create a PENDING Order (confirmed by webhook after payment)
+            const pickupAddress =
+                fulfilmentType === 'pickup' ? await resolvePickupAddress(resolvedPharmacistId) : '';
+
+            order = await Order.create({
+                customerId: req.user.id,
+                customerName: user.name,
+                pharmacistId: resolvedPharmacistId,
+                items: normalizedItems.map(item => ({
+                    medicineId: item.medicineId,
+                    name: item.name,
                     quantity: item.quantity,
+                    unitPrice: item.unitPrice,
+                    totalPrice: item.totalPrice,
+                    requiresPrescription: !!item.requiresPrescription,
+                    isControlledDrug: !!item.isControlledDrug,
+                    stripQty: item.stripQty,
+                    looseQty: item.looseQty,
+                    unitsSold: item.unitsSold,
+                    batchConsumption: item.batchConsumption,
+                    cogs: item.cogs,
+                    costKnown: item.costKnown,
                 })),
-                ...(fulfilmentType !== 'pickup' ? [{
-                    price_data: {
-                        currency: 'pkr',
-                        product_data: { name: 'Delivery Fee' },
-                        unit_amount: DELIVERY_FEE * 100,
-                    },
-                    quantity: 1,
-                }] : []),
-            ],
-            mode: 'payment',
-            success_url: successUrl || `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-success?session_id={CHECKOUT_SESSION_ID}`,
-            cancel_url: cancelUrl || `${process.env.FRONTEND_URL || 'http://localhost:5173'}/payment-cancelled`,
-            metadata: {
-                userId: req.user.id,
-                pharmacyId: resolvedPharmacistId,
-                orderType: 'medicine',
-            },
-        });
-
-        // Create a PENDING Order (confirmed by webhook after payment)
-        const pickupAddress =
-            fulfilmentType === 'pickup' ? await resolvePickupAddress(resolvedPharmacistId) : '';
-
-        const order = await Order.create({
-            customerId: req.user.id,
-            customerName: user.name,
-            pharmacistId: resolvedPharmacistId,
-            items: normalizedItems.map(item => ({
-                medicineId: item.medicineId,
-                name: item.name,
-                quantity: item.quantity,
-                unitPrice: item.unitPrice,
-                totalPrice: item.unitPrice * item.quantity,
-                requiresPrescription: !!item.requiresPrescription,
-            })),
-            totalAmount,
-            paymentStatus: 'Pending',
-            paymentMethod: 'online',
-            stripeSessionId: session.id,
-            orderType: fulfilmentType,
-            // A pickup order has no delivery address — the customer collects it.
-            deliveryAddress: fulfilmentType === 'pickup' ? undefined : req.body.deliveryAddress,
-            pickupAddress,
-            contactNumber: req.body.contactNumber,
-            prescriptionUrl,
-            hasPrescription: !!prescriptionUrl,
-        });
+                totalAmount,
+                paymentStatus: 'Pending',
+                paymentMethod: 'online',
+                stripeSessionId: session.id,
+                orderType: fulfilmentType,
+                // A pickup order has no delivery address — the customer collects it.
+                deliveryAddress: fulfilmentType === 'pickup' ? undefined : req.body.deliveryAddress,
+                pickupAddress,
+                contactNumber: req.body.contactNumber,
+                prescriptionUrl,
+                hasPrescription: !!prescriptionUrl,
+            });
+        } catch (postDeductError) {
+            for (const item of normalizedItems) {
+                await restoreConsumption({ medicineId: item.medicineId, baseQty: item.quantity, batchConsumption: item.batchConsumption });
+            }
+            throw postDeductError;
+        }
 
         // The Stripe path notified nobody at all — no notifyBranch, no emit — so
         // a card order was completely invisible to the pharmacy until a manual

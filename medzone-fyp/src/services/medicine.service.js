@@ -71,6 +71,17 @@ const medicineService = {
         }
     },
 
+    // Bulk delete (Pharmacist only) — up to 200 ids; the server silently
+    // skips (and reports back) any with sales history rather than deleting them.
+    bulkDeleteMedicines: async (ids) => {
+        try {
+            const response = await api.post('/medicines/bulk-delete', { ids });
+            return response.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to delete medicines' };
+        }
+    },
+
     // Upload medicine image
     uploadMedicineImage: async (id, imageFile) => {
         try {
@@ -99,9 +110,18 @@ const medicineService = {
     // inventory (Pharmacist only). Throws the backend's error payload as-is —
     // callers read `.code` to tell REVIEW_REQUIRED / ALREADY_IN_INVENTORY apart
     // from a plain validation failure.
+    // Accepts a plain object or, when the pharmacist attached a photo, a
+    // FormData. The header has to be cleared for the latter so the browser can
+    // set its own multipart boundary — the same thing the manual Add Medicine
+    // form does.
     addFromMaster: async (payload) => {
         try {
-            const response = await api.post('/medicines/from-master', payload);
+            const isMultipart = typeof FormData !== 'undefined' && payload instanceof FormData;
+            const response = await api.post(
+                '/medicines/from-master',
+                payload,
+                isMultipart ? { headers: { 'Content-Type': undefined } } : undefined
+            );
             return response.data;
         } catch (error) {
             throw error.response?.data || { message: 'Failed to add medicine from catalogue' };

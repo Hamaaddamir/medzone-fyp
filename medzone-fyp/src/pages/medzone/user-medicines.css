@@ -309,7 +309,7 @@
     transition: transform 0.3s ease;
 }
 
-.user-medicine-card:hover .med-card-image img {
+.med-card-link:hover .med-card-image img {
     transform: scale(1.05);
 }
 
@@ -863,4 +863,20 @@
     .medicines-page {
         padding: 10px 8px;
     }
+}
+/* Image, name and description are one link to the medicine's page. It adds no
+   box of its own, so the card's layout is unchanged. The body is split around
+   it; these come after the responsive rules so they win at every width. */
+.med-card-link {
+    display: contents;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.med-card-body-top { padding-bottom: 0; }
+
+.med-card-body-rest {
+    padding-top: 0;
+    flex: 0 0 auto;
 }

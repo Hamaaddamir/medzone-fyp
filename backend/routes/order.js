@@ -1,4 +1,5 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import Order from '../models/Order.js';
 import Medicine from '../models/Medicine.js';
 import User from '../models/User.js';
@@ -15,6 +16,9 @@ import {
     validateTransition,
 } from '../utils/orderFlow.js';
 import { assertUsablePrescription } from '../utils/prescriptions.js';
+import { normalizeLegacyStock } from '../utils/medicinePricing.js';
+import { syncBaseStockFromLegacy } from '../utils/baseUnits.js';
+import { resolveLineUnits, resolveLegacyQuantity, deductAndConsume, StockRefused } from '../utils/saleConsumption.js';
 import { asString } from '../utils/sanitize.js';
 import { generateOtp, isOtpExpired } from '../utils/otp.js';
 import { notifyUser, notifyBranch } from '../utils/notify.js';
@@ -118,10 +122,11 @@ const router = express.Router();
  *         $ref: '#/components/responses/ServerError'
  */
 router.post('/user', protect, authorize('user'), async (req, res) => {
+    const session = await mongoose.startSession();
     try {
         // Accept the new `items` shape (cart checkout) or the legacy `medicines`
         // shape (single-item Buy Now flows in home.jsx/Emergency.jsx/medicines.jsx)
-        // — both are arrays of {medicineId, quantity}.
+        // — both are arrays of {medicineId, ...}.
         const rawItems = req.body.items || req.body.medicines;
         const { deliveryAddress, contactNumber, paymentMethod, prescriptionUrl } = req.body;
         // Whitelist rather than passing the raw body value into the enum — anything
@@ -134,109 +139,219 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
         if (rawItems.some((item) => !item.medicineId)) {
             return res.status(400).json({ success: false, message: 'Every item must reference a medicine' });
         }
-        // A negative quantity satisfies the `$gte` guard below and then `$inc`s the
-        // shelf count upward; a fractional one leaves stock at 4.5 units. Reject
-        // both before any deduction is written, not after via schema validation.
-        if (!rawItems.every((item) => isValidQuantity(Number(item.quantity)))) {
-            return res.status(400).json({ success: false, message: 'Each quantity must be a whole number between 1 and 1000' });
-        }
 
-        let totalAmount = 0;
-        const resolvedItems = [];
-        // Tracks stock already deducted in this request so it can be restored
-        // if a later item/order fails partway through (no DB transaction here).
-        const deductedItems = [];
-        let needsPrescription = false;
+        // ─── Batch F3 — the SAME unit resolver every buy point uses ───────────
+        // Every customer buy point (browse, pharmacy detail, emergency, cart/
+        // checkout) now sends `units: [{unitName, quantity}]`, resolved against
+        // that medicine's own sellable packLevels exactly as the POS cart is.
+        // Two older shapes are still accepted so nothing that already worked
+        // silently breaks: a `{stripQty, looseQty}` split (translated into
+        // Strip/base-unit entries) and a bare `quantity` (the base unit,
+        // loose units in the old sense — see resolveLegacyQuantity).
+        const medIds = rawItems.map((i) => i.medicineId);
+        const medsById = new Map(
+            (await Medicine.find({
+                _id: { $in: medIds },
+                // A client can retain or guess an id even after the storefront
+                // hides it, so enforce the review gate again at checkout.
+                needsReview: { $ne: true },
+            })
+                .select('_id name price prescriptionRequired isControlledDrug unitsPerStrip stripPrice loosePrice '
+                    + 'baseUnit packLevels dosageForm packSize pharmacistId'))
+                .map((m) => [m._id.toString(), m])
+        );
 
-        const restoreDeducted = async () => {
-            for (const d of deductedItems) {
-                await Medicine.findByIdAndUpdate(d.medicineId, { $inc: { stockQuantity: d.quantity } });
+        const parsedItems = [];
+        for (const raw of rawItems) {
+            const med = medsById.get(String(raw.medicineId));
+            if (!med) {
+                return res.status(404).json({ success: false, message: `Medicine not found: ${raw.medicineId}` });
             }
-        };
 
-        for (const rawItem of rawItems) {
-            const item = { medicineId: rawItem.medicineId, quantity: Number(rawItem.quantity) };
-            // Atomic check-and-deduct: the $gte guard means concurrent requests
-            // for the same medicine can never both succeed and drive stock negative
-            // (mirrors the pattern already used in cashier.js's POS sale route).
-            const updated = await Medicine.findOneAndUpdate(
-                { _id: item.medicineId, stockQuantity: { $gte: item.quantity } },
-                { $inc: { stockQuantity: -item.quantity } },
-                { new: true }
-            );
-
-            if (!updated) {
-                await restoreDeducted();
-                const existing = await Medicine.findById(item.medicineId).select('name');
-                if (!existing) {
-                    return res.status(404).json({ success: false, message: `Medicine not found: ${item.medicineId}` });
+            let baseQty;
+            let lineTotalPrice;
+            try {
+                if (Array.isArray(raw.units) && raw.units.length > 0) {
+                    ({ baseQty, lineTotalPrice } = resolveLineUnits(med, raw.units));
+                } else if (raw.stripQty !== undefined || raw.looseQty !== undefined) {
+                    const stripQty = Number(raw.stripQty) || 0;
+                    const looseQty = Number(raw.looseQty) || 0;
+                    if (!Number.isInteger(stripQty) || stripQty < 0 || !Number.isInteger(looseQty) || looseQty < 0) {
+                        return res.status(400).json({ success: false, message: 'Strip and loose quantities must be whole numbers of 0 or more' });
+                    }
+                    const baseUnitName = med.packLevels?.[0]?.unitName || med.baseUnit || 'Tablet';
+                    ({ baseQty, lineTotalPrice } = resolveLineUnits(med, [
+                        { unitName: 'Strip', quantity: stripQty },
+                        { unitName: baseUnitName, quantity: looseQty },
+                    ]));
+                } else {
+                    const quantity = Number(raw.quantity);
+                    if (!isValidQuantity(quantity)) {
+                        return res.status(400).json({ success: false, message: 'Each quantity must be a whole number between 1 and 1000' });
+                    }
+                    ({ baseQty, lineTotalPrice } = resolveLegacyQuantity(med, quantity));
                 }
-                return res.status(409).json({ success: false, message: `Insufficient stock for ${existing.name}` });
+            } catch (err) {
+                if (err instanceof StockRefused) {
+                    return res.status(400).json({ success: false, message: err.message });
+                }
+                throw err;
             }
 
-            deductedItems.push({ medicineId: item.medicineId, quantity: item.quantity });
-            if (updated.prescriptionRequired) needsPrescription = true;
-            resolvedItems.push({
-                medicineId: updated._id,
-                name: updated.name,
-                quantity: item.quantity,
-                unitPrice: updated.price,
-                totalPrice: updated.price * item.quantity,
-                requiresPrescription: !!updated.prescriptionRequired,
-                pharmacistId: updated.pharmacistId,
+            if (baseQty <= 0) {
+                return res.status(400).json({ success: false, message: `${med.name}: every item needs a quantity` });
+            }
+            if (baseQty > 1000) {
+                return res.status(400).json({ success: false, message: `${med.name}: line total must be 1000 units or fewer` });
+            }
+
+            parsedItems.push({
+                medicineId: raw.medicineId,
+                med,
+                baseQty,
+                lineTotalPrice,
+                unitsSold: Array.isArray(raw.units) ? raw.units : undefined,
             });
-            totalAmount += updated.price * item.quantity;
         }
 
+        // All items from one pharmacy — checked here, before anything is
+        // deducted, exactly as before.
+        const distinctPharmacists = new Set(parsedItems.map((i) => String(i.med.pharmacistId)));
+        if (distinctPharmacists.size > 1) {
+            return res.status(400).json({ success: false, message: 'All items in an order must be from the same pharmacy' });
+        }
+        const pharmacistId = String(parsedItems[0].med.pharmacistId);
+
+        // Public listings only show approved pharmacies. Preserve that rule for
+        // direct API callers too, otherwise a retained medicine id could create
+        // an order for a pharmacist whose account was later unapproved.
+        const pharmacist = await User.findOne({
+            _id: pharmacistId,
+            role: 'pharmacist',
+            isApproved: true,
+        }).select('_id');
+        if (!pharmacist) {
+            return res.status(404).json({ success: false, message: 'Pharmacy is not available' });
+        }
+
+        const needsPrescription = parsedItems.some((i) => i.med.prescriptionRequired);
         // A truthy check used to be the whole gate here, so the literal string "x"
         // was enough to order a prescription-only medicine. The helper confirms the
         // URL is a real upload on disk that no other customer has already claimed.
+        // Checked BEFORE anything is deducted — a bad prescription now fails fast
+        // rather than unwinding a completed deduction.
         let verifiedPrescriptionUrl = '';
         if (needsPrescription) {
             const check = await assertUsablePrescription(prescriptionUrl, req.user.id);
             if (!check.ok) {
-                await restoreDeducted();
                 return res.status(400).json({ success: false, message: check.message });
             }
             verifiedPrescriptionUrl = check.url;
         }
 
-        const distinctPharmacists = new Set(resolvedItems.map(i => i.pharmacistId.toString()));
-        if (distinctPharmacists.size > 1) {
-            await restoreDeducted();
-            return res.status(400).json({ success: false, message: 'All items in an order must be from the same pharmacy' });
+        const pickupAddress = orderType === 'pickup' ? await resolvePickupAddress(pharmacistId) : '';
+
+        // Thrown to abort the transaction with a message the customer can act
+        // on, rather than a bare 500.
+        class OrderRefused extends Error {
+            constructor(status, body) { super(body.message); this.status = status; this.body = body; }
         }
-        const pharmacistId = resolvedItems[0].pharmacistId.toString();
 
         let order;
+        let totalAmount = 0;
         try {
-            // Resolved inside the try so a lookup failure still rolls back the
-            // stock this request already deducted.
-            const pickupAddress = orderType === 'pickup' ? await resolvePickupAddress(pharmacistId) : '';
+            await session.withTransaction(async () => {
+                totalAmount = 0;
+                const resolvedItems = [];
+                const medIdsForSession = parsedItems.map((i) => i.medicineId);
 
-            order = await Order.create({
-                customerId: req.user.id,
-                customerName: req.user.name,
-                pharmacistId,
-                items: resolvedItems.map(({ pharmacistId: _drop, ...rest }) => rest),
-                totalAmount,
-                paymentStatus: paymentMethod === 'COD' ? 'COD' : 'Pending',
-                // Previously omitted, so every COD order fell through to the schema
-                // default of 'online' and the COD/online revenue split in
-                // GET /pharmacy/revenue and ceo/branch/:id/revenue was structurally
-                // wrong — codRevenue could only ever report zero.
-                paymentMethod: paymentMethod === 'COD' ? 'cod' : 'online',
-                orderType,
-                // A pickup order has no delivery address — the customer collects it.
-                deliveryAddress: orderType === 'pickup' ? undefined : deliveryAddress,
-                pickupAddress,
-                contactNumber,
-                prescriptionUrl: verifiedPrescriptionUrl,
-                hasPrescription: !!verifiedPrescriptionUrl,
+                // Pre-strip-era records hold all their stock in `stockQuantity`
+                // with both strip fields at 0; syncBaseStockFromLegacy then
+                // derives stockInBase from strips/loose — same bootstrap the
+                // POS runs before every sale.
+                await normalizeLegacyStock(Medicine, medIdsForSession, session);
+                await syncBaseStockFromLegacy(Medicine, medIdsForSession, session);
+
+                for (const item of parsedItems) {
+                    let result;
+                    try {
+                        // Batch F3 — the SAME deduct-and-draw-from-lots function
+                        // the POS sale calls. No pharmacistId filter: the
+                        // customer names only a medicineId, never a pharmacy —
+                        // deductAndConsume derives the owning pharmacy from the
+                        // medicine document itself for the FEFO/lot lookup.
+                        result = await deductAndConsume({
+                            medicineId: item.medicineId,
+                            baseQty: item.baseQty,
+                            session,
+                        });
+                    } catch (err) {
+                        if (err instanceof StockRefused) {
+                            throw new OrderRefused(err.code === 'INSUFFICIENT_STOCK' ? 409 : 400, {
+                                success: false, message: err.message, code: err.code,
+                            });
+                        }
+                        throw err;
+                    }
+
+                    const { updated } = result;
+                    const unitsPerStrip = updated.unitsPerStrip || 1;
+                    const quantity = item.baseQty;
+                    const totalPrice = item.lineTotalPrice;
+                    const unitPrice = quantity > 0 ? Math.round((totalPrice / quantity) * 100) / 100 : 0;
+
+                    resolvedItems.push({
+                        medicineId: updated._id,
+                        name: updated.name,
+                        quantity,
+                        unitPrice,
+                        totalPrice,
+                        requiresPrescription: !!updated.prescriptionRequired,
+                        isControlledDrug: !!updated.isControlledDrug,
+                        // Derived purely for any reader still expecting the
+                        // strip/loose split (receipts, invoices); the
+                        // authoritative record of what was actually bought is
+                        // `unitsSold`.
+                        stripQty: Math.floor(quantity / unitsPerStrip),
+                        looseQty: quantity % unitsPerStrip,
+                        unitsSold: item.unitsSold || [],
+                        batchConsumption: result.batchConsumption,
+                        cogs: result.cogs,
+                        costKnown: result.costKnown,
+                    });
+                    totalAmount += totalPrice;
+                }
+                totalAmount = Math.round(totalAmount * 100) / 100;
+
+                const [created] = await Order.create([{
+                    customerId: req.user.id,
+                    customerName: req.user.name,
+                    pharmacistId,
+                    items: resolvedItems,
+                    totalAmount,
+                    paymentStatus: paymentMethod === 'COD' ? 'COD' : 'Pending',
+                    // Previously omitted, so every COD order fell through to the
+                    // schema default of 'online' and the COD/online revenue
+                    // split in GET /pharmacy/revenue and ceo/branch/:id/revenue
+                    // was structurally wrong — codRevenue could only ever
+                    // report zero.
+                    paymentMethod: paymentMethod === 'COD' ? 'cod' : 'online',
+                    orderType,
+                    // A pickup order has no delivery address — the customer
+                    // collects it.
+                    deliveryAddress: orderType === 'pickup' ? undefined : deliveryAddress,
+                    pickupAddress,
+                    contactNumber,
+                    prescriptionUrl: verifiedPrescriptionUrl,
+                    hasPrescription: !!verifiedPrescriptionUrl,
+                }], { session, ordered: true });
+                order = created;
             });
-        } catch (createError) {
-            await restoreDeducted();
-            throw createError;
+        } catch (txErr) {
+            if (txErr instanceof OrderRefused) {
+                return res.status(txErr.status).json(txErr.body);
+            }
+            throw txErr;
         }
 
         // Send order confirmation email to customer (non-critical)
@@ -264,6 +379,8 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
         res.status(201).json({ success: true, count: 1, data: [order], message: 'Order placed successfully' });
     } catch (error) {
         res.status(400).json({ success: false, message: 'Failed to place order' });
+    } finally {
+        await session.endSession();
     }
 });
 
@@ -1215,6 +1332,18 @@ router.put('/:id/reject', requireSubscription, async (req, res) => {
         // order that was rejected after dispatch.
         clearRoute(order._id);
 
+        // TODO E-future: reverse currentBalance on credit sale cancellation
+        //
+        // A credit sale (Batch E1) puts its total onto Customer.currentBalance.
+        // Cancelling or returning one does NOT take it back off — the manager
+        // has to record an offsetting credit payment by hand. Left manual on
+        // purpose for now rather than half-automated: a silent reversal that
+        // fired on the wrong status transition would corrupt a khata, which is
+        // worse than a documented manual step.
+        //
+        // In practice this route is not the gap today: credit sales are
+        // walk-ins created directly as 'Delivered', so they never pass through
+        // here. The gap is that no cancellation path for them exists at all.
         order.orderStatus = 'Rejected';
         await order.save();
 
@@ -1307,7 +1436,15 @@ router.put('/:id/reject', requireSubscription, async (req, res) => {
 router.put('/:id/status', requireSubscription, async (req, res) => {
     try {
         const { status } = req.body;
-        const validStatuses = ['Pending', 'Confirmed', 'Dispatched', 'Delivered', 'Rejected'];
+        // 'Ready' was missing here even though DELIVERY_NEXT (utils/orderFlow.js)
+        // has always allowed Confirmed/Assigned/Preparing -> Ready — a manager
+        // marking an order ready themselves, without waiting on a cashier, was
+        // rejected by this whitelist before validateTransition below ever got a
+        // chance to allow it. 'Assigned' and 'Preparing' are deliberately absent:
+        // those are set only by their own dedicated endpoints (rider assignment;
+        // routes/cashier.js's pick-confirmation), never by a manager typing a
+        // status here.
+        const validStatuses = ['Pending', 'Confirmed', 'Ready', 'Dispatched', 'Delivered', 'Rejected'];
         if (!validStatuses.includes(status))
             return res.status(400).json({ success: false, message: 'Invalid order status' });
 

@@ -10,8 +10,12 @@ import mongoose from 'mongoose';
  * without replaying every other write. Nothing in the app ever edits or
  * deletes one of these.
  *
- * Two tiers only — strip and loose (Batch A). There is deliberately no "pack"
- * option: a box is just N strips.
+ * Batch F2 — the unit is now whichever pack level the manager picked (Strip,
+ * Box, Bottle, the base unit itself...), not a fixed strip/loose choice. The
+ * quantity entered is snapshotted alongside the unit's own conversion factor,
+ * exactly the way PurchaseOrderItem now snapshots what a PO line was raised
+ * in, so this row keeps reading the way it was written even if a medicine's
+ * pack levels are reconfigured later.
  */
 const stockAdjustmentSchema = new mongoose.Schema({
     medicineId: {
@@ -31,9 +35,11 @@ const stockAdjustmentSchema = new mongoose.Schema({
         required: true,
     },
 
-    // Signed: positive adds stock, negative removes it. Deliberately NOT split
-    // into a magnitude plus a direction flag — one signed number cannot get
-    // out of step with itself, and the arithmetic below is then just addition.
+    // Signed, in BASE UNITS: positive adds stock, negative removes it.
+    // Deliberately NOT split into a magnitude plus a direction flag — one
+    // signed number cannot get out of step with itself, and the arithmetic
+    // below is then just addition. This is what actually moves
+    // Medicine.stockInBase; `unitQuantity` below is what the manager typed.
     quantityAdjusted: {
         type: Number,
         required: true,
@@ -43,12 +49,11 @@ const stockAdjustmentSchema = new mongoose.Schema({
         },
     },
 
-    // Which of Batch A's two real stock fields this row moved.
-    unitType: {
-        type: String,
-        enum: ['strip', 'loose'],
-        required: true,
-    },
+    // The unit the manager actually counted in, and its conversion factor at
+    // the time — e.g. "1 Box" at factorFromBase 60 is quantityAdjusted -60.
+    unitName: { type: String, required: true, trim: true },
+    factorFromBase: { type: Number, default: 1, min: 1 },
+    unitQuantity: { type: Number, required: true, min: 1 },
 
     reason: {
         type: String,
@@ -57,9 +62,15 @@ const stockAdjustmentSchema = new mongoose.Schema({
         maxlength: 500,
     },
 
-    // Both tiers snapshotted either side of the change, even though a given
-    // row only moves one of them. A row that shows loose unchanged at 7 is
-    // evidence, where a missing field is just a gap.
+    // Base-unit stock either side of the change — the authoritative figures.
+    previousStockInBase: { type: Number, default: 0, min: 0 },
+    newStockInBase: { type: Number, default: 0, min: 0 },
+
+    // Derived strip/loose mirror at the same two points, kept only because
+    // the existing adjustments table reads it — see Medicines.jsx's display,
+    // which formatStock() (utils/baseUnits.js) is replacing on this same
+    // batch. Not a second source of truth: both pairs are computed from the
+    // same before/after stockInBase.
     previousStripStock: { type: Number, default: 0, min: 0 },
     newStripStock: { type: Number, default: 0, min: 0 },
     previousLooseStock: { type: Number, default: 0, min: 0 },

@@ -48,3 +48,9 @@ logs/
 /Muneeb-Ahmad-Butt-CV.html
 /Muneeb-Ahmad-Butt-CV.pdf
 /cv-preview.png
+
+# Machine-specific launchers and one-off diagnostic/seed helpers
+/start-ai.cmd
+/start-backend.cmd
+/backend/.seed-ui.mjs
+/ai-backend/check_ai_models.py

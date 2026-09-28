@@ -56,7 +56,12 @@ router.use(checkApproval);
  */
 router.get('/', async (req, res) => {
     try {
-        const query = {};
+        // Records dropped by a newer dataset are archived rather than deleted,
+        // so pharmacy stock that already references one keeps resolving. They
+        // must not show up as something new to add. `$ne: true` rather than
+        // `false` so records seeded before the field existed still count as
+        // active.
+        const query = { isArchived: { $ne: true } };
 
         // Prefix search against three pre-lowercased, individually indexed
         // fields. Anchored (^) and case-matched rather than case-insensitive so
@@ -131,7 +136,10 @@ router.get('/', async (req, res) => {
  */
 router.get('/:id', async (req, res) => {
     try {
-        const medicine = await MasterMedicine.findById(req.params.id).lean();
+        const medicine = await MasterMedicine.findOne({
+            _id: req.params.id,
+            isArchived: { $ne: true },
+        }).lean();
         if (!medicine) {
             return res.status(404).json({ success: false, message: 'Master medicine not found' });
         }

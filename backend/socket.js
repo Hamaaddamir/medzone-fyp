@@ -7,6 +7,7 @@ import { previewUpdate } from './utils/chatPreview.js';
 import Notification from './models/Notification.js';
 import { assertSendable, LIVE_ORDER_STATUSES } from './utils/chatGuard.js';
 import Order from './models/Order.js';
+import CreditOverrideLog from './models/CreditOverrideLog.js';
 import { updatePosition, getRoute, progressFor } from './utils/routeStore.js';
 
 // In-memory map: userId → socketId
@@ -32,6 +33,27 @@ export const emitTo = (room, event, payload) => {
         return true;
     } catch {
         return false;
+    }
+};
+
+/**
+ * How many live sockets a room currently holds.
+ *
+ * Batch E2 asks one question the rest of the app never needed: "is the manager
+ * reachable right now?" — because a credit override request that nobody can see
+ * must fail instantly and tell the cashier to walk over, rather than leave them
+ * watching a spinner for 60 seconds.
+ *
+ * Guarded like emitTo(): with the socket layer down the honest answer is zero
+ * reachable devices, which routes the cashier to the in-person fallback. That
+ * is the correct failure direction — the sale can still happen.
+ */
+export const socketsInRoom = async (room) => {
+    try {
+        const sockets = await io.in(room).fetchSockets();
+        return sockets.map((s) => s.id);
+    } catch {
+        return [];
     }
 };
 
@@ -187,6 +209,11 @@ export const initSocket = (server) => {
         // Cashiers also join their manager's pharmacy room for real-time updates
         if (socket.user.role === 'cashier' && socket.user.parentId) {
             socket.join(`pharmacy_${socket.user.parentId}`);
+            // Batch E2: a room of exactly this cashier's devices. `user_<id>`
+            // would have worked for the emit, but the credit override flow also
+            // needs to ask "is this till still connected?" on disconnect, and
+            // that question has to be answerable for one cashier alone.
+            socket.join(`cashier_${userId}`);
         }
 
         // Riders join a room for their delivery zone. Targeted offers go to
@@ -361,10 +388,38 @@ export const initSocket = (server) => {
         socket.on('stopTyping', (data) => relayTyping('userStopTyping', data || {}));
 
         // ── Disconnect ───────────────────────────────────────────
-        socket.on('disconnect', () => {
+        socket.on('disconnect', async () => {
             onlineUsers.delete(userId);
             announcePresence(userId, false);
             console.log(`🔴 User disconnected: ${socket.user.name}`);
+
+            // ── Batch E2: don't leave a credit override waiting on a till that
+            // is gone ──
+            //
+            // The cashier's browser crashed, the tab closed, or the shop's
+            // connection dropped. Nobody is going to act on an approval now, and
+            // a manager approving into the void would mint a valid authorisation
+            // to create debt that no one is watching. The background sweep would
+            // catch it within five minutes; this closes it in seconds.
+            //
+            // Only when the LAST device goes: a cashier with the POS open in two
+            // tabs closing one must not cancel the sale they are mid-way through
+            // in the other. By the time 'disconnect' fires this socket has
+            // already left its rooms, so an empty room means genuinely nobody.
+            if (socket.user.role === 'cashier') {
+                try {
+                    const stillConnected = await socketsInRoom(`cashier_${userId}`);
+                    if (stillConnected.length === 0) {
+                        await CreditOverrideLog.updateMany(
+                            { cashierId: socket.user._id, status: 'pending' },
+                            { $set: { status: 'expired', resolvedAt: new Date(), denialReason: 'Cashier disconnected' } }
+                        );
+                    }
+                } catch (err) {
+                    // The sweep in utils/creditOverrideExpiry.js is the backstop.
+                    console.error('override disconnect cleanup error:', err.message);
+                }
+            }
         });
     });
 

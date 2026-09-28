@@ -1,8 +1,17 @@
 import './Receipt.css';
 
-// Two tiers only — Strip and Loose. There is no third "Pack" tier, so a line
-// never has anything beyond these two counts to print.
+// Batch F3 — `unitsSold` is the authoritative record of what was actually
+// rung up (any of a medicine's own selling levels: Strip, Box, Bottle, the
+// base unit itself — not just Strip/Loose), written by every sale path
+// (POS, online order, Stripe checkout) since Batch F2/F3. Preferred whenever
+// present; stripQty/looseQty and the plain quantity fallback below are only
+// for a line from before it existed.
 const formatQtyLine = (item) => {
+  const sold = Array.isArray(item.unitsSold) ? item.unitsSold.filter((u) => u?.quantity > 0) : [];
+  if (sold.length > 0) {
+    return sold.map((u) => `${u.quantity} ${u.unitName}${u.quantity === 1 ? '' : 's'}`).join(' + ');
+  }
+
   // Coerced through Number() so undefined, null and "0" all reduce to 0 —
   // the schema defaults both to 0, but a line echoed straight back from an
   // older API response may carry neither key at all.
@@ -13,9 +22,9 @@ const formatQtyLine = (item) => {
   if (looseQty > 0) parts.push(`${looseQty} Tab`);
   if (parts.length > 0) return parts.join(' + ');
 
-  // LEGACY FALLBACK — reached when stripQty and looseQty are both absent,
-  // null or zero. Two real cases, both of which must print a plain quantity
-  // rather than an empty line:
+  // LEGACY FALLBACK — reached when stripQty, looseQty and unitsSold are all
+  // absent, null or zero. Two real cases, both of which must print a plain
+  // quantity rather than an empty line:
   //   1. An order placed before Batch A existed, whose items were written by
   //      the single-quantity storefront path and have no strip/loose split.
   //   2. A non-strip-sellable item (Medicine.sellableLoose false — one
@@ -87,7 +96,8 @@ function Receipt({ pharmacy, order, cashierName, amountTendered, onClose }) {
     ? Number(order.totalAmount)
     : subtotal - discount;
 
-  const isCash = !isOrderCheck && (order.paymentMethod || 'cash') === 'cash';
+  // A credit sale collects nothing now, so there is no change to give.
+  const isCash = !isOrderCheck && !order.isCreditSale && (order.paymentMethod || 'cash') === 'cash';
   const changeDue = isCash && typeof amountTendered === 'number' && amountTendered >= total
     ? amountTendered - total
     : null;
@@ -121,6 +131,12 @@ function Receipt({ pharmacy, order, cashierName, amountTendered, onClose }) {
             <div>Date: {now.toLocaleDateString()} &nbsp; Time: {now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
             <div>Cashier: {cashierName || ''}</div>
             <div>Order Type: {orderTypeLabel}</div>
+            {/* Batch E1 — a credit sale is owed by a named person, so the slip
+                has to say who. Their phone is on the pharmacy's own record, not
+                on a slip the customer walks out with. */}
+            {order.isCreditSale && order.customerName && (
+              <div>Customer: {order.customerName}</div>
+            )}
           </div>
 
           {isOrderCheck && <div className="receipt-kind">PICK SLIP</div>}
@@ -193,8 +209,27 @@ function Receipt({ pharmacy, order, cashierName, amountTendered, onClose }) {
             <>
               <div className="receipt-divider" />
               <div className="receipt-payment">
-                <div>Payment: {order.paymentMethod === 'card' ? 'Card' : 'Cash'}</div>
-                {changeDue !== null && <div>Change Due: Rs {changeDue.toFixed(2)}</div>}
+                {order.isCreditSale ? (
+                  <>
+                    <div className="receipt-credit-label">PAYMENT: CREDIT (Udhaar)</div>
+                    {/* The balance AFTER this sale — what they actually owe
+                        walking out, which is the only figure worth printing. */}
+                    <div className="receipt-credit-balance">
+                      Outstanding Balance: Rs {Number(order.outstandingBalance || 0).toFixed(2)}
+                    </div>
+                    {/* Says an approval happened. Deliberately never the
+                        manager's password, nor the override request id — the
+                        slip is evidence of authorisation, not the token. */}
+                    {order.creditOverrideUsed && (
+                      <div className="receipt-credit-override">Credit limit override approved by manager</div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div>Payment: {order.paymentMethod === 'card' ? 'Card' : 'Cash'}</div>
+                    {changeDue !== null && <div>Change Due: Rs {changeDue.toFixed(2)}</div>}
+                  </>
+                )}
               </div>
             </>
           )}

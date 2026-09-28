@@ -1,0 +1,7 @@
+Harvested rows              : 5142
+  not found in DRAP          : 386
+  found but no composition   : 189
+  rejected (form mismatch)   : 764
+  MEDIUM -> drap_review.csv  : 793
+  HIGH   -> drap_enrichment  : 3010
+     of which get full description (salt in dictionary): 1500

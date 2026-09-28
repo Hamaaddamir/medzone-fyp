@@ -56,15 +56,31 @@ const CATEGORY_MAP = {
     'Gastro / Antidiarrhoeal': 'Digestive',
     'Hepatology': 'Digestive',
 
-    // → Other: everything the 9-value enum has no bucket for.
-    // Unclassified, Eye / ENT, Topical / Dermatology, Antifungal, Antimalarial,
-    // Antiviral, Antiparasitic, Neuro / Psychiatric, Neuro / Anticonvulsant,
-    // Hormonal, Hormonal / Steroid, Hormonal / Thyroid, Controlled / Narcotic,
+    // → Skin Care (added alongside the keyword categoriser below — the
+    // customer storefront already had a "Skin Care" tab that could never
+    // match anything, since no catalogue category used to map to it).
+    'Topical / Dermatology': 'Skin Care',
+
+    // → Other: everything the enum has no bucket for.
+    // Unclassified, Eye / ENT, Antifungal, Antimalarial, Antiviral,
+    // Antiparasitic, Neuro / Psychiatric, Neuro / Anticonvulsant, Hormonal,
+    // Hormonal / Steroid, Hormonal / Thyroid, Controlled / Narcotic,
     // Immunological, Vaccine, Oncology, Anaesthetic, Urology.
 };
 
 // The enum on Medicine.category. Kept here so mapToMedicineCategory can never
 // return a value the schema would reject.
+//
+// 'Skin Care' added for the keyword categoriser below — the only one of the
+// three category names in the "Fix Bulk Import categorisation" brief with no
+// existing bucket at all. The other two didn't need a new value: "Cardiac"
+// already exists as "Heart" (the customer-side tab was just mislabelled —
+// fixed in medzone-fyp/src/pages/medzone/medicines.jsx), and "Emergency" is
+// deliberately NOT added here — Medicine already has a separate `isEmergency`
+// flag and its own dedicated storefront page, and a SECOND, unrelated
+// "Emergency" category value would collide with that concept rather than
+// extend it. Rehydration-type items (ORS, Electral) go to 'First Aid'
+// instead — see CATEGORY_KEYWORDS below.
 const MEDICINE_CATEGORIES = [
     'Pain Relief',
     'Antibiotics',
@@ -74,8 +90,54 @@ const MEDICINE_CATEGORIES = [
     'Heart',
     'Digestive',
     'Respiratory',
+    'Skin Care',
     'Other',
 ];
+
+/**
+ * Keyword categoriser for medicines with NO catalogue match — a custom bulk-
+ * import row has no MasterMedicine category to translate (mapToMedicineCategory
+ * above), so it always fell to 'Other' by default. This runs a brand name
+ * against a curated keyword list instead.
+ *
+ * Order matters: checked top to bottom, first match wins. "flagyl" appears
+ * in the brief's own Antibiotics list AND its Digestive list (metronidazole
+ * is genuinely both an antiprotozoal/antibiotic and a GI drug) — Antibiotics
+ * is checked first, so a Flagyl-named row lands there, matching how the
+ * catalogue's own "Antibiotic / Antiprotozoal" mapping above already treats
+ * the same drug class.
+ *
+ * Substring match, not whole-word: real import data concatenates strength
+ * onto the name with no space ("Brufen400", "Cataflam50mg"), so `name`
+ * `.includes(keyword)` is what actually catches those, not a word-boundary
+ * regex.
+ */
+const CATEGORY_KEYWORDS = [
+    ['Pain Relief', ['panadol', 'brufen', 'disprin', 'voltaren', 'aspirin', 'ponstan', 'cataflam']],
+    ['Antibiotics', ['augmentin', 'amoxil', 'flagyl', 'cefspan', 'suprax', 'zithromax', 'klaricid', 'keflex']],
+    ['Vitamins', ['surbex', 'sangobion', 'neurobion', 'calcium', 'folic', 'vitamin', 'zincovit']],
+    ['Diabetes', ['metformin', 'glucophage', 'amaryl', 'insulin', 'januvia']],
+    ['Heart', ['amlodipine', 'atorvastatin', 'losartan', 'concor', 'loprin', 'lipitor']],
+    ['Respiratory', ['ventolin', 'budecort', 'zyrtec', 'cetirizine', 'loratadine']],
+    ['Digestive', ['motilium', 'imodium', 'gaviscon', 'eno', 'losec', 'risek', 'buscopan']],
+    ['Skin Care', ['dettol', 'betadine', 'polyfax', 'iodex']],
+    // 'Emergency' in the brief — no such enum value; see the note above.
+    ['First Aid', ['ors', 'electral']],
+];
+
+/**
+ * A medicine name -> a schema-valid category, or null when nothing in the
+ * list matched (still 'Other', but distinctly "we looked and found nothing"
+ * rather than "never checked" — callers can tell the two apart if they want to).
+ */
+export const categorizeByKeyword = (name) => {
+    const lower = String(name || '').toLowerCase();
+    if (!lower) return null;
+    for (const [category, keywords] of CATEGORY_KEYWORDS) {
+        if (keywords.some((kw) => lower.includes(kw))) return category;
+    }
+    return null;
+};
 
 /**
  * Translate a catalogue category to a valid Medicine.category value.

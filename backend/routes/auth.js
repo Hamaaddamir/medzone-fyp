@@ -550,6 +550,7 @@ router.get('/me', protect, async (req, res) => {
                 resubmitRequired: user.resubmitRequired || false,
                 resubmitNotes: user.resubmitNotes || '',
                 resubmitRequestedAt: user.resubmitRequestedAt,
+                importNudgeDismissed: user.importNudgeDismissed || false,
                 subscriptionPlan: user.subscriptionPlan,
                 subscriptionStatus: user.subscriptionStatus,
                 subscriptionId: user.subscriptionId,

@@ -1,39 +1,29 @@
 import MedicineBatch from '../models/MedicineBatch.js';
 
 /**
- * ╔══════════════════════════════════════════════════════════════════════════╗
- * ║  BATCH D REPLACES THIS FILE'S resolveBatchesForSale() FUNCTION.          ║
- * ║                                                                          ║
- * ║  File:     backend/utils/batchConsumption.js                             ║
- * ║  Function: resolveBatchesForSale()                                       ║
- * ║  Change:   the `.sort()` on the MedicineBatch query — swap               ║
- * ║            { receivedAt: 1 } for { expiryDate: 1 } to make it FEFO.      ║
- * ║                                                                          ║
- * ║  Nothing else needs to change. The function is deliberately NOT inlined  ║
- * ║  into routes/cashier.js so that Batch D can replace the ordering rule    ║
- * ║  without touching the sale endpoint's verified stock-deduction path.     ║
- * ║  MedicineBatch already carries the { medicineId: 1, expiryDate: 1 }      ║
- * ║  index that the FEFO sort will need.                                     ║
- * ╚══════════════════════════════════════════════════════════════════════════╝
- *
  * Works out which physical lots a sale draws from, and at what cost.
+ *
+ * ORDERING: FEFO — First-Expire-First-Out. Lots are consumed earliest-expiry
+ * first, cascading into the next-earliest when one does not cover the whole
+ * line. This is the correct rule for a pharmacy: stock that expires soonest
+ * must leave the shelf soonest, or it expires in stock and is written off.
+ * Note this is NOT the same as oldest-received-first — a lot bought later can
+ * easily be short-dated, and FIFO would leave it to rot. The
+ * { medicineId: 1, expiryDate: 1 } index on MedicineBatch exists for this sort.
  *
  * WHY THE COST IS SNAPSHOTTED RATHER THAN JOINED AT REPORT TIME:
  * `MedicineBatch.landedCostPerUnit` describes a lot, and which lot a sale
- * consumes is a decision made at the moment of sale. Once Batch D changes that
- * decision rule to FEFO, a report that re-derived cost by joining live batch
- * data would silently restate every historical sale to reflect a consumption
- * order that was never used. Freezing `costAtSale` per consumed lot makes past
- * profit figures immutable — which is the whole point of the feature.
+ * consumes is a decision made at the moment of sale — one the cashier can even
+ * override. A report that re-derived cost by joining live batch data would
+ * silently restate every historical sale under whatever rule is current.
+ * Freezing `costAtSale` per consumed lot makes past profit figures immutable.
  *
- * INTERIM ORDERING: arrival order (oldest receipt first). This is FIFO, not
- * FEFO — a lot received earlier but expiring later is consumed first, which is
- * wrong for a pharmacy and is exactly what Batch D fixes. It is sorted rather
- * than left to natural order purely so the behaviour is deterministic and
- * testable in the meantime.
- */
-
-/**
+ * LEGACY STOCK: a medicine with no MedicineBatch records at all returns an
+ * empty consumption list and a shortfall equal to the full quantity. That is
+ * not an error and must never block a sale — see the note in routes/cashier.js
+ * /sale, where the aggregate Medicine.stockInStrips/stockLoose fields remain
+ * the authority for such medicines.
+ *
  * @param {object}   args
  * @param {string}   args.medicineId
  * @param {string}   args.pharmacistId  Owning pharmacy — lots are never shared.
@@ -57,7 +47,8 @@ export async function resolveBatchesForSale({ medicineId, pharmacistId, quantity
         medicineId,
         pharmacistId,
         quantityRemaining: { $gt: 0 },
-    }).sort({ receivedAt: 1 }); // ← Batch D: change to { expiryDate: 1 }
+        // FEFO: earliest expiry first.
+    }).sort({ expiryDate: 1 });
     if (session) query.session(session);
     const batches = await query;
 
@@ -72,11 +63,65 @@ export async function resolveBatchesForSale({ medicineId, pharmacistId, quantity
             quantityConsumed: take,
             // Frozen here, never read live again. See the note above.
             costAtSale: batch.landedCostPerUnit || 0,
+            // Carried for the caller's benefit (the controlled-drug register
+            // records the lot number, the till shows it to the cashier;
+            // saleConsumption.js folds this into the order line's overall
+            // costKnown). NOT persisted on Order.items[].batchConsumption —
+            // that subdocument declares only the three fields above it, so
+            // Mongoose strips these.
+            batchNumber: batch.batchNumber || '',
+            expiryDate: batch.expiryDate,
+            costKnown: batch.costKnown !== false,
         });
         remaining -= take;
     }
 
     return { consumption, covered: wanted - remaining, shortfall: remaining };
+}
+
+/**
+ * Resolve a lot the cashier picked by hand, instead of the FEFO default.
+ *
+ * An override is all-or-nothing on purpose. If the chosen lot cannot cover the
+ * whole line this REFUSES rather than topping up from the next lot: silently
+ * falling back to FEFO for the remainder would make the override meaningless
+ * (the cashier asked for that lot specifically, usually because it is the one
+ * physically in their hand) and would quietly split the sale across lots they
+ * never agreed to.
+ *
+ * @returns {Promise<{ok: boolean, consumption?: Array, batch?: object,
+ *                    reason?: string, available?: number, batchNumber?: string}>}
+ */
+export async function resolveSpecificBatch({ medicineId, pharmacistId, quantity, batchId, session }) {
+    const wanted = Math.max(0, Math.floor(Number(quantity) || 0));
+    const query = MedicineBatch.findOne({ _id: batchId, medicineId, pharmacistId });
+    if (session) query.session(session);
+    const batch = await query;
+
+    // Scoped by medicineId AND pharmacistId, so a client cannot name another
+    // pharmacy's lot — or another medicine's — and have it accepted.
+    if (!batch) return { ok: false, reason: 'NOT_FOUND' };
+    if (batch.quantityRemaining < wanted) {
+        return {
+            ok: false,
+            reason: 'INSUFFICIENT',
+            available: batch.quantityRemaining,
+            batchNumber: batch.batchNumber || '',
+        };
+    }
+
+    return {
+        ok: true,
+        batch,
+        consumption: [{
+            medicineBatchId: batch._id,
+            quantityConsumed: wanted,
+            costAtSale: batch.landedCostPerUnit || 0,
+            batchNumber: batch.batchNumber || '',
+            expiryDate: batch.expiryDate,
+            costKnown: batch.costKnown !== false,
+        }],
+    };
 }
 
 /**

@@ -1,0 +1,1156 @@
+{
+ "fillerWords": [
+  "ki",
+  "ka",
+  "ke",
+  "ko",
+  "se",
+  "me",
+  "mein",
+  "par",
+  "hai",
+  "hy",
+  "dawa",
+  "dawai",
+  "davai",
+  "dava",
+  "medicine",
+  "goli",
+  "goliyan",
+  "tablet",
+  "liye",
+  "lie",
+  "keliye",
+  "ke liye",
+  "kelye",
+  "chahiye",
+  "chaiye",
+  "chahye",
+  "batao",
+  "bataen",
+  "do",
+  "den",
+  "mujhe",
+  "muje",
+  "mjhe",
+  "mera",
+  "meri",
+  "mere",
+  "koi",
+  "kya",
+  "kia",
+  "best",
+  "acha",
+  "achi",
+  "good",
+  "for",
+  "the",
+  "a",
+  "an",
+  "of"
+ ],
+ "synonyms": {
+  "bukhar": [
+   "fever",
+   "paracetamol",
+   "antipyretic"
+  ],
+  "bukhaar": [
+   "fever",
+   "paracetamol",
+   "antipyretic"
+  ],
+  "tap": [
+   "fever",
+   "paracetamol",
+   "antipyretic"
+  ],
+  "taap": [
+   "fever",
+   "paracetamol",
+   "antipyretic"
+  ],
+  "garmi": [
+   "fever",
+   "heat",
+   "paracetamol"
+  ],
+  "thand": [
+   "cold",
+   "chills",
+   "paracetamol"
+  ],
+  "kapkapi": [
+   "chills",
+   "fever",
+   "paracetamol"
+  ],
+  "jism dard": [
+   "body ache",
+   "paracetamol",
+   "analgesic"
+  ],
+  "jism": [
+   "body ache",
+   "analgesic"
+  ],
+  "kamzori": [
+   "weakness",
+   "multivitamin",
+   "vitamin",
+   "iron",
+   "supplement"
+  ],
+  "thakawat": [
+   "fatigue",
+   "weakness",
+   "multivitamin",
+   "vitamin"
+  ],
+  "thakan": [
+   "fatigue",
+   "weakness",
+   "multivitamin",
+   "vitamin"
+  ],
+  "susti": [
+   "lethargy",
+   "weakness",
+   "multivitamin",
+   "vitamin"
+  ],
+  "dard": [
+   "pain",
+   "analgesic",
+   "painkiller",
+   "paracetamol",
+   "ibuprofen"
+  ],
+  "takleef": [
+   "pain",
+   "analgesic",
+   "painkiller"
+  ],
+  "sar dard": [
+   "headache",
+   "paracetamol",
+   "analgesic",
+   "ibuprofen"
+  ],
+  "sardard": [
+   "headache",
+   "paracetamol",
+   "analgesic"
+  ],
+  "sir dard": [
+   "headache",
+   "paracetamol",
+   "analgesic"
+  ],
+  "sar": [
+   "headache",
+   "paracetamol",
+   "analgesic"
+  ],
+  "migraine": [
+   "migraine",
+   "sumatriptan",
+   "analgesic"
+  ],
+  "adha sar": [
+   "migraine",
+   "sumatriptan"
+  ],
+  "daant dard": [
+   "toothache",
+   "dental pain",
+   "analgesic",
+   "mefenamic"
+  ],
+  "daant": [
+   "toothache",
+   "dental",
+   "analgesic"
+  ],
+  "dant dard": [
+   "toothache",
+   "dental pain",
+   "analgesic"
+  ],
+  "kamar dard": [
+   "back pain",
+   "analgesic",
+   "diclofenac",
+   "anti-inflammatory"
+  ],
+  "kamar": [
+   "back pain",
+   "analgesic",
+   "anti-inflammatory"
+  ],
+  "ghutna dard": [
+   "knee pain",
+   "joint pain",
+   "analgesic",
+   "anti-inflammatory"
+  ],
+  "ghutna": [
+   "knee",
+   "joint",
+   "anti-inflammatory"
+  ],
+  "jorron ka dard": [
+   "joint pain",
+   "arthritis",
+   "anti-inflammatory",
+   "diclofenac"
+  ],
+  "joron ka dard": [
+   "joint pain",
+   "arthritis",
+   "anti-inflammatory"
+  ],
+  "jor dard": [
+   "joint pain",
+   "arthritis",
+   "anti-inflammatory"
+  ],
+  "gathiya": [
+   "arthritis",
+   "joint pain",
+   "anti-inflammatory"
+  ],
+  "pathon ka dard": [
+   "muscle pain",
+   "analgesic",
+   "anti-inflammatory"
+  ],
+  "muscle dard": [
+   "muscle pain",
+   "analgesic",
+   "anti-inflammatory"
+  ],
+  "moch": [
+   "sprain",
+   "anti-inflammatory",
+   "diclofenac",
+   "topical"
+  ],
+  "sujan": [
+   "swelling",
+   "inflammation",
+   "anti-inflammatory"
+  ],
+  "warm": [
+   "swelling",
+   "inflammation",
+   "anti-inflammatory"
+  ],
+  "pait dard": [
+   "stomach pain",
+   "abdominal pain",
+   "antispasmodic",
+   "hyoscine"
+  ],
+  "pait": [
+   "stomach",
+   "gastro",
+   "abdominal"
+  ],
+  "pet dard": [
+   "stomach pain",
+   "abdominal pain",
+   "antispasmodic"
+  ],
+  "pet": [
+   "stomach",
+   "gastro",
+   "abdominal"
+  ],
+  "maida": [
+   "stomach",
+   "gastro",
+   "acidity",
+   "omeprazole"
+  ],
+  "tezabiyat": [
+   "acidity",
+   "heartburn",
+   "antacid",
+   "omeprazole"
+  ],
+  "jalan": [
+   "heartburn",
+   "burning",
+   "acidity",
+   "antacid",
+   "omeprazole"
+  ],
+  "seene mein jalan": [
+   "heartburn",
+   "acidity",
+   "antacid",
+   "omeprazole"
+  ],
+  "acidity": [
+   "acidity",
+   "antacid",
+   "omeprazole",
+   "esomeprazole"
+  ],
+  "gas": [
+   "gas",
+   "bloating",
+   "antacid",
+   "simethicone"
+  ],
+  "gas ka masla": [
+   "gas",
+   "bloating",
+   "antacid"
+  ],
+  "badhazmi": [
+   "indigestion",
+   "antacid",
+   "domperidone"
+  ],
+  "hazma": [
+   "digestion",
+   "indigestion",
+   "antacid"
+  ],
+  "qabz": [
+   "constipation",
+   "laxative",
+   "lactulose"
+  ],
+  "kabz": [
+   "constipation",
+   "laxative",
+   "lactulose"
+  ],
+  "pakhana": [
+   "stool",
+   "constipation",
+   "laxative"
+  ],
+  "dast": [
+   "diarrhoea",
+   "diarrhea",
+   "loperamide",
+   "ORS",
+   "rehydration"
+  ],
+  "daast": [
+   "diarrhoea",
+   "diarrhea",
+   "loperamide",
+   "ORS"
+  ],
+  "loose motion": [
+   "diarrhoea",
+   "diarrhea",
+   "loperamide",
+   "ORS"
+  ],
+  "ulti": [
+   "vomiting",
+   "nausea",
+   "antiemetic",
+   "domperidone",
+   "ondansetron"
+  ],
+  "ultee": [
+   "vomiting",
+   "nausea",
+   "antiemetic",
+   "domperidone"
+  ],
+  "qai": [
+   "vomiting",
+   "nausea",
+   "antiemetic"
+  ],
+  "matli": [
+   "nausea",
+   "antiemetic",
+   "domperidone"
+  ],
+  "ji matlana": [
+   "nausea",
+   "antiemetic",
+   "domperidone"
+  ],
+  "marorr": [
+   "cramps",
+   "antispasmodic",
+   "hyoscine"
+  ],
+  "maror": [
+   "cramps",
+   "antispasmodic",
+   "hyoscine"
+  ],
+  "alsar": [
+   "ulcer",
+   "omeprazole",
+   "sucralfate"
+  ],
+  "ulcer": [
+   "ulcer",
+   "omeprazole",
+   "sucralfate"
+  ],
+  "keeray": [
+   "worms",
+   "albendazole",
+   "deworming",
+   "anthelmintic"
+  ],
+  "kiray": [
+   "worms",
+   "albendazole",
+   "deworming"
+  ],
+  "pait ke keeray": [
+   "worms",
+   "albendazole",
+   "deworming",
+   "anthelmintic"
+  ],
+  "khansi": [
+   "cough",
+   "antitussive",
+   "ambroxol",
+   "dextromethorphan"
+  ],
+  "khaansi": [
+   "cough",
+   "antitussive",
+   "ambroxol"
+  ],
+  "sokhi khansi": [
+   "dry cough",
+   "dextromethorphan",
+   "antitussive"
+  ],
+  "balgham": [
+   "phlegm",
+   "mucus",
+   "ambroxol",
+   "mucolytic",
+   "expectorant"
+  ],
+  "zukham": [
+   "cold",
+   "flu",
+   "antihistamine",
+   "decongestant",
+   "cetirizine"
+  ],
+  "zukaam": [
+   "cold",
+   "flu",
+   "antihistamine",
+   "decongestant"
+  ],
+  "nazla": [
+   "cold",
+   "runny nose",
+   "antihistamine",
+   "cetirizine"
+  ],
+  "naak band": [
+   "blocked nose",
+   "nasal congestion",
+   "decongestant",
+   "xylometazoline"
+  ],
+  "naak": [
+   "nose",
+   "nasal",
+   "decongestant"
+  ],
+  "chheenk": [
+   "sneezing",
+   "allergy",
+   "antihistamine",
+   "cetirizine"
+  ],
+  "cheenk": [
+   "sneezing",
+   "allergy",
+   "antihistamine"
+  ],
+  "gala kharab": [
+   "sore throat",
+   "throat infection",
+   "antiseptic",
+   "lozenge"
+  ],
+  "gala dard": [
+   "sore throat",
+   "throat pain",
+   "analgesic",
+   "antiseptic"
+  ],
+  "gala": [
+   "throat",
+   "sore throat",
+   "antiseptic"
+  ],
+  "saans": [
+   "breathing",
+   "asthma",
+   "bronchodilator",
+   "salbutamol"
+  ],
+  "saans ki takleef": [
+   "breathlessness",
+   "asthma",
+   "bronchodilator",
+   "salbutamol"
+  ],
+  "dama": [
+   "asthma",
+   "bronchodilator",
+   "salbutamol",
+   "inhaler"
+  ],
+  "damma": [
+   "asthma",
+   "bronchodilator",
+   "salbutamol",
+   "inhaler"
+  ],
+  "inhaler": [
+   "inhaler",
+   "salbutamol",
+   "bronchodilator",
+   "asthma"
+  ],
+  "seena": [
+   "chest",
+   "respiratory"
+  ],
+  "chest infection": [
+   "chest infection",
+   "antibiotic",
+   "amoxicillin"
+  ],
+  "allergy": [
+   "allergy",
+   "antihistamine",
+   "cetirizine",
+   "loratadine"
+  ],
+  "alergy": [
+   "allergy",
+   "antihistamine",
+   "cetirizine"
+  ],
+  "khujli": [
+   "itching",
+   "antihistamine",
+   "calamine",
+   "hydrocortisone"
+  ],
+  "khaarish": [
+   "itching",
+   "scabies",
+   "antihistamine",
+   "permethrin"
+  ],
+  "kharish": [
+   "itching",
+   "scabies",
+   "antihistamine"
+  ],
+  "daane": [
+   "rash",
+   "pimples",
+   "acne",
+   "antihistamine"
+  ],
+  "dane": [
+   "rash",
+   "pimples",
+   "acne"
+  ],
+  "chhalay": [
+   "blisters",
+   "antiseptic",
+   "topical"
+  ],
+  "phunsi": [
+   "boil",
+   "pimple",
+   "antibiotic",
+   "mupirocin"
+  ],
+  "keel muhase": [
+   "acne",
+   "pimples",
+   "benzoyl peroxide",
+   "doxycycline"
+  ],
+  "muhase": [
+   "acne",
+   "pimples",
+   "benzoyl peroxide"
+  ],
+  "jild": [
+   "skin",
+   "dermatology",
+   "topical"
+  ],
+  "jild ki bimari": [
+   "skin condition",
+   "dermatology",
+   "topical"
+  ],
+  "daad": [
+   "ringworm",
+   "fungal",
+   "antifungal",
+   "clotrimazole"
+  ],
+  "fungus": [
+   "fungal",
+   "antifungal",
+   "clotrimazole",
+   "fluconazole"
+  ],
+  "zakham": [
+   "wound",
+   "antiseptic",
+   "povidone iodine",
+   "mupirocin"
+  ],
+  "chot": [
+   "injury",
+   "wound",
+   "antiseptic",
+   "analgesic"
+  ],
+  "jala": [
+   "burn",
+   "silver sulfadiazine",
+   "burn cream"
+  ],
+  "jalna": [
+   "burn",
+   "silver sulfadiazine",
+   "burn cream"
+  ],
+  "sugar": [
+   "diabetes",
+   "metformin",
+   "glimepiride",
+   "insulin"
+  ],
+  "shakar": [
+   "diabetes",
+   "metformin",
+   "insulin"
+  ],
+  "zyabetus": [
+   "diabetes",
+   "metformin",
+   "insulin"
+  ],
+  "diabetes": [
+   "diabetes",
+   "metformin",
+   "glimepiride",
+   "insulin"
+  ],
+  "blood pressure": [
+   "blood pressure",
+   "hypertension",
+   "amlodipine",
+   "losartan"
+  ],
+  "bp": [
+   "blood pressure",
+   "hypertension",
+   "amlodipine",
+   "losartan"
+  ],
+  "pressure": [
+   "blood pressure",
+   "hypertension",
+   "amlodipine"
+  ],
+  "high bp": [
+   "high blood pressure",
+   "hypertension",
+   "amlodipine",
+   "losartan"
+  ],
+  "cholesterol": [
+   "cholesterol",
+   "statin",
+   "atorvastatin",
+   "rosuvastatin"
+  ],
+  "dil": [
+   "heart",
+   "cardiac"
+  ],
+  "dil ki bimari": [
+   "heart disease",
+   "cardiac"
+  ],
+  "thyroid": [
+   "thyroid",
+   "levothyroxine"
+  ],
+  "gilti": [
+   "thyroid",
+   "goitre",
+   "levothyroxine"
+  ],
+  "mirgi": [
+   "epilepsy",
+   "anticonvulsant",
+   "carbamazepine",
+   "valproate"
+  ],
+  "dora": [
+   "seizure",
+   "epilepsy",
+   "anticonvulsant"
+  ],
+  "peshab": [
+   "urine",
+   "urinary",
+   "UTI"
+  ],
+  "peshab mein jalan": [
+   "burning urination",
+   "UTI",
+   "urinary infection",
+   "nitrofurantoin"
+  ],
+  "peshab ki jalan": [
+   "burning urination",
+   "UTI",
+   "urinary infection"
+  ],
+  "peshab ka infection": [
+   "urinary tract infection",
+   "UTI",
+   "nitrofurantoin",
+   "ciprofloxacin"
+  ],
+  "guruda": [
+   "kidney",
+   "renal"
+  ],
+  "gurday": [
+   "kidney",
+   "renal"
+  ],
+  "pathri": [
+   "kidney stone",
+   "stone",
+   "analgesic"
+  ],
+  "prostate": [
+   "prostate",
+   "tamsulosin",
+   "urology"
+  ],
+  "aankh": [
+   "eye",
+   "eye drops",
+   "ophthalmic"
+  ],
+  "aankhain": [
+   "eyes",
+   "eye drops",
+   "ophthalmic"
+  ],
+  "ankh": [
+   "eye",
+   "eye drops",
+   "ophthalmic"
+  ],
+  "aankh dukh": [
+   "eye pain",
+   "eye drops",
+   "chloramphenicol"
+  ],
+  "aankh lal": [
+   "red eye",
+   "conjunctivitis",
+   "eye drops",
+   "chloramphenicol"
+  ],
+  "aankhon mein jalan": [
+   "eye irritation",
+   "eye drops",
+   "lubricant"
+  ],
+  "kaan": [
+   "ear",
+   "ear drops",
+   "otic"
+  ],
+  "kaan dard": [
+   "earache",
+   "ear pain",
+   "ear drops",
+   "analgesic"
+  ],
+  "kaan ka infection": [
+   "ear infection",
+   "ear drops",
+   "antibiotic"
+  ],
+  "mahwari": [
+   "period",
+   "menstrual",
+   "mefenamic",
+   "analgesic"
+  ],
+  "mahawari": [
+   "period",
+   "menstrual",
+   "mefenamic"
+  ],
+  "periods": [
+   "period",
+   "menstrual",
+   "mefenamic",
+   "analgesic"
+  ],
+  "period dard": [
+   "period pain",
+   "menstrual cramps",
+   "mefenamic",
+   "analgesic"
+  ],
+  "hamal": [
+   "pregnancy",
+   "folic acid",
+   "prenatal",
+   "iron"
+  ],
+  "pregnancy": [
+   "pregnancy",
+   "folic acid",
+   "prenatal",
+   "iron"
+  ],
+  "hamal ki dawa": [
+   "pregnancy",
+   "folic acid",
+   "prenatal vitamin"
+  ],
+  "doodh": [
+   "milk",
+   "lactation",
+   "calcium"
+  ],
+  "khoon ki kami": [
+   "anaemia",
+   "anemia",
+   "iron",
+   "ferrous",
+   "folic acid"
+  ],
+  "anemia": [
+   "anaemia",
+   "anemia",
+   "iron",
+   "ferrous"
+  ],
+  "khoon": [
+   "blood",
+   "iron",
+   "anaemia"
+  ],
+  "vitamin": [
+   "vitamin",
+   "multivitamin",
+   "supplement"
+  ],
+  "vitamins": [
+   "vitamin",
+   "multivitamin",
+   "supplement"
+  ],
+  "calcium": [
+   "calcium",
+   "vitamin D",
+   "bone"
+  ],
+  "haddi": [
+   "bone",
+   "calcium",
+   "vitamin D"
+  ],
+  "haddiyan": [
+   "bones",
+   "calcium",
+   "vitamin D"
+  ],
+  "iron": [
+   "iron",
+   "ferrous",
+   "anaemia"
+  ],
+  "folic": [
+   "folic acid",
+   "folate",
+   "pregnancy"
+  ],
+  "taqat": [
+   "strength",
+   "multivitamin",
+   "supplement",
+   "vitamin"
+  ],
+  "energy": [
+   "energy",
+   "multivitamin",
+   "vitamin",
+   "supplement"
+  ],
+  "neend": [
+   "sleep",
+   "insomnia",
+   "sedative"
+  ],
+  "neend nahi": [
+   "insomnia",
+   "sleep",
+   "sedative"
+  ],
+  "bechaini": [
+   "anxiety",
+   "restlessness",
+   "anxiolytic"
+  ],
+  "ghabrahat": [
+   "anxiety",
+   "palpitations",
+   "anxiolytic"
+  ],
+  "pareshani": [
+   "anxiety",
+   "stress",
+   "anxiolytic"
+  ],
+  "depression": [
+   "depression",
+   "antidepressant",
+   "sertraline"
+  ],
+  "tension": [
+   "stress",
+   "anxiety",
+   "anxiolytic"
+  ],
+  "stress": [
+   "stress",
+   "anxiety",
+   "anxiolytic"
+  ],
+  "chakkar": [
+   "dizziness",
+   "vertigo",
+   "betahistine"
+  ],
+  "sar chakrana": [
+   "dizziness",
+   "vertigo",
+   "betahistine"
+  ],
+  "infection": [
+   "infection",
+   "antibiotic"
+  ],
+  "antibiotic": [
+   "antibiotic",
+   "amoxicillin",
+   "azithromycin"
+  ],
+  "pip": [
+   "pus",
+   "infection",
+   "antibiotic"
+  ],
+  "typhoid": [
+   "typhoid",
+   "cefixime",
+   "ciprofloxacin",
+   "antibiotic"
+  ],
+  "miyadi bukhar": [
+   "typhoid",
+   "cefixime",
+   "antibiotic"
+  ],
+  "malaria": [
+   "malaria",
+   "antimalarial",
+   "chloroquine",
+   "artemether"
+  ],
+  "dengue": [
+   "dengue",
+   "paracetamol",
+   "fever"
+  ],
+  "tb": [
+   "tuberculosis",
+   "isoniazid",
+   "anti-tuberculosis"
+  ],
+  "sill": [
+   "tuberculosis",
+   "isoniazid"
+  ],
+  "ors": [
+   "ORS",
+   "rehydration",
+   "electrolyte"
+  ],
+  "namkol": [
+   "ORS",
+   "rehydration",
+   "electrolyte"
+  ],
+  "bandage": [
+   "bandage",
+   "dressing",
+   "first aid"
+  ],
+  "patti": [
+   "bandage",
+   "dressing",
+   "first aid"
+  ],
+  "antiseptic": [
+   "antiseptic",
+   "povidone iodine",
+   "disinfectant"
+  ],
+  "dettol": [
+   "antiseptic",
+   "disinfectant"
+  ],
+  "cream": [
+   "cream",
+   "topical",
+   "ointment"
+  ],
+  "malham": [
+   "ointment",
+   "cream",
+   "topical"
+  ],
+  "syrup": [
+   "syrup",
+   "suspension",
+   "liquid"
+  ],
+  "sharbat": [
+   "syrup",
+   "suspension",
+   "liquid"
+  ],
+  "injection": [
+   "injection",
+   "vial",
+   "ampoule"
+  ],
+  "teeka": [
+   "injection",
+   "vaccine",
+   "vial"
+  ],
+  "drip": [
+   "infusion",
+   "IV",
+   "drip"
+  ],
+  "bachon ki": [
+   "pediatric",
+   "children",
+   "syrup",
+   "suspension"
+  ],
+  "bachay": [
+   "children",
+   "pediatric",
+   "syrup"
+  ],
+  "bachon": [
+   "children",
+   "pediatric",
+   "syrup"
+  ],
+  "buzurg": [
+   "elderly",
+   "geriatric"
+  ],
+  "pasina": [
+   "sweating",
+   "night sweats",
+   "antiperspirant"
+  ],
+  "paseena": [
+   "sweating",
+   "night sweats",
+   "antiperspirant"
+  ],
+  "soojan": [
+   "swelling",
+   "inflammation",
+   "anti-inflammatory"
+  ],
+  "sujhan": [
+   "swelling",
+   "inflammation",
+   "anti-inflammatory"
+  ],
+  "zukam": [
+   "cold",
+   "flu",
+   "antihistamine",
+   "decongestant"
+  ],
+  "bukar": [
+   "fever",
+   "paracetamol",
+   "antipyretic"
+  ],
+  "chakar": [
+   "dizziness",
+   "vertigo",
+   "betahistine"
+  ],
+  "ulty": [
+   "vomiting",
+   "nausea",
+   "antiemetic",
+   "domperidone",
+   "ondansetron"
+  ],
+  "mitli": [
+   "nausea",
+   "antiemetic",
+   "domperidone"
+  ],
+  "zakhm": [
+   "wound",
+   "antiseptic",
+   "povidone iodine",
+   "mupirocin"
+  ]
+ }
+}

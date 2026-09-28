@@ -1,10 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import medicineService from '../services/medicine.service';
 import api from '../services/api'; // direct access for FormData uploads
 import MedicineImage from '../components/MedicineImage';
 import { getMedicineImage } from '../utils/getMedicineImage';
 import MasterCatalogueModal from './MasterCatalogueModal';
+import BulkImportModal from './BulkImportModal';
+import bulkImportService from '../services/bulkImport.service';
+import { useAuth } from '../context/AuthContext';
+import saltInfoService from '../services/saltInfo.service';
+import { saltForBrand } from '../utils/brandToSalt';
+import { effectivePackLevels, formatStock } from '../utils/packLevels';
+import { showToast } from '../utils/toastStore';
 import "./pharmacist.css";
 
 // Whole days until expiry, both sides floored to local midnight so the result
@@ -36,34 +43,215 @@ function Medicines() {
   const [editingMedicine, setEditingMedicine] = useState(null);
   const [formData, setFormData] = useState({
     name: '',
-    price: '',
-    // Batch A — Loose + Strip. Two tiers only, no third "Pack" tier. Stock is
-    // no longer entered as one flat number: the server derives the legacy
-    // stockQuantity from these (stockInStrips * unitsPerStrip + stockLoose)
-    // so the storefront/CEO dashboards keep reading an accurate total.
-    stockInStrips: '',
-    stockLoose: '0',
-    unitsPerStrip: '1',
-    // Optional — the backend falls back to `price` above when left blank, so
-    // a medicine that only ever sells one way doesn't need the same number
-    // entered twice.
-    stripPrice: '',
-    sellableLoose: false,
-    loosePrice: '',
     prescriptionRequired: false,
     isEmergency: false,
+    isControlledDrug: false,
     category: 'Other',
     expiryDate: '',
     description: '',
     batchNumber: '',
     rackLocation: '',
+    genericName: '',
+    // Batch F-Simplify — the pharmacist picks only the smallest thing a
+    // customer can buy and prices THAT. A larger purchase unit (Strip, Box)
+    // is no longer configured here at all: it belongs to the Purchase Order
+    // screen, where the pharmacist actually has a supplier invoice in hand
+    // telling them what one holds. See `preservedLevels` below for what
+    // happens to a larger unit a PO has already set up.
+    baseUnit: 'Tablet',
+    // Only meaningful when baseUnit === 'Other' — the real enum value
+    // (Capsule/Sachet/Vial/Tube/Unit) hidden behind the simplified 4-option
+    // selector so a pharmacist isn't shown 8 options up front, without
+    // losing the precision of picking the right one.
+    baseUnitOther: 'Capsule',
+    basePrice: '',
+    // Always counted in the base unit itself now — no "counted in Strip/Box"
+    // selector, because the pharmacist adding a medicine has no supplier
+    // invoice in hand yet to know what a Strip or Box even holds here.
+    stockQty: '',
   });
+  // The Strip/Box (or any other) levels a Purchase Order has already
+  // configured for this medicine, if any — read-only from this form's point
+  // of view. Carried through on save exactly as they came in, so editing a
+  // medicine's name or price here can never silently erase a PO's pack-level
+  // configuration. Empty for a brand-new medicine.
+  const [preservedLevels, setPreservedLevels] = useState([]);
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState('');
-  const [fieldErrors, setFieldErrors] = useState({ price: '', stock: '', loosePrice: '' });
+  const [fieldErrors, setFieldErrors] = useState({ price: '', stock: '' });
+
+  // ─── Salt dictionary ──────────────────────────────────────────────────────
+  // What the MedZone database knows about this medicine's active ingredient,
+  // shown read-only under the description for reference.
+  const [saltInfo, setSaltInfo] = useState(null);
+  const [saltLookupDone, setSaltLookupDone] = useState(false);
+  // The exact text auto-filled into the description, or '' if nothing was.
+  // Compared at save time: if the pharmacist kept it as-is, they are asked to
+  // confirm it; if they rewrote it, it is their own wording and no longer
+  // "auto-filled".
+  const [autoFilledDescription, setAutoFilledDescription] = useState('');
+  const [showAutofillConfirm, setShowAutofillConfirm] = useState(false);
+  const [saltNames, setSaltNames] = useState([]);
+
+  // Read inside the async lookup, which must decide against the CURRENT
+  // description rather than whatever it was when the request left.
+  const formRef = useRef(formData);
+  const autoFilledRef = useRef('');
+  useEffect(() => { formRef.current = formData; }, [formData]);
+  useEffect(() => { autoFilledRef.current = autoFilledDescription; }, [autoFilledDescription]);
+  // Guards against an earlier, slower lookup landing after a later one.
+  const lookupSeq = useRef(0);
+
+  const runSaltLookup = useCallback(async (genericName, medicineName) => {
+    const seq = ++lookupSeq.current;
+    const name = (genericName || '').trim();
+    if (!name) {
+      setSaltInfo(null);
+      setSaltLookupDone(false);
+      return;
+    }
+    try {
+      const res = await saltInfoService.lookup(name, (medicineName || '').trim());
+      if (seq !== lookupSeq.current) return;
+      const info = res?.data || null;
+      setSaltInfo(info);
+      setSaltLookupDone(true);
+
+      // Only ever fills a description that is EMPTY — or one that is still
+      // exactly what we auto-filled earlier (so fixing the brand name or the
+      // generic name refreshes it). A pharmacist's own wording is never
+      // overwritten.
+      const current = (formRef.current.description || '').trim();
+      const untouched = current === '' || current === autoFilledRef.current.trim();
+      if (info?.description && untouched) {
+        setFormData((prev) => ({ ...prev, description: info.description }));
+        setAutoFilledDescription(info.description);
+      }
+    } catch {
+      if (seq === lookupSeq.current) {
+        setSaltInfo(null);
+        setSaltLookupDone(false);
+      }
+    }
+  }, []);
+
+  // ── Base unit -> the legacy strip/loose numbers ─────────────────────────
+  //
+  // The POS, checkout, storefront and FEFO all still read unitsPerStrip,
+  // stockInStrips, stockLoose, stripPrice and loosePrice — deliberately (see
+  // the RETIRING note on the Medicine model). So the form keeps producing
+  // them, derived from what the pharmacist actually typed and from whatever
+  // larger unit a Purchase Order has already configured, instead of asking
+  // for them directly.
+  //
+  // Simplified 4-option selector; "Other" reveals the real enum value.
+  const PRIMARY_BASE_UNITS = ['Tablet', 'Bottle', 'Ampoule'];
+  const OTHER_BASE_UNITS = ['Capsule', 'Sachet', 'Vial', 'Tube', 'Unit'];
+  const resolvedBaseUnit = formData.baseUnit === 'Other' ? formData.baseUnitOther : formData.baseUnit;
+
+  // preservedLevels (Strip, Box, ...) are carried through byte-for-byte —
+  // this form never edits their name, factor or price, only whether they're
+  // present at all (they came from a Purchase Order, not from here).
+  const packLevels = [
+    {
+      unitName: resolvedBaseUnit,
+      factorFromBase: 1,
+      price: Number(formData.basePrice) || 0,
+      isPurchaseUnit: false,
+      isSellingUnit: true,
+    },
+    ...preservedLevels,
+  ].sort((a, b) => a.factorFromBase - b.factorFromBase);
+
+  // Stock is always entered directly in the base unit now — there is no
+  // "counted in Strip/Box" selector here, because a medicine being newly
+  // added has no configured larger unit yet to count in.
+  const stockInBase = Math.max(0, Math.round(Number(formData.stockQty) || 0));
+
+  const stripLevel = preservedLevels.find((l) => l.unitName.toLowerCase() === 'strip');
+  const derivedUnitsPerStrip = stripLevel ? stripLevel.factorFromBase : 1;
+  const derivedStockInStrips = Math.floor(stockInBase / derivedUnitsPerStrip);
+  const derivedStockLoose = stockInBase % derivedUnitsPerStrip;
+  // The storefront price is the price of the unit a customer normally buys:
+  // the strip where a Purchase Order has already configured one, otherwise
+  // the base unit itself.
+  const derivedStripPrice = stripLevel ? stripLevel.price : (Number(formData.basePrice) || 0);
+
+  // Leaving the name field is the moment to work out what this medicine is.
+  // Doing it here rather than at save means that by the time the pharmacist
+  // has filled in batch, expiry, shelf and price and scrolled down to the
+  // description, it is already sitting there waiting.
+  //
+  // A generic name the pharmacist set themselves always wins: the brand list
+  // is a fallback for a blank field, never a correction to a filled one.
+  const resolveFromName = useCallback(() => {
+    const current = formRef.current;
+    if (current.genericName.trim()) {
+      // Already known. Refresh an auto-filled description, which opens with
+      // the brand name and so goes stale when the name changes.
+      if (autoFilledRef.current) runSaltLookup(current.genericName, current.name);
+      return;
+    }
+    const salt = saltForBrand(current.name);
+    if (!salt) return;
+    setFormData((prev) => ({ ...prev, genericName: salt }));
+    runSaltLookup(salt, current.name);
+  }, [runSaltLookup]);
+
+  // Every salt name and alias, once each. De-duplicated case-insensitively:
+  // the dictionary lists "Levocetirizine" both as its own entry and as an
+  // alias of Cetirizine, and a repeated suggestion is a repeated React key.
+  const saltSuggestions = (() => {
+    const seen = new Set();
+    const list = [];
+    for (const entry of saltNames) {
+      for (const name of [entry.saltName, ...(entry.aliases || [])]) {
+        const key = String(name || '').trim().toLowerCase();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        list.push(name);
+      }
+    }
+    return list;
+  })();
+
+  const resetSaltState = () => {
+    lookupSeq.current += 1;
+    setSaltInfo(null);
+    setSaltLookupDone(false);
+    setAutoFilledDescription('');
+    setShowAutofillConfirm(false);
+  };
+
+  // Suggestions for the Generic Name field, fetched the first time the form
+  // opens rather than on page load.
+  useEffect(() => {
+    if (!showModal || saltNames.length > 0) return undefined;
+    let cancelled = false;
+    saltInfoService.getNames()
+      .then((res) => { if (!cancelled) setSaltNames(res?.data || []); })
+      .catch(() => { /* suggestions are a convenience; the field still works */ });
+    return () => { cancelled = true; };
+  }, [showModal, saltNames.length]);
   const [saving, setSaving] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const [showCatalogueModal, setShowCatalogueModal] = useState(false);
+  const [showBulkImportModal, setShowBulkImportModal] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const { user } = useAuth();
+  // Optimistic — flips the instant the pharmacist dismisses, without waiting
+  // on the round trip, and never reverts even if that request fails to save
+  // (re-showing a banner someone just dismissed is worse than it lingering
+  // one extra session on a rare save failure).
+  const [nudgeDismissed, setNudgeDismissed] = useState(false);
+  const showImportNudge = !loading && !nudgeDismissed && !user?.importNudgeDismissed && medicines.length < 5;
+  const dismissImportNudge = () => {
+    setNudgeDismissed(true);
+    bulkImportService.dismissNudge().catch(() => {});
+  };
 
   const categories = [
     'Pain Relief',
@@ -74,12 +262,26 @@ function Medicines() {
     'Heart',
     'Digestive',
     'Respiratory',
+    'Skin Care',
     'Other',
   ];
 
   useEffect(() => {
     fetchMedicines();
   }, []);
+
+  // Deep link from the Bulk Import done screen's "Review Pending Medicines"
+  // button: /pharmacist/medicines?filter=needsReview — a client-side filter
+  // over the already-loaded list, not a separate query, since this page has
+  // no other filter mechanism to plug into yet.
+  const needsReviewOnly = searchParams.get('filter') === 'needsReview';
+  const visibleMedicines = needsReviewOnly ? medicines.filter((m) => m.needsReview) : medicines;
+  const pendingReviewCount = medicines.filter((m) => m.needsReview).length;
+  const clearNeedsReviewFilter = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('filter');
+    setSearchParams(next, { replace: true });
+  };
 
   // Deep link from the expiry-alert bell: /pharmacist/medicines?edit=<id>
   // opens that medicine's edit modal once the list has loaded, then clears the
@@ -128,40 +330,23 @@ function Medicines() {
     return '';
   };
 
-  // Batch A — one combined check across all three stock fields, since
-  // "total stock must be > 0" only makes sense read together (0 strips +
-  // 5 loose is fine; 0 + 0 is not).
+  // One quantity, always counted in the base unit itself now.
   const validateStockFields = (values) => {
-    const strips = parseInt(values.stockInStrips, 10);
-    const loose = parseInt(values.stockLoose, 10);
-    const units = parseInt(values.unitsPerStrip, 10);
-    if (values.stockInStrips === '' || Number.isNaN(strips) || strips < 0) return 'Enter whole strips (0 or more)';
-    if (values.stockLoose === '' || Number.isNaN(loose) || loose < 0) return 'Enter loose units (0 or more)';
-    if (values.unitsPerStrip === '' || Number.isNaN(units) || units < 1) return 'Units per strip must be at least 1';
-    if (strips * units + loose <= 0) return 'Total stock must be greater than 0';
-    return '';
-  };
-
-  const validateLoosePrice = (values) => {
-    if (!values.sellableLoose) return '';
-    const num = parseFloat(values.loosePrice);
-    if (values.loosePrice === '' || Number.isNaN(num) || num <= 0) {
-      return 'Loose price is required when Sellable Loose is on';
-    }
+    const qty = Number(values.stockQty);
+    if (values.stockQty === '' || !Number.isFinite(qty) || qty < 0) return 'Enter a stock quantity (0 or more)';
+    if (!Number.isInteger(qty)) return 'Stock must be a whole number';
+    if (qty <= 0) return 'Total stock must be greater than 0';
     return '';
   };
 
   const handlePriceBlur = () => {
-    setFieldErrors((prev) => ({ ...prev, price: validatePrice(formData.price) }));
+    setFieldErrors((prev) => ({ ...prev, price: validatePrice(formData.basePrice) }));
   };
 
   const handleStockBlur = () => {
     setFieldErrors((prev) => ({ ...prev, stock: validateStockFields(formData) }));
   };
 
-  const handleLoosePriceBlur = () => {
-    setFieldErrors((prev) => ({ ...prev, loosePrice: validateLoosePrice(formData) }));
-  };
 
 
   const handleImageChange = (e) => {
@@ -174,18 +359,37 @@ function Medicines() {
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  // `confirmedAutofill` is true only when called from the confirmation popup.
+  const handleSubmit = async (e, confirmedAutofill = false) => {
+    e?.preventDefault?.();
     if (saving) return;
     setError('');
 
-    // Validate price, the strip/loose stock fields, and loose price (only
-    // when Sellable Loose is on).
-    const priceErr = validatePrice(formData.price);
+    const priceErr = validatePrice(formData.basePrice);
     const stockErr = validateStockFields(formData);
-    const loosePriceErr = validateLoosePrice(formData);
-    setFieldErrors({ price: priceErr, stock: stockErr, loosePrice: loosePriceErr });
-    if (priceErr || stockErr || loosePriceErr) return;
+    setFieldErrors({ price: priceErr, stock: stockErr });
+    if (priceErr || stockErr) return;
+
+    // Saving an auto-filled description unchanged is a claim that the wording
+    // is right for this medicine, so it is confirmed explicitly first.
+    const keptAutofill = autoFilledDescription !== ''
+      && formData.description.trim() === autoFilledDescription.trim();
+    if (keptAutofill && !confirmedAutofill) {
+      setShowAutofillConfirm(true);
+      return;
+    }
+    setShowAutofillConfirm(false);
+
+    // infoVerified: true only on a confirmed auto-fill. An edit that leaves the
+    // description exactly as it was keeps whatever the record already had;
+    // any other description is the pharmacist's own and is not "verified
+    // from the database".
+    const loadedDescription = editingMedicine?.description || '';
+    const infoVerified = confirmedAutofill && keptAutofill
+      ? true
+      : (editingMedicine && formData.description === loadedDescription
+        ? !!editingMedicine.infoVerified
+        : false);
 
     setSaving(true);
     try {
@@ -194,20 +398,38 @@ function Medicines() {
       const payload = new FormData();
       payload.append('name', formData.name);
       payload.append('category', formData.category);
-      payload.append('price', formData.price);
+      // Batch F1 — the storefront price is the unit a customer normally buys:
+      // the strip where one is configured, otherwise the base unit itself.
+      payload.append('price', derivedStripPrice);
       // Batch A — stockQuantity is no longer sent; the server derives it from
       // these three so it can never drift out of sync with the real numbers.
-      payload.append('stockInStrips', formData.stockInStrips);
-      payload.append('stockLoose', formData.stockLoose);
-      payload.append('unitsPerStrip', formData.unitsPerStrip);
-      if (formData.stripPrice !== '') payload.append('stripPrice', formData.stripPrice);
-      payload.append('sellableLoose', formData.sellableLoose);
-      if (formData.sellableLoose && formData.loosePrice !== '') {
-        payload.append('loosePrice', formData.loosePrice);
+      // All three are now DERIVED from the base-unit inputs rather than typed,
+      // because the POS, checkout, storefront and FEFO still read them.
+      payload.append('stockInStrips', derivedStockInStrips);
+      payload.append('stockLoose', derivedStockLoose);
+      payload.append('unitsPerStrip', derivedUnitsPerStrip);
+      // The base-unit model itself. Sent as the real enum value even though
+      // the pharmacist picked from the simplified 4-option selector.
+      payload.append('baseUnit', resolvedBaseUnit);
+      payload.append('packLevels', JSON.stringify(packLevels));
+      payload.append('stockInBase', stockInBase);
+      // The storefront price and the POS strip price are one number now. Sent
+      // explicitly rather than relying on the backend's fallback, so an EDIT of
+      // an older record whose two values had drifted apart is brought back in
+      // line instead of quietly keeping the stale strip price.
+      payload.append('stripPrice', derivedStripPrice);
+      // Always sent, whether derived or hand-entered: leaving it out on an edit
+      // would strand whatever the record held before.
+      // The base-unit price and the legacy "loose price" are the same number.
+      if (formData.basePrice !== '') {
+        payload.append('loosePrice', Number(formData.basePrice));
       }
       payload.append('description', formData.description);
+      payload.append('genericName', formData.genericName || '');
+      payload.append('infoVerified', infoVerified);
       payload.append('prescriptionRequired', formData.prescriptionRequired);
       payload.append('isEmergency', formData.isEmergency);
+      payload.append('isControlledDrug', formData.isControlledDrug);
       payload.append('expiryDate', formData.expiryDate);
       payload.append('batchNumber', formData.batchNumber || '');
       payload.append('rackLocation', formData.rackLocation || '');
@@ -244,29 +466,63 @@ function Medicines() {
 
   const handleEdit = (medicine) => {
     setEditingMedicine(medicine);
+
+    const units = medicine.unitsPerStrip || 1;
+    const strip = medicine.stripPrice ?? medicine.price ?? '';
+
+    // Read the base-unit shape back out. A record migrated from the old
+    // fields already carries packLevels; one that predates the migration is
+    // reconstructed from unitsPerStrip and the two prices so editing it does
+    // not blank anything out.
+    const stored = Array.isArray(medicine.packLevels) ? medicine.packLevels : [];
+    const storedBase = stored.find((l) => l.factorFromBase === 1);
+    const realBaseUnit = medicine.baseUnit || storedBase?.unitName || 'Tablet';
+    const basePrice = storedBase?.price ?? medicine.loosePrice ?? (units === 1 ? strip : '');
+    // Any larger unit (Strip, Box, ...) is a Purchase Order's, not this
+    // form's — carried through untouched rather than shown as editable rows.
+    const larger = stored.length > 0
+      ? stored.filter((l) => l.factorFromBase > 1)
+      : (units > 1
+        ? [{ unitName: 'Strip', factorFromBase: units, price: strip, isPurchaseUnit: true, isSellingUnit: true }]
+        : []);
+    setPreservedLevels(larger);
+
+    // The simplified 4-option selector: a real base unit outside
+    // Tablet/Bottle/Ampoule opens as "Other", with the real value preselected
+    // in the secondary dropdown — precision is never lost on an edit.
+    const isPrimary = PRIMARY_BASE_UNITS.includes(realBaseUnit);
+
+    // Stock is now always shown and edited directly in the base unit — no
+    // "3 Strip" reconstruction, since a larger unit's factor is no longer
+    // this form's concern to reason about.
+    const totalBase = medicine.stockInBase
+      ?? ((medicine.stockInStrips ?? 0) * units) + (medicine.stockLoose ?? 0);
+
     setFormData({
       name: medicine.name || '',
-      price: medicine.price || '',
-      // Prefilled from whatever this medicine already has — a catalogue-
-      // sourced medicine already carries real values here from Feature #1's
-      // /medicines/from-master flow, not the schema defaults.
-      stockInStrips: medicine.stockInStrips ?? 0,
-      stockLoose: medicine.stockLoose ?? 0,
-      unitsPerStrip: medicine.unitsPerStrip ?? 1,
-      stripPrice: medicine.stripPrice ?? '',
-      sellableLoose: medicine.sellableLoose || false,
-      loosePrice: medicine.loosePrice ?? '',
+      baseUnit: isPrimary ? realBaseUnit : 'Other',
+      baseUnitOther: isPrimary ? 'Capsule' : realBaseUnit,
+      basePrice: basePrice === null ? '' : String(basePrice),
+      stockQty: String(totalBase),
       prescriptionRequired: medicine.prescriptionRequired || false,
       isEmergency: medicine.isEmergency || false,
+      isControlledDrug: medicine.isControlledDrug || false,
       category: medicine.category || 'Other',
       expiryDate: medicine.expiryDate ? medicine.expiryDate.split('T')[0] : '',
       batchNumber: medicine.batchNumber || '',
       rackLocation: medicine.rackLocation || '',
       description: medicine.description || '',
+      genericName: medicine.genericName || '',
     });
     setImageFile(null);
     setImagePreview(medicine.image || '');
+    resetSaltState();
+    // The ref is read by the lookup; update it now rather than waiting for the
+    // effect, so an existing description is seen before the response lands.
+    formRef.current = { ...formRef.current, description: medicine.description || '' };
+    autoFilledRef.current = '';
     setShowModal(true);
+    if (medicine.genericName) runSaltLookup(medicine.genericName, medicine.name);
   };
 
   const handleDelete = async (id) => {
@@ -283,42 +539,87 @@ function Medicines() {
     }
   };
 
+  // ── Bulk delete ────────────────────────────────────────────────────────
+  const toggleSelectMode = () => {
+    setSelectMode((v) => {
+      if (v) setSelectedIds(new Set()); // turning select mode off clears any selection
+      return !v;
+    });
+  };
+  const toggleSelected = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+  // Grabs everything CURRENTLY VISIBLE — respects the needsReview filter
+  // when it's active, same list the grid itself renders.
+  const selectAllVisible = () => setSelectedIds(new Set(visibleMedicines.map((m) => m._id)));
+  const cancelSelection = () => setSelectedIds(new Set());
+
+  const confirmBulkDelete = async () => {
+    setBulkDeleting(true);
+    try {
+      const res = await medicineService.bulkDeleteMedicines([...selectedIds]);
+      const { deletedCount = 0, excludedCount = 0 } = res?.data || {};
+      showToast({
+        title: 'Bulk delete complete',
+        message: excludedCount > 0
+          ? `${deletedCount} medicine${deletedCount === 1 ? '' : 's'} deleted. ${excludedCount} excluded — already sold, so removing ${excludedCount === 1 ? 'it' : 'them'} would break order history.`
+          : `${deletedCount} medicine${deletedCount === 1 ? '' : 's'} deleted.`,
+        variant: excludedCount > 0 ? 'warning' : 'success',
+      });
+      setShowBulkDeleteConfirm(false);
+      setSelectedIds(new Set());
+      setSelectMode(false);
+      fetchMedicines();
+    } catch (err) {
+      setError(err?.message || 'Failed to delete the selected medicines');
+      setShowBulkDeleteConfirm(false);
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   const openAddModal = () => {
     setEditingMedicine(null);
     setFormData({
       name: '',
-      price: '',
-      stockInStrips: '',
-      stockLoose: '0',
-      unitsPerStrip: '1',
-      stripPrice: '',
-      sellableLoose: false,
-      loosePrice: '',
       prescriptionRequired: false,
       isEmergency: false,
+      isControlledDrug: false,
       category: 'Other',
       expiryDate: '',
       batchNumber: '',
       rackLocation: '',
       description: '',
+      genericName: '',
+      baseUnit: 'Tablet',
+      baseUnitOther: 'Capsule',
+      basePrice: '',
+      stockQty: '',
     });
+    setPreservedLevels([]);
     setImageFile(null);
     setImagePreview('');
+    resetSaltState();
     setShowModal(true);
   };
 
   const closeModal = () => {
+    resetSaltState();
     setShowModal(false);
     setEditingMedicine(null);
     setError('');
     setImageFile(null);
     setImagePreview('');
-    setFieldErrors({ price: '', stock: '', loosePrice: '' });
+    setFieldErrors({ price: '', stock: '' });
   };
 
   return (
     <>
-      <div className="pharmacist-container">
+      <div className="pharmacist-container" style={selectMode && selectedIds.size > 0 ? { paddingBottom: 72 } : undefined}>
         <div className="page-header">
           <h2>Manage Medicines</h2>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -328,10 +629,87 @@ function Medicines() {
             <button onClick={openAddModal} className="btn-primary">
               + Add New Medicine
             </button>
+            <button onClick={() => setShowBulkImportModal(true)} className="btn-secondary">
+              📥 Bulk Import
+            </button>
+            <button onClick={toggleSelectMode} className={selectMode ? 'btn-primary' : 'btn-secondary'}>
+              {selectMode ? '✕ Cancel Select' : '☑ Select'}
+            </button>
           </div>
         </div>
 
+        {selectMode && (
+          <div className="bulk-select-toolbar">
+            <button className="btn-secondary btn-xs" onClick={selectAllVisible} disabled={visibleMedicines.length === 0}>
+              Select All ({visibleMedicines.length})
+            </button>
+            {selectedIds.size > 0 && (
+              <button className="bulk-select-clear" onClick={cancelSelection}>Clear selection</button>
+            )}
+          </div>
+        )}
+
         {error && <div className="error-message">{error}</div>}
+
+        {/* Computed straight from the already-loaded `medicines` state, so it
+            updates the instant a review action (or fetchMedicines() after
+            one) changes that list — no separate fetch, no manual refresh.
+            Suppressed while the needsReview filter is already active below,
+            so the pharmacist isn't told the same thing twice. */}
+        {!loading && !needsReviewOnly && pendingReviewCount > 0 && (
+          <div className="verification-banner">
+            <span className="verification-banner-icon">⚠️</span>
+            <span>
+              {pendingReviewCount} medicine{pendingReviewCount === 1 ? '' : 's'} need{pendingReviewCount === 1 ? 's' : ''} your review before customers can see {pendingReviewCount === 1 ? 'it' : 'them'}.
+            </span>
+            <button
+              className="bulk-import-nudge-link"
+              onClick={() => setSearchParams({ filter: 'needsReview' }, { replace: true })}
+              style={{ marginLeft: 'auto' }}
+            >
+              Review Now
+            </button>
+          </div>
+        )}
+
+        {showImportNudge && (
+          <div className="verification-banner">
+            <span className="verification-banner-icon">📥</span>
+            <span>
+              Starting fresh? Import your existing inventory in minutes.{' '}
+              <button
+                className="bulk-import-nudge-link"
+                onClick={() => setShowBulkImportModal(true)}
+              >
+                Import
+              </button>
+            </span>
+            <button
+              className="modal-close"
+              aria-label="Dismiss"
+              onClick={dismissImportNudge}
+              style={{ marginLeft: 'auto' }}
+            >
+              &times;
+            </button>
+          </div>
+        )}
+
+        {!loading && needsReviewOnly && (
+          <div className="verification-banner">
+            <span className="verification-banner-icon">⚠️</span>
+            <span>
+              Showing {visibleMedicines.length} medicine{visibleMedicines.length === 1 ? '' : 's'} pending your review.
+            </span>
+            <button
+              className="bulk-import-nudge-link"
+              onClick={clearNeedsReviewFilter}
+              style={{ marginLeft: 'auto' }}
+            >
+              Show all medicines
+            </button>
+          </div>
+        )}
 
         {loading ? (
           <div className="skeleton-grid">
@@ -345,22 +723,40 @@ function Medicines() {
               </div>
             ))}
           </div>
-        ) : medicines.length === 0 ? (
+        ) : visibleMedicines.length === 0 ? (
           <div className="empty-state">
-            <p>No medicines added yet.</p>
-            <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
-              <button onClick={() => setShowCatalogueModal(true)} className="btn-secondary">
-                📋 Browse Catalogue
-              </button>
-              <button onClick={openAddModal} className="btn-primary">
-                Add Your First Medicine
-              </button>
-            </div>
+            {needsReviewOnly ? (
+              <>
+                <p>Nothing pending review right now.</p>
+                <button onClick={clearNeedsReviewFilter} className="btn-secondary">Show all medicines</button>
+              </>
+            ) : (
+              <>
+                <p>No medicines added yet.</p>
+                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                  <button onClick={() => setShowCatalogueModal(true)} className="btn-secondary">
+                    📋 Browse Catalogue
+                  </button>
+                  <button onClick={openAddModal} className="btn-primary">
+                    Add Your First Medicine
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         ) : (
           <div className="medicines-grid">
-            {medicines.map((medicine) => (
-              <div key={medicine._id} className="medicine-card">
+            {visibleMedicines.map((medicine) => (
+              <div key={medicine._id} className={`medicine-card${selectMode && selectedIds.has(medicine._id) ? ' medicine-card-selected' : ''}`}>
+                {selectMode && (
+                  <label className="medicine-select-checkbox" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(medicine._id)}
+                      onChange={() => toggleSelected(medicine._id)}
+                    />
+                  </label>
+                )}
                 <div className="medicine-image">
                   <MedicineImage src={getMedicineImage(medicine)} alt={medicine.name} />
                 </div>
@@ -388,16 +784,26 @@ function Medicines() {
                     </div>
                     <div className="detail-item">
                       <span className="label">Stock:</span>
-                      <span
-                        className={`value ${(medicine.stockQuantity ?? 0) <= 2 ? 'low-stock' : ''
-                          }`}
-                      >
-                        {medicine.stockQuantity ?? 0} units
-                        {(medicine.stockQuantity ?? 0) <= 2 &&
-                          (medicine.stockQuantity ?? 0) > 0 &&
-                          ' ⚠ Low Stock'}
-                        {(medicine.stockQuantity ?? 0) === 0 && ' ❌ Out of Stock'}
-                      </span>
+                      {(() => {
+                        // Batch F2 — the clearest combination of this
+                        // medicine's own units, computed fresh every render
+                        // (utils/packLevels.js), never a raw base-unit count.
+                        // reorderThresholdBase (0 = off) is the pharmacist's
+                        // own low-stock line for THIS medicine; a medicine
+                        // that hasn't set one falls back to the old <=2 rule
+                        // so nothing regresses for it.
+                        const stockInBase = medicine.stockInBase ?? medicine.stockQuantity ?? 0;
+                        const threshold = medicine.reorderThresholdBase > 0 ? medicine.reorderThresholdBase : 2;
+                        const isLow = stockInBase > 0 && stockInBase <= threshold;
+                        const isOut = stockInBase === 0;
+                        return (
+                          <span className={`value ${isLow || isOut ? 'low-stock' : ''}`}>
+                            {formatStock(stockInBase, effectivePackLevels(medicine))}
+                            {isLow && ' ⚠ Low Stock'}
+                            {isOut && ' ❌ Out of Stock'}
+                          </span>
+                        );
+                      })()}
                     </div>
                     <div className="detail-item">
                       <span className="label">Expiry:</span>
@@ -440,6 +846,40 @@ function Medicines() {
           </div>
         )}
 
+        {selectMode && selectedIds.size > 0 && (
+          <div className="bulk-select-bar">
+            <span className="bulk-select-bar-text">
+              {selectedIds.size} medicine{selectedIds.size === 1 ? '' : 's'} selected
+            </span>
+            <div className="bulk-select-bar-actions">
+              <button className="btn-secondary" onClick={cancelSelection}>Cancel</button>
+              <button className="btn-danger" onClick={() => setShowBulkDeleteConfirm(true)}>
+                Delete Selected
+              </button>
+            </div>
+          </div>
+        )}
+
+        {showBulkDeleteConfirm && (
+          <div className="salt-confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="bulk-delete-confirm-title">
+            <div className="salt-confirm">
+              <h3 id="bulk-delete-confirm-title">Delete {selectedIds.size} medicine{selectedIds.size === 1 ? '' : 's'}?</h3>
+              <p>
+                This can&apos;t be undone. Any medicine in the selection that has already been sold will be
+                excluded automatically — deleting it would break order history and profit reports.
+              </p>
+              <div className="salt-confirm-actions">
+                <button type="button" className="btn-secondary" onClick={() => setShowBulkDeleteConfirm(false)} disabled={bulkDeleting}>
+                  Cancel
+                </button>
+                <button type="button" className="btn-danger" onClick={confirmBulkDelete} disabled={bulkDeleting}>
+                  {bulkDeleting ? 'Deleting…' : `Delete ${selectedIds.size}`}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Catalogue search + "Add to my inventory" modal (Feature #1) */}
         {showCatalogueModal && (
           <MasterCatalogueModal
@@ -448,6 +888,18 @@ function Medicines() {
               setShowCatalogueModal(false);
               fetchMedicines();
             }}
+          />
+        )}
+
+        {/* Bulk Import (Batch G1) — upload, match, review. Batch G2 will add
+            the actual commit-to-inventory step. */}
+        {showBulkImportModal && (
+          <BulkImportModal
+            onClose={() => { setShowBulkImportModal(false); fetchMedicines(); }}
+            // Commit already shows its own results/undo screen inside the
+            // modal — refresh the list in the background rather than closing
+            // out from under the pharmacist before they've seen it.
+            onCommitted={() => fetchMedicines()}
           />
         )}
 
@@ -472,6 +924,7 @@ function Medicines() {
                       name="name"
                       value={formData.name}
                       onChange={handleInputChange}
+                      onBlur={resolveFromName}
                       required
                       placeholder="Enter medicine name"
                     />
@@ -495,14 +948,86 @@ function Medicines() {
                   </div>
                 </div>
 
+                {/* The active ingredient. It is what links this medicine to
+                    the MedZone salt dictionary — patient information, and the
+                    auto-filled description, both come through it. */}
+                <div className="form-group">
+                  <label htmlFor="genericName">Generic Name (Salt)</label>
+                  <input
+                    type="text"
+                    id="genericName"
+                    name="genericName"
+                    list="salt-name-options"
+                    value={formData.genericName}
+                    onChange={handleInputChange}
+                    onBlur={() => runSaltLookup(formData.genericName, formData.name)}
+                    placeholder="e.g. Paracetamol"
+                    autoComplete="off"
+                  />
+                  <datalist id="salt-name-options">
+                    {saltSuggestions.map((n) => <option key={n} value={n} />)}
+                  </datalist>
+                  {formData.genericName.trim() !== '' && saltLookupDone && (
+                    <span className={`salt-match ${saltInfo ? 'found' : 'missing'}`}>
+                      {saltInfo
+                        ? `✓ Found in the MedZone medicine database — ${saltInfo.saltName}`
+                        : 'Not in the MedZone medicine database yet'}
+                    </span>
+                  )}
+                </div>
+
+                {/* Simplified Add form — the pharmacist picks only the
+                    smallest thing a customer can buy and prices/stocks THAT.
+                    A larger purchase unit (Strip, Box) is configured later,
+                    at Purchase Order time, where the supplier invoice actually
+                    says what one holds — see Purchases.jsx. If this medicine
+                    already has one (preservedLevels), it rides along untouched
+                    in the packLevels this form submits; nothing here can see
+                    or edit it. */}
                 <div className="form-row">
                   <div className="form-group">
-                    <label htmlFor="price">Price (Rs.) *</label>
+                    <label htmlFor="baseUnit">Base Unit *</label>
+                    <select
+                      id="baseUnit"
+                      name="baseUnit"
+                      value={formData.baseUnit}
+                      onChange={handleInputChange}
+                      required
+                    >
+                      <option value="Tablet">Tablet</option>
+                      <option value="Bottle">Bottle</option>
+                      <option value="Ampoule">Ampoule</option>
+                      <option value="Other">Other</option>
+                    </select>
+                    <span className="catalogue-field-hint">
+                      The smallest thing a customer can buy.
+                    </span>
+                  </div>
+
+                  {/* Only shown for "Other" — the real, more specific enum
+                      value, so a capsule or a sachet medicine is never just
+                      labelled the generic "Other" in the database. */}
+                  {formData.baseUnit === 'Other' && (
+                    <div className="form-group">
+                      <label htmlFor="baseUnitOther">Which kind?</label>
+                      <select
+                        id="baseUnitOther"
+                        name="baseUnitOther"
+                        value={formData.baseUnitOther}
+                        onChange={handleInputChange}
+                      >
+                        {OTHER_BASE_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="form-group">
+                    <label htmlFor="basePrice">Price for one {resolvedBaseUnit} (Rs.) *</label>
                     <input
                       type="number"
-                      id="price"
-                      name="price"
-                      value={formData.price}
+                      id="basePrice"
+                      name="basePrice"
+                      value={formData.basePrice}
                       onChange={handleInputChange}
                       onBlur={handlePriceBlur}
                       required
@@ -516,55 +1041,20 @@ function Medicines() {
                         {fieldErrors.price}
                       </span>
                     )}
-                    <span style={{ color: '#6b7280', fontSize: '0.8rem', marginTop: '4px', display: 'block' }}>
-                      Used by the online storefront — unchanged by Loose + Strip below.
-                    </span>
-                  </div>
-
-                  <div className="form-group">
-                    <label htmlFor="unitsPerStrip">Units per Strip *</label>
-                    <input
-                      type="number"
-                      id="unitsPerStrip"
-                      name="unitsPerStrip"
-                      value={formData.unitsPerStrip}
-                      onChange={handleInputChange}
-                      onBlur={handleStockBlur}
-                      required
-                      min="1"
-                      placeholder="1"
-                    />
                   </div>
                 </div>
 
-                {/* Batch A — Loose + Strip. Two tiers only: a whole box is
-                    just N strips, never a separate third tier. */}
                 <div className="form-row">
                   <div className="form-group">
-                    <label htmlFor="stockInStrips">Stock (Strips) *</label>
+                    <label htmlFor="stockQty">Stock Quantity * ({resolvedBaseUnit}s)</label>
                     <input
                       type="number"
-                      id="stockInStrips"
-                      name="stockInStrips"
-                      value={formData.stockInStrips}
+                      id="stockQty"
+                      name="stockQty"
+                      value={formData.stockQty}
                       onChange={handleInputChange}
                       onBlur={handleStockBlur}
                       required
-                      min="0"
-                      placeholder="0"
-                      style={fieldErrors.stock ? { borderColor: '#dc2626' } : undefined}
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label htmlFor="stockLoose">Stock (Loose)</label>
-                    <input
-                      type="number"
-                      id="stockLoose"
-                      name="stockLoose"
-                      value={formData.stockLoose}
-                      onChange={handleInputChange}
-                      onBlur={handleStockBlur}
                       min="0"
                       placeholder="0"
                       style={fieldErrors.stock ? { borderColor: '#dc2626' } : undefined}
@@ -574,63 +1064,13 @@ function Medicines() {
                         {fieldErrors.stock}
                       </span>
                     )}
-                  </div>
-                </div>
-
-                <div className="form-row">
-                  <div className="form-group">
-                    <label htmlFor="stripPrice">Strip Price (Rs.)</label>
-                    <input
-                      type="number"
-                      id="stripPrice"
-                      name="stripPrice"
-                      value={formData.stripPrice}
-                      onChange={handleInputChange}
-                      min="0"
-                      step="0.01"
-                      placeholder={`Defaults to Rs. ${formData.price || '0.00'}`}
-                    />
-                    <span style={{ color: '#6b7280', fontSize: '0.8rem', marginTop: '4px', display: 'block' }}>
-                      Charged at the in-person POS. Leave blank to reuse Price above.
-                    </span>
-                  </div>
-
-                  <div className="form-group">
-                    <label htmlFor="loosePrice">Loose Price (Rs.){formData.sellableLoose ? ' *' : ''}</label>
-                    <input
-                      type="number"
-                      id="loosePrice"
-                      name="loosePrice"
-                      value={formData.loosePrice}
-                      onChange={handleInputChange}
-                      onBlur={handleLoosePriceBlur}
-                      min="0"
-                      step="0.01"
-                      placeholder="0.00"
-                      disabled={!formData.sellableLoose}
-                      style={fieldErrors.loosePrice ? { borderColor: '#dc2626' } : undefined}
-                    />
-                    {fieldErrors.loosePrice && (
-                      <span style={{ color: '#dc2626', fontSize: '0.85rem', marginTop: '4px', display: 'block' }}>
-                        {fieldErrors.loosePrice}
+                    {preservedLevels.length > 0 && (
+                      <span className="catalogue-field-hint">
+                        Also configured to sell as {preservedLevels.map((l) => l.unitName).join(', ')} —
+                        set on a Purchase Order, unaffected by this form.
                       </span>
                     )}
                   </div>
-                </div>
-
-                <div className="toggle-card-row">
-                  <label
-                    className={`toggle-card toggle-card-rx ${formData.sellableLoose ? 'checked' : ''}`}
-                  >
-                    <input
-                      type="checkbox"
-                      name="sellableLoose"
-                      checked={formData.sellableLoose}
-                      onChange={handleInputChange}
-                    />
-                    <span className="toggle-card-icon" aria-hidden="true">💊</span>
-                    <span className="toggle-card-label">Sellable Loose</span>
-                  </label>
                 </div>
 
                 <div className="form-row">
@@ -708,7 +1148,50 @@ function Medicines() {
                     rows="3"
                     placeholder="Enter medicine description (optional)"
                   />
+                  {autoFilledDescription !== ''
+                    && formData.description.trim() === autoFilledDescription.trim() && (
+                    <span className="salt-autofill-note">
+                      Auto-filled from the MedZone medicine database. You'll be asked to confirm it on save.
+                    </span>
+                  )}
                 </div>
+
+                {/* Reference only — not saved from here and not editable. It
+                    shows what customers will see on this medicine's page. */}
+                {saltInfo && (
+                  <div className="salt-reference" aria-label="MedZone medicine database reference">
+                    <div className="salt-reference-head">
+                      <span>MedZone medicine database</span>
+                      <span className="salt-reference-salt">
+                        {saltInfo.saltName}{saltInfo.drugClass ? ` · ${saltInfo.drugClass}` : ''}
+                      </span>
+                    </div>
+                    {saltInfo.uses.length > 0 && (
+                      <div className="salt-reference-block">
+                        <h4>Uses</h4>
+                        <ul>{saltInfo.uses.map((u) => <li key={u}>{u}</li>)}</ul>
+                      </div>
+                    )}
+                    {saltInfo.sideEffects.length > 0 && (
+                      <div className="salt-reference-block">
+                        <h4>Side effects</h4>
+                        <ul>{saltInfo.sideEffects.map((u) => <li key={u}>{u}</li>)}</ul>
+                      </div>
+                    )}
+                    {saltInfo.pregnancyWarning && (
+                      <div className="salt-reference-block">
+                        <h4>Pregnancy</h4>
+                        <p>{saltInfo.pregnancyWarning}</p>
+                      </div>
+                    )}
+                    {saltInfo.warnings.length > 0 && (
+                      <div className="salt-reference-block">
+                        <h4>Warnings</h4>
+                        <ul>{saltInfo.warnings.map((u) => <li key={u}>{u}</li>)}</ul>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="toggle-card-row">
                   <label
@@ -722,6 +1205,23 @@ function Medicines() {
                     />
                     <span className="toggle-card-icon" aria-hidden="true">🅁</span>
                     <span className="toggle-card-label">Prescription Required</span>
+                  </label>
+
+                  {/* The manual form never exposed this before — Add from
+                      Catalogue already did. Closing that gap here so a
+                      manually-added controlled drug can be flagged at
+                      creation instead of needing a separate edit. */}
+                  <label
+                    className={`toggle-card toggle-card-emergency ${formData.isControlledDrug ? 'checked' : ''}`}
+                  >
+                    <input
+                      type="checkbox"
+                      name="isControlledDrug"
+                      checked={formData.isControlledDrug}
+                      onChange={handleInputChange}
+                    />
+                    <span className="toggle-card-icon" aria-hidden="true">🔒</span>
+                    <span className="toggle-card-label">Controlled Drug</span>
                   </label>
 
                   <label
@@ -747,6 +1247,35 @@ function Medicines() {
                   </button>
                 </div>
               </form>
+
+              {showAutofillConfirm && (
+                <div className="salt-confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="salt-confirm-title">
+                  <div className="salt-confirm">
+                    <h3 id="salt-confirm-title">Confirm description</h3>
+                    <p>
+                      This description was auto-filled from the MedZone medicine database. Confirm and save?
+                    </p>
+                    <div className="salt-confirm-actions">
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => setShowAutofillConfirm(false)}
+                        disabled={saving}
+                      >
+                        No
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        onClick={() => handleSubmit(null, true)}
+                        disabled={saving}
+                      >
+                        {saving ? 'Saving…' : 'Yes'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

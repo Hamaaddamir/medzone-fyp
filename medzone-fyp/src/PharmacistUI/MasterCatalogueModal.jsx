@@ -3,23 +3,56 @@ import masterMedicineService from '../services/masterMedicine.service';
 import medicineService from '../services/medicine.service';
 import { MEDICINE_CATEGORIES, CATALOGUE_CATEGORIES, DOSAGE_FORMS, mapToMedicineCategory } from '../utils/medicineCategoryMap';
 import { getMedicineImage } from '../utils/getMedicineImage';
+import saltInfoService from '../services/saltInfo.service';
 import './MasterCatalogueModal.css';
 
 const PAGE_SIZE = 25;
-const SEARCH_DEBOUNCE_MS = 350;
 
-// True when the catalogue couldn't confirm the pack structure, or the number
-// on file is nonsensical (there is one real row with unitsPerStrip: 0) — the
-// same guard the backend applies, mirrored here so the form knows to leave
-// the field blank instead of prefilling a guess.
-const isPackagingUnreliable = (master) =>
-  master.packagingConfident === false || !(master.unitsPerStrip >= 1);
+// Batch F1 — the same mapping as backend/utils/baseUnits.js, so a catalogue
+// row suggests the same base unit here as the server would derive for it.
+// Mirrored rather than imported because the backend is not bundled with the
+// frontend; the two are small, fixed lists read off the same dataset.
+//
+// Simplified 4-option selector, same as the manual Add form: "Other" reveals
+// the real enum value, so a catalogue row suggesting Capsule/Sachet/Vial/Tube
+// still ends up precisely tagged rather than flattened to a generic "Other".
+const PRIMARY_BASE_UNITS = ['Tablet', 'Bottle', 'Ampoule'];
+const OTHER_BASE_UNITS = ['Capsule', 'Sachet', 'Vial', 'Tube', 'Unit'];
+const DOSAGE_FORM_TO_BASE_UNIT = {
+  Tablet: 'Tablet',
+  Capsule: 'Capsule',
+  Syrup: 'Bottle',
+  Drops: 'Bottle',
+  Topical: 'Tube',
+  Sachet: 'Sachet',
+  Inhalation: 'Unit',
+  Suppository: 'Unit',
+};
+
+// Injections split on the pack size text: "10 Ampx1ml" vs "5 Vial".
+const baseUnitFor = (master) => {
+  const form = String(master?.dosageForm || '').trim();
+  if (form === 'Injection') {
+    const size = String(master?.packSize || '').toLowerCase();
+    if (/\bamp/.test(size)) return 'Ampoule';
+    if (/\bpfs\b|pre.?fill|syringe/.test(size)) return 'Unit';
+    return 'Vial';
+  }
+  return DOSAGE_FORM_TO_BASE_UNIT[form] || 'Unit';
+};
+const SEARCH_DEBOUNCE_MS = 350;
 
 const emptyConfirmForm = () => ({
   genericName: '',
+  // Suggested from the catalogue row, editable before saving. A larger
+  // purchase unit (Strip, Box) is no longer configured here at all — that
+  // belongs to the Purchase Order screen, where the pharmacist actually has
+  // a supplier invoice in hand. See Medicines.jsx's Add form for the same
+  // simplification.
+  baseUnit: 'Tablet',
+  baseUnitOther: 'Capsule',
   category: '',
   prescriptionRequired: false,
-  unitsPerStrip: '',
   price: '',
   stockQuantity: '',
   expiryDate: '',
@@ -28,6 +61,10 @@ const emptyConfirmForm = () => ({
   isControlledDrug: false,
   isEmergency: false,
   description: '',
+  // Facts about THIS pharmacy's own copy, which the shared catalogue cannot
+  // know. Present here so adding from the catalogue gives the same level of
+  // detail as adding by hand.
+  rackLocation: '',
 });
 
 /**
@@ -61,6 +98,15 @@ function MasterCatalogueModal({ onClose, onAdded }) {
   const [confirmError, setConfirmError] = useState('');
   const [conflict, setConflict] = useState(null);
   const [saving, setSaving] = useState(false);
+  // Optional photo of the pharmacy's own pack, same as the manual form.
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState('');
+  // Exactly what the salt dictionary filled in, so the confirm popup only
+  // fires on text this form wrote — never on wording the pharmacist typed.
+  const [autoFilledDescription, setAutoFilledDescription] = useState('');
+  const [showAutofillConfirm, setShowAutofillConfirm] = useState(false);
+  // Guards a slower lookup landing after a later one.
+  const lookupSeq = useRef(0);
 
   // Debounce the free-text query only — filter dropdowns apply immediately.
   useEffect(() => {
@@ -121,21 +167,54 @@ function MasterCatalogueModal({ onClose, onAdded }) {
 
   // ── Selecting a row opens the confirm form, prefilled per §5 ─────────────
   const openConfirm = (master) => {
-    const packagingUnreliable = isPackagingUnreliable(master);
     setSelectedMaster(master);
     setFieldErrors({});
     setConfirmError('');
     setConflict(null);
+    setImageFile(null);
+    setImagePreview('');
+    // The catalogue's suggested base unit may be outside the simplified
+    // 4-option list (Capsule/Sachet/Vial/Tube/Unit) — opens as "Other" with
+    // the real value preselected, same precision as before this pass.
+    const suggestedBaseUnit = baseUnitFor(master);
+    const isPrimary = PRIMARY_BASE_UNITS.includes(suggestedBaseUnit);
     setConfirmForm({
       ...emptyConfirmForm(),
       genericName: master.needsReview ? '' : (master.genericName || ''),
       category: master.needsReview ? mapToMedicineCategory(master.category) : '',
       prescriptionRequired: !!master.prescriptionRequired,
-      unitsPerStrip: packagingUnreliable ? '' : String(master.unitsPerStrip),
       // priceSuspect: leave blank and require entry, per §5.
       price: master.priceSuspect ? '' : String(master.pricePerUnit ?? ''),
       isControlledDrug: !!master.isControlledDrug,
+      baseUnit: isPrimary ? suggestedBaseUnit : 'Other',
+      baseUnitOther: isPrimary ? 'Capsule' : suggestedBaseUnit,
     });
+    setAutoFilledDescription('');
+    setShowAutofillConfirm(false);
+    // The catalogue already knows the salt, so the description can be filled
+    // before the pharmacist reaches it. This form used to skip the lookup
+    // entirely, which is why catalogue-added medicines never got patient
+    // information -- a row could arrive with a perfectly good generic name and
+    // still show nothing on the storefront.
+    const generic = master.needsReview ? '' : (master.genericName || '');
+    if (generic) runSaltLookup(generic, master.name);
+  };
+
+  const runSaltLookup = async (genericName, medicineName) => {
+    const seq = ++lookupSeq.current;
+    try {
+      const res = await saltInfoService.lookup(genericName, medicineName || '');
+      if (seq !== lookupSeq.current) return;
+      const description = res?.data?.description;
+      if (!description) return;
+      // Same guard the manual form uses: only ever fills an EMPTY field.
+      setConfirmForm((prev) => (
+        prev.description.trim() === '' ? { ...prev, description } : prev
+      ));
+      setAutoFilledDescription(description);
+    } catch {
+      // No information for this salt is an answer, not an error.
+    }
   };
 
   const backToSearch = () => {
@@ -150,6 +229,12 @@ function MasterCatalogueModal({ onClose, onAdded }) {
     if (fieldErrors[name]) setFieldErrors((prev) => ({ ...prev, [name]: '' }));
   };
 
+  const handleImageChange = (e) => {
+    const file = e.target.files?.[0];
+    setImageFile(file || null);
+    setImagePreview(file ? URL.createObjectURL(file) : '');
+  };
+
   const setRxRequired = (value) => {
     setConfirmForm((prev) => ({ ...prev, prescriptionRequired: value }));
     if (fieldErrors.prescriptionRequired) setFieldErrors((prev) => ({ ...prev, prescriptionRequired: '' }));
@@ -159,7 +244,6 @@ function MasterCatalogueModal({ onClose, onAdded }) {
   // the backend re-checks all of this independently and remains the authority.
   const validate = () => {
     const errors = {};
-    const packagingUnreliable = isPackagingUnreliable(selectedMaster);
 
     if (selectedMaster.needsReview) {
       if (!confirmForm.genericName.trim()) errors.genericName = 'Please confirm the generic name.';
@@ -168,13 +252,6 @@ function MasterCatalogueModal({ onClose, onAdded }) {
       }
       // prescriptionRequired always holds a defined boolean once the toggle
       // has rendered, so there is nothing to validate beyond that.
-    }
-
-    if (packagingUnreliable) {
-      const units = Number(confirmForm.unitsPerStrip);
-      if (!Number.isInteger(units) || units < 1) {
-        errors.unitsPerStrip = 'Enter a valid units-per-strip (whole number, at least 1).';
-      }
     }
 
     const price = Number(confirmForm.price);
@@ -192,8 +269,9 @@ function MasterCatalogueModal({ onClose, onAdded }) {
     return errors;
   };
 
-  const handleConfirmSubmit = async (e) => {
-    e.preventDefault();
+  // `confirmedAutofill` is true only when called from the confirmation popup.
+  const handleConfirmSubmit = async (e, confirmedAutofill = false) => {
+    e?.preventDefault?.();
     if (saving) return;
     setConfirmError('');
     setConflict(null);
@@ -201,6 +279,17 @@ function MasterCatalogueModal({ onClose, onAdded }) {
     const errors = validate();
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
+
+    // Saving an auto-filled description unchanged is a claim that the wording
+    // is right for this medicine, so it is confirmed explicitly first. Same
+    // contract, and the same popup wording, as the manual form.
+    const keptAutofill = autoFilledDescription !== ''
+      && confirmForm.description.trim() === autoFilledDescription.trim();
+    if (keptAutofill && !confirmedAutofill) {
+      setShowAutofillConfirm(true);
+      return;
+    }
+    setShowAutofillConfirm(false);
 
     setSaving(true);
     try {
@@ -214,15 +303,45 @@ function MasterCatalogueModal({ onClose, onAdded }) {
       };
       if (confirmForm.batchNumber.trim()) payload.batchNumber = confirmForm.batchNumber.trim();
       if (confirmForm.description.trim()) payload.description = confirmForm.description.trim();
+      if (confirmForm.rackLocation.trim()) payload.rackLocation = confirmForm.rackLocation.trim();
       if (confirmForm.purchaseCost !== '') payload.purchaseCost = Number(confirmForm.purchaseCost);
-      if (confirmForm.unitsPerStrip !== '') payload.unitsPerStrip = Number(confirmForm.unitsPerStrip);
       if (selectedMaster.needsReview) {
         payload.genericName = confirmForm.genericName.trim();
         payload.category = confirmForm.category;
-        payload.prescriptionRequired = confirmForm.prescriptionRequired;
+      }
+      // Sent for every row, not just a needsReview one: the catalogue value is
+      // a prefill the pharmacist may correct from the pack in their hand.
+      payload.prescriptionRequired = confirmForm.prescriptionRequired;
+      // Only a confirmed auto-fill counts as verified; anything the
+      // pharmacist wrote themselves does not.
+      payload.infoVerified = confirmedAutofill && keptAutofill;
+
+      // Simplified Add-from-Catalogue — a single price for a single unit,
+      // sent explicitly as packLevels (rather than left to the backend's own
+      // legacy-fallback synthesis) so this never silently ends up with a
+      // second, catalogue-guessed Strip level the pharmacist never saw. A
+      // larger purchase unit is configured later, on a Purchase Order.
+      const resolvedBaseUnit = confirmForm.baseUnit === 'Other' ? confirmForm.baseUnitOther : confirmForm.baseUnit;
+      payload.baseUnit = resolvedBaseUnit;
+      payload.packLevels = [{
+        unitName: resolvedBaseUnit,
+        factorFromBase: 1,
+        price: Number(confirmForm.price) || 0,
+        isPurchaseUnit: false,
+        isSellingUnit: true,
+      }];
+
+      // Only becomes multipart when there is actually a file to carry, so the
+      // ordinary no-photo path stays the plain JSON request it always was.
+      let request = payload;
+      if (imageFile) {
+        const form = new FormData();
+        Object.entries(payload).forEach(([key, value]) => form.append(key, value));
+        form.append('image', imageFile);
+        request = form;
       }
 
-      const result = await medicineService.addFromMaster(payload);
+      const result = await medicineService.addFromMaster(request);
       onAdded?.(result.data);
       onClose();
     } catch (err) {
@@ -238,8 +357,6 @@ function MasterCatalogueModal({ onClose, onAdded }) {
       setSaving(false);
     }
   };
-
-  const packagingUnreliable = selectedMaster ? isPackagingUnreliable(selectedMaster) : false;
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -379,6 +496,11 @@ function MasterCatalogueModal({ onClose, onAdded }) {
                 {[selectedMaster.manufacturer, selectedMaster.strength, selectedMaster.packSize, selectedMaster.dosageForm]
                   .filter(Boolean).join(' · ')}
               </div>
+              {selectedMaster.strengthAmbiguous && (
+                <span className="catalogue-field-hint">
+                  Strength not listed in the catalogue — confirm it from the pack.
+                </span>
+              )}
             </div>
 
             {conflict && (
@@ -428,32 +550,86 @@ function MasterCatalogueModal({ onClose, onAdded }) {
                     {fieldErrors.category && <span className="catalogue-field-error">{fieldErrors.category}</span>}
                   </div>
                 </div>
-
-                <div className="form-group">
-                  <label>Prescription Required? *</label>
-                  <div className="catalogue-rx-toggle">
-                    <button
-                      type="button"
-                      className={`catalogue-rx-option ${confirmForm.prescriptionRequired ? 'active' : ''}`}
-                      onClick={() => setRxRequired(true)}
-                    >
-                      Yes
-                    </button>
-                    <button
-                      type="button"
-                      className={`catalogue-rx-option ${!confirmForm.prescriptionRequired ? 'active' : ''}`}
-                      onClick={() => setRxRequired(false)}
-                    >
-                      No
-                    </button>
-                  </div>
-                </div>
               </>
             )}
 
+            {/* Outside the needsReview block: every catalogue row prefills this
+                from its own flag, and the pharmacist holding the pack can
+                correct it. A needsReview row additionally REQUIRES it, which is
+                why the asterisk is conditional. */}
+            <div className="form-group">
+              <label>
+                Prescription Required?{selectedMaster.needsReview ? ' *' : ''}
+              </label>
+              <div className="catalogue-rx-toggle">
+                <button
+                  type="button"
+                  className={`catalogue-rx-option ${confirmForm.prescriptionRequired ? 'active' : ''}`}
+                  onClick={() => setRxRequired(true)}
+                >
+                  Yes
+                </button>
+                <button
+                  type="button"
+                  className={`catalogue-rx-option ${!confirmForm.prescriptionRequired ? 'active' : ''}`}
+                  onClick={() => setRxRequired(false)}
+                >
+                  No
+                </button>
+              </div>
+              {!selectedMaster.needsReview && (
+                <span className="catalogue-field-hint">
+                  Prefilled from the catalogue — change it if the pack says otherwise.
+                </span>
+              )}
+            </div>
+
             <div className="form-row">
+              {/* Suggested from the catalogue row, not locked. A larger
+                  purchase unit (Strip, Box) is configured later, at Purchase
+                  Order time — see Purchases.jsx. */}
+              <div className="form-row">
+                <div className="form-group">
+                  <label htmlFor="baseUnit">Base Unit *</label>
+                  <select
+                    id="baseUnit"
+                    name="baseUnit"
+                    value={confirmForm.baseUnit}
+                    onChange={handleConfirmChange}
+                  >
+                    <option value="Tablet">Tablet</option>
+                    <option value="Bottle">Bottle</option>
+                    <option value="Ampoule">Ampoule</option>
+                    <option value="Other">Other</option>
+                  </select>
+                  <span className="catalogue-field-hint">
+                    Suggested from the catalogue&apos;s dosage form
+                    {selectedMaster.dosageForm ? ` (${selectedMaster.dosageForm})` : ''}.
+                  </span>
+                </div>
+
+                {/* Only shown for "Other" — the real, more specific enum
+                    value, so a capsule or a sachet medicine is never just
+                    labelled the generic "Other" in the database. */}
+                {confirmForm.baseUnit === 'Other' && (
+                  <div className="form-group">
+                    <label htmlFor="baseUnitOther">Which kind?</label>
+                    <select
+                      id="baseUnitOther"
+                      name="baseUnitOther"
+                      value={confirmForm.baseUnitOther}
+                      onChange={handleConfirmChange}
+                    >
+                      {OTHER_BASE_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                    </select>
+                  </div>
+                )}
+              </div>
+
               <div className="form-group">
-                <label htmlFor="price">Selling Price (Rs./unit) *</label>
+                <label htmlFor="price">
+                  Price for one {confirmForm.baseUnit === 'Other' ? confirmForm.baseUnitOther : confirmForm.baseUnit} (Rs.) *
+                </label>
                 <input
                   type="number"
                   id="price"
@@ -488,26 +664,6 @@ function MasterCatalogueModal({ onClose, onAdded }) {
             </div>
 
             <div className="form-row">
-              <div className="form-group">
-                <label htmlFor="unitsPerStrip">
-                  Units per Strip {packagingUnreliable ? '*' : ''}
-                </label>
-                <input
-                  type="number"
-                  id="unitsPerStrip"
-                  name="unitsPerStrip"
-                  value={confirmForm.unitsPerStrip}
-                  onChange={handleConfirmChange}
-                  min="1"
-                  placeholder={packagingUnreliable ? 'Packaging unconfirmed — enter manually' : ''}
-                  style={fieldErrors.unitsPerStrip ? { borderColor: '#dc2626' } : undefined}
-                />
-                {packagingUnreliable && !fieldErrors.unitsPerStrip && (
-                  <span className="catalogue-field-hint">This catalogue's packaging couldn't be confirmed — please enter it yourself.</span>
-                )}
-                {fieldErrors.unitsPerStrip && <span className="catalogue-field-error">{fieldErrors.unitsPerStrip}</span>}
-              </div>
-
               <div className="form-group">
                 <label htmlFor="expiryDate">Expiry Date *</label>
                 <input
@@ -562,6 +718,42 @@ function MasterCatalogueModal({ onClose, onAdded }) {
               />
             </div>
 
+            <div className="form-group">
+              <label htmlFor="rackLocation">Rack / Shelf Location</label>
+              <input
+                type="text"
+                id="rackLocation"
+                name="rackLocation"
+                value={confirmForm.rackLocation}
+                onChange={handleConfirmChange}
+                placeholder="e.g. Rack B-3"
+                maxLength={60}
+              />
+              <span className="catalogue-field-hint">
+                Shown at the till so staff can find it on the shelf.
+              </span>
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="catalogueImage">Medicine Image</label>
+              <input
+                type="file"
+                id="catalogueImage"
+                accept="image/*"
+                onChange={handleImageChange}
+              />
+              {imagePreview && (
+                <img
+                  src={imagePreview}
+                  alt="Selected medicine"
+                  className="catalogue-image-preview"
+                />
+              )}
+              <span className="catalogue-field-hint">
+                Optional — a photo of your own pack.
+              </span>
+            </div>
+
             <div className="toggle-card-row">
               <label className={`toggle-card toggle-card-emergency ${confirmForm.isControlledDrug ? 'checked' : ''}`}>
                 <input
@@ -594,6 +786,35 @@ function MasterCatalogueModal({ onClose, onAdded }) {
                 {saving ? 'Adding…' : 'Add to My Inventory'}
               </button>
             </div>
+
+            {showAutofillConfirm && (
+              <div className="salt-confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="catalogue-salt-confirm-title">
+                <div className="salt-confirm">
+                  <h3 id="catalogue-salt-confirm-title">Confirm description</h3>
+                  <p>
+                    This description was auto-filled from the MedZone medicine database. Confirm and save?
+                  </p>
+                  <div className="salt-confirm-actions">
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => setShowAutofillConfirm(false)}
+                      disabled={saving}
+                    >
+                      No
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      onClick={() => handleConfirmSubmit(null, true)}
+                      disabled={saving}
+                    >
+                      {saving ? 'Saving…' : 'Yes, confirm'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </form>
         )}
       </div>

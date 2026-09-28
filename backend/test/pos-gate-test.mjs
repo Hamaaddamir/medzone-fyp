@@ -65,17 +65,21 @@ expiry.setFullYear(expiry.getFullYear() + 2);
 
 // Two medicines, so a wrong pick can be built: right item wrong count, and
 // right count wrong item.
+// Batch F1 — a NEW medicine must declare a base unit (Medicine.js's
+// pre('validate') hook). 'Unit' matches what effectivePackLevels() would
+// synthesise for one of these anyway (no dosageForm set), so the cart()
+// helper's own 'Unit' selling level lines up with the real record.
 const panadol = await Medicine.create({
     name: 'POS Panadol', price: 200, stockQuantity: 500, category: 'Other',
-    expiryDate: expiry, pharmacistId: manager._id,
+    expiryDate: expiry, pharmacistId: manager._id, baseUnit: 'Unit',
 });
 const immodium = await Medicine.create({
     name: 'POS Immodium', price: 150, stockQuantity: 500, category: 'Other',
-    expiryDate: expiry, pharmacistId: manager._id,
+    expiryDate: expiry, pharmacistId: manager._id, baseUnit: 'Unit',
 });
 const amoxyl = await Medicine.create({
     name: 'POS Amoxyl', price: 300, stockQuantity: 500, category: 'Antibiotics',
-    expiryDate: expiry, pharmacistId: manager._id,
+    expiryDate: expiry, pharmacistId: manager._id, baseUnit: 'Unit',
 });
 
 const login = async (email) => {
@@ -119,7 +123,14 @@ const makeAssignedOrder = async (status, orderType = 'online', items = null) => 
     items: items || ORDER_ITEMS(),
 });
 
-const cart = (...pairs) => pairs.map(([med, qty]) => ({ medicineId: String(med._id), quantity: qty }));
+// Batch F2/F3 — the sale endpoint now takes a unit off the medicine's own
+// packLevels. None of these fixtures set unitsPerStrip/baseUnit, so
+// effectivePackLevels() synthesises a single base level named 'Unit' at
+// factorFromBase 1 — quantity in that unit IS base units, so this stays a
+// 1:1 stand-in for the old flat { medicineId, quantity }.
+const cart = (...pairs) => pairs.map(([med, qty]) => ({
+    medicineId: String(med._id), units: [{ unitName: 'Unit', quantity: qty }],
+}));
 
 const sell = (items = cart([panadol, 1])) =>
     call(asCashier, 'POST', '/cashier/sale', { items, paymentMethod: 'cash' });

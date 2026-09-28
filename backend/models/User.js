@@ -155,6 +155,15 @@ const userSchema = new mongoose.Schema(
             type: String,
             default: '',
         },
+        // ─── Bulk Import (Batch G2) ──────────────────────────────────────────
+        // The "Starting fresh? Import your inventory" banner on Medicines.jsx
+        // is one-time-dismissible, not conditional on medicine count alone —
+        // a pharmacist who dismisses it while still under 5 medicines must
+        // not see it come back on their next visit.
+        importNudgeDismissed: {
+            type: Boolean,
+            default: false,
+        },
         resubmitRequestedAt: {
             type: Date,
         },

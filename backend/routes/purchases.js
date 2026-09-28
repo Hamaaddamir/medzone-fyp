@@ -9,6 +9,7 @@ import Medicine from '../models/Medicine.js';
 import { protect, authorize, checkApproval } from '../middleware/auth.js';
 import { requireSubscription } from '../middleware/subscriptionGate.js';
 import { asString } from '../utils/sanitize.js';
+import { effectivePackLevels, syncBaseStockFromLegacy } from '../utils/baseUnits.js';
 
 const router = express.Router();
 
@@ -341,17 +342,82 @@ router.post('/purchase-orders', requireSubscription, async (req, res) => {
 
             // A line may name a medicine that isn't stocked yet, but if it DOES
             // claim one, that medicine must genuinely belong to this pharmacy.
+            //
+            // ─── Batch F2 — which unit this line is raised in ────────────────
+            // Snapshotted onto the line now, at the same moment the medicine
+            // link is validated: see PurchaseOrderItem.unit/factorFromBase.
             let medicineId = null;
+            let unit = asString(raw.unit)?.trim() || 'Strip';
+            let factorFromBase = toInt(raw.factorFromBase, 1) || 1;
+            // Set only when this line introduces a unit its medicine has
+            // never been ordered in before — queued here, written to
+            // Medicine.packLevels inside the transaction below, once every
+            // line has passed validation.
+            let newPackLevel = null;
             if (raw.medicineId) {
                 if (!isObjectId(raw.medicineId)) {
                     return res.status(400).json({ success: false, message: `${medicineName}: invalid medicine reference` });
                 }
-                const owned = await Medicine.exists({ _id: raw.medicineId, pharmacistId: req.user.id });
+                const owned = await Medicine.findOne({ _id: raw.medicineId, pharmacistId: req.user.id })
+                    .select('packLevels baseUnit dosageForm packSize unitsPerStrip price stripPrice loosePrice');
                 if (!owned) {
                     return res.status(404).json({ success: false, message: `${medicineName}: medicine not found in your inventory` });
                 }
                 medicineId = raw.medicineId;
+
+                // Linked to real inventory. A unit already on this medicine's
+                // own packLevels is used exactly as stored — factorFromBase
+                // and its selling price are NOT retaken from this request, so
+                // a supplier-cost screen can never silently overwrite what
+                // customers are charged.
+                const levels = effectivePackLevels(owned);
+                const existingLevel = levels.find((l) => l.unitName === unit);
+                if (existingLevel) {
+                    unit = existingLevel.unitName;
+                    factorFromBase = existingLevel.factorFromBase;
+                } else if (asString(raw.unit)) {
+                    // A genuinely new unit for this medicine — "+ Add a new
+                    // unit" on the PO screen. The pharmacist has the supplier
+                    // invoice's conversion factor in hand right now, which is
+                    // exactly why this is asked here rather than at Add
+                    // Medicine time. The SELLING price is asked separately
+                    // (sellPrice) — a PO only ever tells us what the pharmacy
+                    // pays, never what it charges its own customers.
+                    factorFromBase = toInt(raw.factorFromBase, null);
+                    if (factorFromBase === null || factorFromBase < 1) {
+                        return res.status(400).json({
+                            success: false,
+                            message: `${medicineName}: enter how many ${owned.baseUnit || 'base units'} make up one ${unit}`,
+                        });
+                    }
+                    const sellPrice = toMoney(raw.sellPrice, null);
+                    if (sellPrice === null || sellPrice <= 0) {
+                        return res.status(400).json({
+                            success: false,
+                            message: `${medicineName}: enter what you charge customers for one ${unit}`,
+                        });
+                    }
+                    newPackLevel = {
+                        unitName: unit,
+                        factorFromBase,
+                        price: sellPrice,
+                        isPurchaseUnit: true,
+                        isSellingUnit: true,
+                    };
+                } else {
+                    // No unit named at all: default to the level marked for
+                    // purchasing, or the medicine's own base level.
+                    const level = levels.find((l) => l.isPurchaseUnit) || levels[0];
+                    unit = level.unitName;
+                    factorFromBase = level.factorFromBase;
+                }
             }
+            // Unlinked (not yet in inventory): the manager names the unit and
+            // its factor by hand — there is no catalogue data yet to check it
+            // against. Defaults to 'Strip'/1, i.e. "the unit and the base unit
+            // are the same", which is exactly true until this line is linked
+            // to a real medicine on receipt and the medicine's own catalogue
+            // data takes over.
 
             normalized.push({
                 medicineId,
@@ -361,6 +427,9 @@ router.post('/purchase-orders', requireSubscription, async (req, res) => {
                 unitCost,
                 discountPercent,
                 freightCost,
+                unit,
+                factorFromBase,
+                newPackLevel,
             });
         }
 
@@ -397,6 +466,36 @@ router.post('/purchase-orders', requireSubscription, async (req, res) => {
                 normalized.map((i) => ({ ...i, purchaseOrderId: order._id })),
                 { session, ordered: true }
             );
+
+            // ─── Write the new unit back onto the medicine's own packLevels ──
+            // Only for a line that introduced one (newPackLevel set above).
+            // Loaded and saved as a real document rather than an updateOne —
+            // Medicine's anchor-rule validation (exactly one level at
+            // factorFromBase 1, strictly increasing, no repeated names) is a
+            // pre('validate') document hook and does not run on a query-level
+            // update, so this is the only way it's actually enforced here.
+            // Grouped by medicine first: two lines on the same PO introducing
+            // the same new unit for the same medicine must not push it twice.
+            const newLevelsByMedicine = new Map();
+            for (const item of normalized) {
+                if (!item.newPackLevel) continue;
+                const key = String(item.medicineId);
+                if (!newLevelsByMedicine.has(key)) newLevelsByMedicine.set(key, []);
+                const existing = newLevelsByMedicine.get(key);
+                if (!existing.some((l) => l.unitName === item.newPackLevel.unitName)) {
+                    existing.push(item.newPackLevel);
+                }
+            }
+            for (const [medicineId, levelsToAdd] of newLevelsByMedicine) {
+                const med = await Medicine.findOne({ _id: medicineId, pharmacistId: req.user.id }).session(session);
+                if (!med) continue; // validated above; only unreachable if deleted mid-request
+                for (const level of levelsToAdd) {
+                    if (med.packLevels.some((l) => l.unitName === level.unitName)) continue;
+                    med.packLevels.push(level);
+                }
+                med.packLevels.sort((a, b) => a.factorFromBase - b.factorFromBase);
+                await med.save({ session });
+            }
 
             created = order;
         });
@@ -521,6 +620,24 @@ router.put('/purchase-orders/:id/receive', requireSubscription, async (req, res)
                 return res.status(400).json({ success: false, message: `${poItem.medicineName}: a batch number is required for the stock received` });
             }
 
+            // ─── Batch F2 — this line's own unit converts to base units ──────
+            // quantityReceived above stays in the PO line's own unit (a Box, a
+            // Strip — whatever the invoice said and PurchaseOrderItem.unit
+            // snapshotted). What actually lands on MedicineBatch and on
+            // Medicine.stockInBase is that quantity times the line's own
+            // factorFromBase. The landed-cost formula stays in the PO's unit
+            // terms (a Box genuinely costs unitCost per Box) and is divided
+            // down to a per-base-unit figure only at the very end, since that
+            // is the unit MedicineBatch.landedCostPerUnit and Batch B2's
+            // profit analytics both expect.
+            const factorFromBase = Math.max(1, Number(poItem.factorFromBase) || 1);
+            const landedCostPerPoUnit = calcLandedCost(
+                poItem.unitCost,
+                poItem.discountPercent,
+                poItem.freightCost,
+                quantityReceived
+            );
+
             planned.push({
                 poItem,
                 medicineId,
@@ -528,14 +645,11 @@ router.put('/purchase-orders/:id/receive', requireSubscription, async (req, res)
                 // line, so the update below writes medicineId just once.
                 linkingNow: !poItem.medicineId,
                 quantityReceived,
+                receivedBaseUnits: quantityReceived * factorFromBase,
                 batchNumber,
                 expiryDate,
-                landedCostPerUnit: calcLandedCost(
-                    poItem.unitCost,
-                    poItem.discountPercent,
-                    poItem.freightCost,
-                    quantityReceived
-                ),
+                landedCostPerPoUnit,
+                landedCostPerBaseUnit: landedCostPerPoUnit / factorFromBase,
             });
         }
 
@@ -548,7 +662,7 @@ router.put('/purchase-orders/:id/receive', requireSubscription, async (req, res)
         // medicine can be deleted between raising an order and receiving it.
         const medicineIds = [...new Set(planned.map((p) => String(p.medicineId)))];
         const medicines = await Medicine.find({ _id: { $in: medicineIds }, pharmacistId: req.user.id })
-            .select('_id name unitsPerStrip');
+            .select('_id name unitsPerStrip stockInBase stockInStrips stockLoose stockQuantity');
         const medById = new Map(medicines.map((m) => [m._id.toString(), m]));
         const missing = planned.find((p) => !medById.has(String(p.medicineId)));
         if (missing) {
@@ -572,23 +686,40 @@ router.put('/purchase-orders/:id/receive', requireSubscription, async (req, res)
         await session.withTransaction(async () => {
             let balanceDelta = 0;
 
-            for (const p of planned) {
-                const { poItem, medicineId, linkingNow, quantityReceived, batchNumber, expiryDate, landedCostPerUnit } = p;
+            // Backfills stockInBase for any medicine in this receipt whose
+            // legacy strip/loose fields have drifted from it — chiefly one F1
+            // could not derive a base unit for (Suprax). See baseUnits.js.
+            // Cheap and idempotent; a medicine already in sync costs one
+            // no-op query.
+            await syncBaseStockFromLegacy(Medicine, medicineIds, session);
 
-                // (c) The lot itself — the permanent cost and expiry record.
+            for (const p of planned) {
+                const {
+                    poItem, medicineId, linkingNow, quantityReceived, receivedBaseUnits,
+                    batchNumber, expiryDate, landedCostPerPoUnit, landedCostPerBaseUnit,
+                } = p;
+
+                // (c) The lot itself — the permanent cost and expiry record,
+                // in base units. `baseUnitsConverted: true` because this row
+                // is created in base units directly — see the note on the
+                // field in MedicineBatch.js and the guard this adds to
+                // scripts/migrateToBaseUnits.js.
                 await MedicineBatch.create([{
                     medicineId,
                     pharmacistId: req.user.id,
                     purchaseOrderItemId: poItem._id,
                     batchNumber,
                     expiryDate,
-                    quantityReceived,
-                    quantityRemaining: quantityReceived,
-                    landedCostPerUnit,
+                    quantityReceived: receivedBaseUnits,
+                    quantityRemaining: receivedBaseUnits,
+                    landedCostPerUnit: landedCostPerBaseUnit,
+                    baseUnitsConverted: true,
                     receivedAt: new Date(),
                 }], { session });
 
-                // (a) + (b) The line: running received total, status, landed cost.
+                // (a) + (b) The line: running received total, status, landed
+                // cost — all still in the PO line's OWN unit (Box/Strip/
+                // whatever it was raised in), matching quantityOrdered.
                 const newReceived = poItem.quantityReceived + quantityReceived;
                 await PurchaseOrderItem.updateOne(
                     { _id: poItem._id },
@@ -596,69 +727,53 @@ router.put('/purchase-orders/:id/receive', requireSubscription, async (req, res)
                         $set: {
                             quantityReceived: newReceived,
                             status: newReceived >= poItem.quantityOrdered ? 'received' : 'partial',
-                            landedCostPerUnit,
+                            landedCostPerUnit: landedCostPerPoUnit,
                             ...(linkingNow ? { medicineId } : {}),
                         },
                     },
                     { session }
                 );
 
-                // (d) Stock. Purchase receipts arrive as whole strips — a
-                // distributor ships sealed packs, never loose tablets — so
-                // quantityReceived increments stockInStrips.
+                // (d) Stock — in BASE UNITS now. stockInBase is the arrival
+                // (already converted above); stockInStrips/stockLoose/
+                // stockQuantity are then DERIVED from it in a second $set
+                // stage, so every existing reader (the storefront, CEO
+                // dashboards, low-stock alerts) keeps seeing a correct number
+                // without waiting for F3's cutover. expiryDate/batchNumber
+                // stay conservative earliest-wins, unchanged from before.
                 //
-                // An aggregation-pipeline update so three related fields move
-                // consistently in one atomic write:
-                //   - stockInStrips: the actual arrival
-                //   - stockQuantity: Batch A's synced mirror
-                //     (stockInStrips * unitsPerStrip + stockLoose). The
-                //     storefront, the CEO dashboards and every low-stock alert
-                //     still read this field directly; incrementing strips
-                //     without it would leave all of them showing pre-delivery
-                //     stock.
-                //   - expiryDate/batchNumber: conservative earliest-wins, per
-                //     the decision taken with the user. $min never lets the
-                //     medicine-level date move LATER, so receiving a fresh lot
-                //     can never make customerExpiryCutoff() (which filters
-                //     every public storefront query) more optimistic than the
-                //     oldest stock genuinely on the shelf. batchNumber follows
-                //     only when this lot actually becomes the earliest.
-                //
-                // Note every expression reads the document's ORIGINAL values —
-                // fields written in the same $set stage are not visible to each
-                // other — hence stockQuantity re-derives from the pre-update
-                // stockInStrips plus this receipt rather than reading the new
-                // value back.
+                // Aggregation-pipeline stages run in order, so the second
+                // stage's `$stockInBase` reads the value the first stage just
+                // wrote — unlike a single $set, where sibling fields cannot
+                // see each other's new values.
                 await Medicine.updateOne(
                     { _id: medicineId, pharmacistId: req.user.id },
-                    [{
-                        $set: {
-                            stockInStrips: { $add: [{ $ifNull: ['$stockInStrips', 0] }, quantityReceived] },
-                            stockQuantity: {
-                                $add: [
-                                    {
-                                        $multiply: [
-                                            { $add: [{ $ifNull: ['$stockInStrips', 0] }, quantityReceived] },
-                                            { $ifNull: ['$unitsPerStrip', 1] },
-                                        ],
-                                    },
-                                    { $ifNull: ['$stockLoose', 0] },
-                                ],
+                    [
+                        {
+                            $set: {
+                                stockInBase: { $add: [{ $ifNull: ['$stockInBase', 0] }, receivedBaseUnits] },
+                                batchNumber: {
+                                    $cond: [
+                                        { $lt: [expiryDate, { $ifNull: ['$expiryDate', expiryDate] }] },
+                                        batchNumber,
+                                        { $ifNull: ['$batchNumber', batchNumber] },
+                                    ],
+                                },
+                                expiryDate: { $min: [{ $ifNull: ['$expiryDate', expiryDate] }, expiryDate] },
                             },
-                            batchNumber: {
-                                $cond: [
-                                    { $lt: [expiryDate, { $ifNull: ['$expiryDate', expiryDate] }] },
-                                    batchNumber,
-                                    { $ifNull: ['$batchNumber', batchNumber] },
-                                ],
-                            },
-                            expiryDate: { $min: [{ $ifNull: ['$expiryDate', expiryDate] }, expiryDate] },
                         },
-                    }],
+                        {
+                            $set: {
+                                stockInStrips: { $floor: { $divide: ['$stockInBase', { $ifNull: ['$unitsPerStrip', 1] }] } },
+                                stockLoose: { $mod: ['$stockInBase', { $ifNull: ['$unitsPerStrip', 1] }] },
+                                stockQuantity: '$stockInBase',
+                            },
+                        },
+                    ],
                     { session }
                 );
 
-                balanceDelta += quantityReceived * landedCostPerUnit;
+                balanceDelta += quantityReceived * landedCostPerPoUnit;
             }
 
             // (e) What we now owe. One write for the whole receipt rather than

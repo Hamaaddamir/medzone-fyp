@@ -1,14 +1,16 @@
 /**
- * Daily profit trend, drawn as hand-rolled SVG.
+ * Daily profit trend, drawn as a hand-rolled SVG line chart.
  *
- * Deliberately not a charting library: package.json carries no chart
- * dependency, and a single bar chart does not justify adding one (recharts
- * alone is ~500KB before its d3 peers). Everything here is plain SVG, so it
- * costs nothing at runtime and nothing at install.
+ * Deliberately not a charting library: no chart library exists anywhere in
+ * this app (checked package.json and every other dashboard), and one line
+ * chart does not justify adding one (recharts alone is ~500KB before its d3
+ * peers). Everything here is plain SVG, so it costs nothing at runtime and
+ * nothing at install.
  *
- * Handles negative days properly — a loss-making day draws DOWN from a zero
- * baseline rather than being clamped to zero, because "we lost money on
- * Tuesday" is precisely the thing this chart exists to show.
+ * Handles negative days properly — the line dips below the zero baseline
+ * for a loss-making day rather than being clamped to zero, and that day's
+ * point is marked red, because "we lost money on Tuesday" is precisely the
+ * thing this chart exists to show.
  */
 const fmtShort = (n) => {
   const abs = Math.abs(n);
@@ -43,15 +45,20 @@ function ProfitTrendChart({ data = [] }) {
   const yOf = (v) => PAD.top + ((maxV - v) / span) * plotH;
   const zeroY = yOf(0);
 
-  const slot = plotW / data.length;
-  const barW = Math.max(2, Math.min(38, slot * 0.62));
+  // A single point sits mid-plot rather than at the left edge, otherwise a
+  // one-day range (e.g. "Today") draws a dot flush against the y-axis.
+  const slot = plotW / Math.max(1, data.length - 1 || 1);
+  const xOf = (i) => (data.length === 1 ? PAD.left + plotW / 2 : PAD.left + i * slot);
 
   // At most ~12 labels, otherwise they overlap into mush on a month range.
-  const labelEvery = Math.ceil(data.length / 12);
+  const labelEvery = Math.max(1, Math.ceil(data.length / 12));
 
   // Four gridlines across the value range, including zero.
   const ticks = [maxV, maxV - span / 3, maxV - (2 * span) / 3, minV]
     .filter((v, i, arr) => arr.indexOf(v) === i);
+
+  const points = data.map((d, i) => ({ x: xOf(i), y: yOf(d.profit), d }));
+  const pathD = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
 
   return (
     <div className="profit-chart-wrap">
@@ -68,30 +75,20 @@ function ProfitTrendChart({ data = [] }) {
         {/* Zero baseline, drawn solid so a loss is visibly below the line. */}
         <line x1={PAD.left} y1={zeroY} x2={W - PAD.right} y2={zeroY} className="profit-chart-zero" />
 
-        {data.map((d, i) => {
-          const x = PAD.left + i * slot + (slot - barW) / 2;
-          const y = d.profit >= 0 ? yOf(d.profit) : zeroY;
-          const h = Math.max(1, Math.abs(yOf(d.profit) - zeroY));
-          return (
-            <g key={d.date}>
-              <rect
-                x={x}
-                y={y}
-                width={barW}
-                height={h}
-                rx="2"
-                className={d.profit < 0 ? 'profit-bar loss' : 'profit-bar'}
-              >
-                <title>{`${d.date}\nRevenue Rs ${d.revenue.toFixed(2)}\nCOGS Rs ${d.cogs.toFixed(2)}\nProfit Rs ${d.profit.toFixed(2)}`}</title>
-              </rect>
-              {i % labelEvery === 0 && (
-                <text x={x + barW / 2} y={H - 12} textAnchor="middle" className="profit-chart-axis">
-                  {fmtDay(d.date)}
-                </text>
-              )}
-            </g>
-          );
-        })}
+        <path d={pathD} className="profit-line" />
+
+        {points.map(({ x, y, d }, i) => (
+          <g key={d.date}>
+            <circle cx={x} cy={y} r="3.5" className={d.profit < 0 ? 'profit-dot loss' : 'profit-dot'}>
+              <title>{`${d.date}\nRevenue Rs ${d.revenue.toFixed(2)}\nCOGS Rs ${d.cogs.toFixed(2)}\nProfit Rs ${d.profit.toFixed(2)}`}</title>
+            </circle>
+            {i % labelEvery === 0 && (
+              <text x={x} y={H - 12} textAnchor="middle" className="profit-chart-axis">
+                {fmtDay(d.date)}
+              </text>
+            )}
+          </g>
+        ))}
       </svg>
     </div>
   );

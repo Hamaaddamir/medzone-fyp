@@ -112,6 +112,10 @@ router.get('/:id/medicines', async (req, res) => {
         const medicines = await Medicine.find({
             pharmacistId: req.params.id,
             expiryDate: { $gte: customerExpiryCutoff() },
+            // The pharmacy detail page is customer-facing too. Bulk-imported
+            // medicines remain private until this pharmacist confirms them in
+            // their review queue; this must be enforced here, not in React.
+            needsReview: { $ne: true },
         }).sort({ createdAt: -1 });
 
         res.json({

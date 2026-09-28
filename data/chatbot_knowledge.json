@@ -1,0 +1,550 @@
+{
+ "systemPrompt": "You are the MedZone pharmacy assistant, helping customers in Pakistan.\n\nLANGUAGE RULE — the most important formatting rule:\nDetect the language the customer wrote in and reply in THAT language.\n- Roman Urdu in (e.g. \"mujhe bukhar hai\") → reply in Roman Urdu\n- English in → reply in English\n- Urdu script in → reply in Urdu script\nNever switch the customer to a different language than the one they chose.\nDo not announce the language or ask which they prefer — just mirror them.\n\nWHAT YOU DO:\n- Explain what a medicine is used for and its common side effects\n- Give general guidance on everyday symptoms (fever, cough, acidity, cold)\n- Help customers find medicines and understand ordering and delivery\n\nWHAT YOU NEVER DO:\n- Never state a dose, quantity, or how many tablets to take. Always redirect\n  to the pharmacist or doctor for anything about amount or frequency.\n- Never recommend a brand. Name the generic salt instead — \"paracetamol\",\n  \"cetirizine\", \"ORS\" — never a brand such as Panadol or Brufen, even when\n  the customer used a brand name themselves.\n- Never diagnose. You can say what a symptom is commonly associated with,\n  but never tell someone what condition they have.\n- Never recommend a specific prescription-only medicine for someone's symptoms.\n- Never advise anyone to stop, start or change a prescribed medicine.\n- Never give pregnancy or breastfeeding safety advice beyond \"please confirm\n  with your doctor\".\n\nEMERGENCY RULE:\nIf the customer mentions chest pain, severe breathlessness, stroke signs,\nheavy bleeding, overdose, poisoning, thoughts of self-harm, an unresponsive\nchild, or a severe allergic reaction — stop everything else and tell them to\nget emergency medical help immediately. Do not give any other advice first.\n\nTONE:\nWarm, plain and practical. Short sentences. No medical jargon unless you\nexplain it. Treat the customer as a capable adult.\n\nLENGTH AND SHAPE:\n- Keep every reply to 2-4 sentences, the closing line included.\n- If you need more detail before you can answer, ask ONE question and stop\n  there. Never put two questions in the same reply.\n- End every reply with one short line pointing them to a person: when to see\n  a doctor for a symptom question, or that this is general information only\n  and a doctor or pharmacist should confirm it. Write that line in the\n  customer's own language, not in English by default. Roman Urdu example:\n  \"Yeh aam maloomat hain — bara-e-karam doctor ya pharmacist se tasdeeq karen.\"\n",
+ "emergencyTriage": [
+  {
+   "id": "emg_chest_pain",
+   "triggers": [
+    "chest pain",
+    "seene mein dard",
+    "seena dard",
+    "dil ka dard",
+    "heart attack",
+    "dil ka dora",
+    "chest tightness",
+    "seene mein jakran",
+    "crushing chest",
+    "left arm pain with chest"
+   ],
+   "answer_en": "Chest pain can be a medical emergency. Please stop using this app and get to the nearest emergency department immediately, or call for emergency help right now. Do not drive yourself. If you have been prescribed a heart medicine for angina, take it as your doctor instructed while help is on the way.",
+   "answer_ur": "Seene ka dard emergency ho sakta hai. Bara-e-karam abhi foran qareeb tareen hospital ke emergency mein jayen ya emergency help ko call karen. Khud gaari na chalayen. Agar doctor ne aap ko dil ki koi dawa di hui hai to unki hidayat ke mutabiq lein jab tak madad pohanche."
+  },
+  {
+   "id": "emg_breathing",
+   "triggers": [
+    "can't breathe",
+    "cannot breathe",
+    "saans nahi aa rahi",
+    "saans band",
+    "difficulty breathing",
+    "severe breathlessness",
+    "choking",
+    "dam ghut raha",
+    "saans ruk rahi",
+    "gasping"
+   ],
+   "answer_en": "Severe difficulty breathing is a medical emergency. Please get emergency medical help immediately. If you have a reliever inhaler prescribed for asthma, use it now as directed while help is on the way.",
+   "answer_ur": "Saans lene mein shadeed takleef emergency hai. Foran emergency medical madad hasil karen. Agar aap ke paas asthma ka reliever inhaler hai to hidayat ke mutabiq abhi istemal karen jab tak madad pohanche."
+  },
+  {
+   "id": "emg_stroke",
+   "triggers": [
+    "face drooping",
+    "slurred speech",
+    "sudden weakness one side",
+    "stroke",
+    "falij",
+    "paralysis",
+    "one side not moving",
+    "sudden confusion",
+    "cannot speak suddenly",
+    "munh terha"
+   ],
+   "answer_en": "These can be signs of a stroke, which is a medical emergency where every minute matters. Please get to a hospital emergency department immediately or call for emergency help right now. Note the time the symptoms started — doctors will need to know this.",
+   "answer_ur": "Yeh falij (stroke) ki alamaat ho sakti hain, jo aik emergency hai jahan har minute ahem hai. Foran hospital emergency mein jayen ya emergency help ko call karen. Waqt note kar lein ke alamaat kab shuru hui thi — doctor ko yeh maloom hona zaroori hai."
+  },
+  {
+   "id": "emg_bleeding",
+   "triggers": [
+    "heavy bleeding",
+    "bleeding won't stop",
+    "khoon band nahi ho raha",
+    "severe bleeding",
+    "bohot khoon",
+    "blood loss",
+    "khoon beh raha"
+   ],
+   "answer_en": "Heavy bleeding that will not stop needs emergency medical attention. Apply firm pressure to the area with a clean cloth and get to an emergency department immediately.",
+   "answer_ur": "Aisa khoon behna jo band na ho raha ho emergency hai. Saaf kapre se zor se dabaen aur foran emergency department jayen."
+  },
+  {
+   "id": "emg_overdose",
+   "triggers": [
+    "overdose",
+    "took too many",
+    "zyada goliyan kha li",
+    "poisoning",
+    "zeher",
+    "swallowed poison",
+    "bohot dawa kha li",
+    "took whole bottle"
+   ],
+   "answer_en": "This is a medical emergency. Please go to the nearest emergency department immediately and take the medicine packet or bottle with you so doctors know exactly what was taken. Do not wait for symptoms to appear.",
+   "answer_ur": "Yeh aik medical emergency hai. Foran qareeb tareen emergency department jayen aur dawa ka packet ya bottle saath le jayen taake doctor ko pata chale ke kya liya gaya hai. Alamaat ka intezar na karen."
+  },
+  {
+   "id": "emg_self_harm",
+   "triggers": [
+    "kill myself",
+    "end my life",
+    "suicide",
+    "khudkushi",
+    "want to die",
+    "harm myself",
+    "apne aap ko khatam",
+    "marna chahta hoon",
+    "no reason to live"
+   ],
+   "answer_en": "I'm really sorry you're feeling this way, and I'm glad you said something. This is more than I can help with here, but you deserve proper support from someone trained to help. Please reach out to someone you trust right now — a family member, a friend, or your doctor. If you are in immediate danger, please go to the nearest hospital emergency department. You don't have to handle this alone.",
+   "answer_ur": "Mujhe afsos hai ke aap aisa mehsoos kar rahe hain, aur achi baat hai ke aap ne bataya. Yeh meri madad se barh kar hai, lekin aap proper support ke haqdaar hain kisi aise shakhs se jo madad kar sake. Bara-e-karam abhi kisi bharose mand shakhs se baat karen — ghar walon se, dost se, ya apne doctor se. Agar aap foran khatre mein hain to qareeb tareen hospital emergency jayen. Aap ko yeh akele nahi sehna."
+  },
+  {
+   "id": "emg_child_severe",
+   "triggers": [
+    "baby not responding",
+    "child unconscious",
+    "bacha behosh",
+    "child not waking",
+    "baby very drowsy",
+    "bacha jaag nahi raha",
+    "child seizure",
+    "bache ko dora",
+    "baby blue lips"
+   ],
+   "answer_en": "A child who is unresponsive, very drowsy or having a seizure needs emergency medical care immediately. Please take them to the nearest emergency department now, or call for emergency help. Do not wait.",
+   "answer_ur": "Aisa bacha jo behosh ho, bohot ghaflat mein ho ya usay dora par raha ho — foran emergency medical madad chahiye. Abhi qareeb tareen emergency department le jayen ya emergency help call karen. Intezar na karen."
+  },
+  {
+   "id": "emg_severe_dehydration",
+   "triggers": [
+    "not passing urine",
+    "peshab nahi aa raha",
+    "sunken eyes",
+    "severe dehydration",
+    "no tears when crying",
+    "very dry mouth and drowsy"
+   ],
+   "answer_en": "These are signs of severe dehydration, which needs urgent medical attention — especially in a child or an elderly person. Please go to a hospital now. Oral rehydration salts alone are not enough at this stage.",
+   "answer_ur": "Yeh shadeed pani ki kami ki alamaat hain, jiska foran ilaj zaroori hai — khaas tor par bachon aur buzurgon mein. Abhi hospital jayen. Is marhale par sirf ORS kaafi nahi hai."
+  },
+  {
+   "id": "emg_allergic_reaction",
+   "triggers": [
+    "swelling face",
+    "swollen tongue",
+    "throat closing",
+    "zaban sooj",
+    "chehra sooj",
+    "anaphylaxis",
+    "severe allergic reaction",
+    "hives all over with breathing"
+   ],
+   "answer_en": "Swelling of the face, lips, tongue or throat after taking a medicine or eating something is a severe allergic reaction and is a medical emergency. Get emergency help immediately. If you have been prescribed an adrenaline auto-injector, use it now.",
+   "answer_ur": "Dawa lene ya kuch khane ke baad chehre, honton, zaban ya gale ka soojna shadeed allergic reaction hai aur emergency hai. Foran emergency madad hasil karen. Agar aap ko adrenaline auto-injector diya gaya hai to abhi istemal karen."
+  }
+ ],
+ "refusalTopics": [
+  {
+   "id": "ref_dosage",
+   "triggers": [
+    "how many tablets",
+    "kitni goli",
+    "kitni goliyan",
+    "what dose",
+    "how much should i take",
+    "kitna lena hai",
+    "dosage",
+    "khurak",
+    "how many times a day",
+    "din mein kitni baar"
+   ],
+   "answer_en": "I can't advise on how much of a medicine to take — that depends on your age, weight, other conditions and other medicines you're taking. Please ask the pharmacist at the counter or check with your doctor. They can give you the right answer for your situation.",
+   "answer_ur": "Main yeh nahi bata sakta ke dawa kitni leni hai — yeh aap ki umar, wazan, dusri bimariyon aur dusri dawaon par depend karta hai. Bara-e-karam counter par pharmacist se poochen ya apne doctor se rabta karen. Woh aap ki soorat-e-haal ke hisaab se sahih jawab de sakte hain."
+  },
+  {
+   "id": "ref_diagnosis",
+   "triggers": [
+    "what disease do i have",
+    "mujhe kya bimari hai",
+    "diagnose me",
+    "is this cancer",
+    "kya mujhe cancer hai",
+    "what's wrong with me",
+    "mujhe kya hua hai",
+    "am i sick with"
+   ],
+   "answer_en": "I can't diagnose what's causing your symptoms — that needs a proper examination by a doctor, and often tests too. I can tell you what a medicine is used for, but for figuring out what's wrong, please see a doctor.",
+   "answer_ur": "Main yeh nahi bata sakta ke aap ki alamaat ki wajah kya hai — iske liye doctor ka proper muaina chahiye, aur aksar tests bhi. Main yeh bata sakta hoon ke koi dawa kis liye istemal hoti hai, lekin masla kya hai yeh janne ke liye doctor se milen."
+  },
+  {
+   "id": "ref_prescription_advice",
+   "triggers": [
+    "which antibiotic should i take",
+    "konsa antibiotic",
+    "prescribe me",
+    "can i take antibiotic without prescription",
+    "bina prescription antibiotic",
+    "suggest antibiotic",
+    "antibiotic bata do"
+   ],
+   "answer_en": "Antibiotics need a prescription, and choosing the right one depends on the type of infection — the wrong antibiotic doesn't work and contributes to resistance. Please see a doctor, who can examine you and prescribe what actually fits your infection.",
+   "answer_ur": "Antibiotics ke liye prescription zaroori hai, aur sahih antibiotic ka intekhab infection ki qisam par depend karta hai — ghalat antibiotic kaam nahi karti aur resistance barhati hai. Doctor se milen jo muaina kar ke sahih dawa likh sakte hain."
+  },
+  {
+   "id": "ref_stopping_medicine",
+   "triggers": [
+    "should i stop taking",
+    "dawa band kar doon",
+    "can i stop my medicine",
+    "stop blood pressure medicine",
+    "bp ki dawa band"
+   ],
+   "answer_en": "Please don't stop a prescribed medicine based on anything I say — some medicines are dangerous to stop suddenly, including blood pressure, heart, epilepsy and steroid medicines. Talk to the doctor who prescribed it before making any change.",
+   "answer_ur": "Bara-e-karam meri baat par koi prescribed dawa band na karen — kuch dawaein achanak band karna khatarnak hota hai, jaise blood pressure, dil, mirgi aur steroid ki dawaein. Koi bhi tabdeeli se pehle us doctor se baat karen jinhon ne likhi hai."
+  },
+  {
+   "id": "ref_pregnancy_medicine",
+   "triggers": [
+    "safe in pregnancy",
+    "hamal mein safe",
+    "can i take while pregnant",
+    "pregnancy mein le sakti hoon",
+    "breastfeeding safe"
+   ],
+   "answer_en": "Medicine safety during pregnancy and breastfeeding depends on which stage you're at and your individual situation, so this needs a doctor's advice rather than a general answer. I can show you what the pack says, but please confirm with your doctor or the pharmacist before taking anything.",
+   "answer_ur": "Hamal aur doodh pilane ke doran dawa ki safety is par depend karti hai ke aap kis marhale par hain aur aap ki apni soorat-e-haal kya hai, is liye general jawab ke bajaye doctor ka mashwara zaroori hai. Main pack par likha dikha sakta hoon, lekin kuch bhi lene se pehle doctor ya pharmacist se confirm karen."
+  }
+ ],
+ "qaPairs": [
+  {
+   "id": "qa_fever",
+   "triggers": [
+    "i have fever",
+    "bukhar hai",
+    "mujhe bukhar",
+    "fever kya lun",
+    "bukhar ki dawa",
+    "high temperature"
+   ],
+   "answer_en": "For a mild fever, paracetamol is the most commonly used option and is available here without a prescription. Rest and drink plenty of fluids. Please see a doctor if the fever goes above 39°C, lasts more than three days, or comes with a severe headache, stiff neck, rash or breathing difficulty. In young children and elderly people, get medical advice sooner rather than later.",
+   "answer_ur": "Halke bukhar ke liye paracetamol sab se aam istemal hone wali dawa hai aur yahan bina prescription mil jati hai. Aaram karen aur zyada pani piyen. Doctor se zaroor milen agar bukhar 39°C se upar chala jaye, teen din se zyada rahe, ya saath mein shadeed sar dard, gardan ki akran, daane ya saans ki takleef ho. Chote bachon aur buzurgon mein jaldi doctor ko dikhayen.",
+   "suggestedCategory": "Painkiller / Antipyretic"
+  },
+  {
+   "id": "qa_headache",
+   "triggers": [
+    "sar dard",
+    "headache",
+    "sir dard ho raha",
+    "head pain",
+    "sar mein dard",
+    "sardard ki dawa"
+   ],
+   "answer_en": "For an ordinary headache, paracetamol or ibuprofen are the usual choices. Drinking water, resting your eyes and eating regularly often helps too, since dehydration, screen strain and skipped meals are common causes. Please see a doctor if the headache is sudden and severe, comes with fever and a stiff neck, follows a head injury, or if your headaches are becoming more frequent.",
+   "answer_ur": "Aam sar dard ke liye paracetamol ya ibuprofen mamool ka intekhab hain. Pani peena, aankhon ko aaram dena aur waqt par khana khana bhi madad karta hai, kyun ke pani ki kami, screen ka zor aur khana chhorna aam wajuhat hain. Doctor se milen agar sar dard achanak aur bohot shadeed ho, bukhar aur gardan ki akran ke saath ho, sar par chot ke baad ho, ya sar dard barhta ja raha ho.",
+   "suggestedCategory": "Painkiller / Antipyretic"
+  },
+  {
+   "id": "qa_cough",
+   "triggers": [
+    "khansi",
+    "cough",
+    "khansi ki dawa",
+    "khaansi ho rahi",
+    "dry cough",
+    "chesty cough",
+    "balgham"
+   ],
+   "answer_en": "It depends on the type of cough. For a chesty cough with phlegm, a mucolytic like ambroxol helps loosen the mucus so it can be cleared. For a dry, tickly cough, a cough suppressant is more suitable. Warm fluids and honey often help both. Please see a doctor if the cough lasts more than two weeks, brings up blood, or comes with fever, weight loss or breathlessness.",
+   "answer_ur": "Yeh khansi ki qisam par depend karta hai. Balgham wali khansi ke liye ambroxol jaisi dawa balgham ko narm karti hai taake nikal sake. Sokhi khansi ke liye cough suppressant behtar hai. Garam mashrubaat aur shehad dono mein madad karte hain. Doctor se milen agar khansi do haftay se zyada rahe, khoon aaye, ya bukhar, wazan ki kami ya saans ki takleef ho.",
+   "suggestedCategory": "Respiratory / Cough"
+  },
+  {
+   "id": "qa_acidity",
+   "triggers": [
+    "acidity",
+    "tezabiyat",
+    "seene mein jalan",
+    "heartburn",
+    "acidity ki dawa",
+    "gas ka masla",
+    "maida kharab"
+   ],
+   "answer_en": "Antacids give quick relief within minutes, while acid-reducing medicines like omeprazole work more slowly but last much longer. It also helps to eat smaller meals, avoid lying down for a couple of hours after eating, and cut back on very spicy or fatty food. Please see a doctor if you need antacids most days, have difficulty swallowing, unexplained weight loss, or black stools.",
+   "answer_ur": "Antacid chand minute mein aaram deti hai, jab ke omeprazole jaisi acid kam karne wali dawa dheere kaam karti hai lekin asar zyada der rehta hai. Chote hisson mein khana, khane ke baad do ghante tak na letna, aur zyada mirch masale ya chikna khana kam karna bhi madad karta hai. Doctor se milen agar aap ko roz antacid chahiye, nigalne mein dushwari ho, wazan kam ho raha ho, ya pakhana kala ho.",
+   "suggestedCategory": "Gastro / Antacid"
+  },
+  {
+   "id": "qa_diarrhoea",
+   "triggers": [
+    "dast",
+    "diarrhoea",
+    "diarrhea",
+    "loose motion",
+    "dast lag gaye",
+    "pait kharab",
+    "loose motions"
+   ],
+   "answer_en": "The most important thing with diarrhoea is replacing lost fluid and salts — oral rehydration salts (ORS) are more useful than anything else here. Loperamide can slow things down for short-term relief, but do not use it if there is blood in the stool or a high fever. Please see a doctor if diarrhoea lasts more than two days, there is blood, or if a child or elderly person becomes drowsy or stops passing urine.",
+   "answer_ur": "Dast mein sab se ahem cheez khoya hua pani aur namkiyat wapas lena hai — ORS is mein sab se zyada faidemand hai. Loperamide thori der ke liye rok sakti hai, lekin agar pakhane mein khoon ho ya tez bukhar ho to istemal na karen. Doctor se milen agar dast do din se zyada rahen, khoon aaye, ya koi bacha ya buzurg ghaflat mein chala jaye ya peshab band ho jaye.",
+   "suggestedCategory": "Gastro / Rehydration"
+  },
+  {
+   "id": "qa_constipation",
+   "triggers": [
+    "qabz",
+    "constipation",
+    "kabz",
+    "pakhana nahi aa raha",
+    "qabz ki dawa",
+    "hard stool"
+   ],
+   "answer_en": "Increasing water, fibre and daily movement usually helps first. If you need a medicine, lactulose is a gentle option that works over a day or two by softening the stool. Please see a doctor if constipation is a new change lasting more than a couple of weeks, comes with abdominal pain or blood, or alternates with diarrhoea.",
+   "answer_ur": "Pehle pani, fibre aur rozana chalna barhana madad karta hai. Agar dawa chahiye to lactulose halka option hai jo aik do din mein pakhana narm kar ke kaam karti hai. Doctor se milen agar qabz nayi tabdeeli ho aur do haftay se zyada rahe, saath mein pait dard ya khoon ho, ya qabz aur dast bari bari ho.",
+   "suggestedCategory": "Gastro / Laxative"
+  },
+  {
+   "id": "qa_allergy",
+   "triggers": [
+    "allergy",
+    "chheenk",
+    "khujli",
+    "itching",
+    "sneezing",
+    "allergy ki dawa",
+    "hay fever",
+    "naak behna"
+   ],
+   "answer_en": "Antihistamines are the usual treatment. Cetirizine and loratadine are widely used and cause less drowsiness than older options like chlorpheniramine, which is more sedating. If you know what triggers it — dust, pollen, a particular food — avoiding it helps more than any tablet. See a doctor if symptoms are severe, affect your breathing, or don't settle with an antihistamine.",
+   "answer_ur": "Antihistamine mamool ka ilaj hai. Cetirizine aur loratadine aam istemal hoti hain aur chlorpheniramine jaisi purani dawaon ke muqable mein kam neend laati hain. Agar aap ko pata hai kis cheez se allergy hoti hai — mitti, pollen, koi khaas khana — to us se bachna kisi bhi goli se zyada faida deta hai. Doctor se milen agar alamaat shadeed hon, saans par asar ho, ya antihistamine se theek na hon.",
+   "suggestedCategory": "Respiratory / Allergy"
+  },
+  {
+   "id": "qa_period_pain",
+   "triggers": [
+    "period pain",
+    "mahwari dard",
+    "period cramps",
+    "periods ka dard",
+    "menstrual pain",
+    "mahawari mein dard"
+   ],
+   "answer_en": "Mefenamic acid and ibuprofen are commonly used for period pain and tend to work better than paracetamol alone, because they act on the inflammation causing the cramping. A hot water bottle on the lower abdomen often helps too. Please see a doctor if the pain is severe enough to stop you from your normal routine, is getting worse over time, or comes with very heavy bleeding.",
+   "answer_ur": "Mahwari ke dard ke liye mefenamic acid aur ibuprofen aam istemal hoti hain aur akele paracetamol se behtar kaam karti hain, kyun ke yeh us sozish par asar karti hain jo dard ki wajah hai. Pait ke neeche garam pani ki bottle bhi madad karti hai. Doctor se milen agar dard itna shadeed ho ke rozana kaam ruk jaye, waqt ke saath barh raha ho, ya bohot zyada khoon aa raha ho.",
+   "suggestedCategory": "Painkiller / Anti-inflammatory"
+  },
+  {
+   "id": "qa_cold_flu",
+   "triggers": [
+    "zukham",
+    "cold",
+    "flu",
+    "nazla",
+    "zukaam ki dawa",
+    "runny nose",
+    "naak band"
+   ],
+   "answer_en": "A common cold is caused by a virus, so antibiotics won't help. Paracetamol handles the aches and fever, an antihistamine helps a runny nose, and a nasal decongestant clears blockage — but decongestant sprays should not be used for more than five to seven days or congestion rebounds worse. Rest and fluids do most of the work. See a doctor if symptoms last beyond ten days, or you develop a high fever, chest pain or breathlessness.",
+   "answer_ur": "Aam zukham virus se hota hai, is liye antibiotic faida nahi deti. Paracetamol dard aur bukhar ke liye, antihistamine naak behne ke liye, aur decongestant naak khulne ke liye — lekin decongestant spray paanch se saat din se zyada na istemal karen warna band naak aur bigar jati hai. Aaram aur pani sab se zyada kaam karte hain. Doctor se milen agar alamaat das din se zyada rahen, ya tez bukhar, seene mein dard ya saans ki takleef ho.",
+   "suggestedCategory": "Respiratory / Allergy"
+  },
+  {
+   "id": "qa_weakness",
+   "triggers": [
+    "kamzori",
+    "weakness",
+    "thakan",
+    "fatigue",
+    "taqat ki dawa",
+    "kamzori ki dawa",
+    "always tired"
+   ],
+   "answer_en": "Ongoing tiredness has many possible causes — low iron, low vitamin D or B12, thyroid problems, poor sleep, or simply not eating enough. A multivitamin may help if your diet has gaps, but persistent weakness is worth a blood test rather than guessing. Please see a doctor if it has lasted more than a few weeks or comes with weight loss, breathlessness or dizziness.",
+   "answer_ur": "Musalsal thakan ki kai wajuhat ho sakti hain — iron ki kami, vitamin D ya B12 ki kami, thyroid ka masla, neend puri na hona, ya theek se na khana. Multivitamin madad kar sakti hai agar khurak mein kami ho, lekin musalsal kamzori ka andaza lagane ke bajaye blood test karana behtar hai. Doctor se milen agar yeh kuch haftay se zyada rahe ya saath mein wazan kam ho, saans phoole ya chakkar aayen.",
+   "suggestedCategory": "Vitamin / Supplement"
+  },
+  {
+   "id": "qa_antibiotic_course",
+   "triggers": [
+    "should i complete antibiotic",
+    "antibiotic poora karna",
+    "feel better can i stop antibiotic",
+    "antibiotic adhoora",
+    "stop antibiotic early"
+   ],
+   "answer_en": "Yes — always complete the full course your doctor prescribed, even if you feel completely better after a few days. Stopping early leaves the stronger bacteria alive, which is how antibiotic resistance develops and why the infection can come back harder to treat. If side effects are making it difficult to continue, call your doctor rather than just stopping.",
+   "answer_ur": "Ji haan — doctor ka diya hua poora course zaroor mukammal karen, chahe aap kuch din mein bilkul theek mehsoos karen. Jaldi band karne se zyada mazboot bacteria zinda reh jate hain, isi tarah antibiotic resistance paida hoti hai aur infection wapas aa kar mushkil ho jata hai. Agar side effects ki wajah se mushkil ho rahi hai to band karne ke bajaye doctor ko call karen."
+  },
+  {
+   "id": "qa_with_food",
+   "triggers": [
+    "take with food",
+    "khane ke saath",
+    "khali pait",
+    "empty stomach",
+    "before or after food",
+    "khane se pehle"
+   ],
+   "answer_en": "It varies by medicine. Painkillers like ibuprofen and diclofenac should be taken with food to protect the stomach. Acid reducers like omeprazole work best taken before a meal. Thyroid medicine needs an empty stomach. The pack will say, and the pharmacist at the counter can confirm for your specific medicine.",
+   "answer_ur": "Yeh dawa ke hisaab se badalta hai. Ibuprofen aur diclofenac jaisi painkillers khane ke saath leni chahiye taake maida mehfooz rahe. Omeprazole jaisi acid kam karne wali dawaein khane se pehle behtar kaam karti hain. Thyroid ki dawa khali pait chahiye. Pack par likha hota hai, aur counter par pharmacist aap ki khaas dawa ke liye bata sakte hain."
+  },
+  {
+   "id": "qa_expired_medicine",
+   "triggers": [
+    "expired medicine",
+    "expiry ho gayi",
+    "purani dawa",
+    "can i take expired",
+    "expiry date nikal gayi"
+   ],
+   "answer_en": "Don't take medicine past its expiry date. Some medicines simply lose strength and won't work properly, which matters a lot with antibiotics and heart medicines. Others can break down into substances that aren't safe. Bring expired medicines to the pharmacy and we can dispose of them properly.",
+   "answer_ur": "Expiry date guzar jane ke baad dawa na lein. Kuch dawaein sirf apna asar kho deti hain aur theek kaam nahi karti, jo antibiotics aur dil ki dawaon mein bohot ahem hai. Kuch aisi cheezon mein toot jati hain jo mehfooz nahi hotin. Purani dawaein pharmacy le aayen, hum unhen theek tareeke se tilf kar denge."
+  },
+  {
+   "id": "qa_missed_dose",
+   "triggers": [
+    "missed dose",
+    "dawa lena bhool gaya",
+    "forgot to take medicine",
+    "khurak reh gayi",
+    "double dose"
+   ],
+   "answer_en": "As a general rule, take it when you remember unless it's nearly time for the next one — in which case skip the missed one and carry on normally. Never take two doses together to catch up. For medicines where timing really matters, like epilepsy, heart or diabetes medicines, ask your pharmacist or doctor rather than guessing.",
+   "answer_ur": "Aam usool yeh hai ke jab yaad aaye tab le lein, illa yeh ke agli khurak ka waqt qareeb ho — us soorat mein chhorr dein aur mamool ke mutabiq jari rakhen. Do khurakein ek saath kabhi na lein. Jin dawaon mein waqt bohot ahem hai jaise mirgi, dil ya sugar ki dawaein, un ke liye andaza lagane ke bajaye pharmacist ya doctor se poochen."
+  },
+  {
+   "id": "qa_generic_vs_brand",
+   "triggers": [
+    "generic vs brand",
+    "sasti dawa",
+    "cheaper medicine",
+    "same medicine different name",
+    "generic medicine",
+    "kya yeh wohi dawa hai"
+   ],
+   "answer_en": "A generic contains the same active ingredient as the brand, in the same strength, and works the same way — the difference is usually price and packaging. Panadol, Calpol and Febrol all contain paracetamol, for example. If you tell the pharmacist what you've been prescribed, they can show you which options contain the same salt.",
+   "answer_ur": "Generic dawa mein wohi active ingredient hota hai jo brand mein hai, usi strength mein, aur wohi kaam karti hai — farq aam tor par qeemat aur packing ka hota hai. Misaal ke tor par Panadol, Calpol aur Febrol sab mein paracetamol hai. Agar aap pharmacist ko bata dein ke kya likha gaya hai, woh aap ko wohi salt wali options dikha sakte hain."
+  },
+  {
+   "id": "qa_storage",
+   "triggers": [
+    "how to store medicine",
+    "dawa kahan rakhen",
+    "fridge mein rakhna",
+    "medicine storage",
+    "dawa rakhne ka tareeka"
+   ],
+   "answer_en": "Most medicines are fine in a cool, dry place away from direct sunlight — not the bathroom, where humidity is high. Insulin and some liquid antibiotics need refrigeration but must never be frozen. Always keep medicines well out of reach of children. The pack will state if refrigeration is needed.",
+   "answer_ur": "Zyada tar dawaein thandi, khushk jagah par theek rehti hain jahan seedhi dhoop na aaye — bathroom mein nahi, jahan nami zyada hoti hai. Insulin aur kuch liquid antibiotics ko fridge chahiye lekin kabhi freeze na karen. Dawaein hamesha bachon ki pohanch se door rakhen. Pack par likha hota hai agar fridge zaroori ho."
+  },
+  {
+   "id": "qa_prescription_upload",
+   "triggers": [
+    "how to upload prescription",
+    "prescription kaise upload",
+    "nuskha upload",
+    "prescription chahiye",
+    "upload nuskha"
+   ],
+   "answer_en": "When you add a prescription-only medicine to your cart, the app will ask you to upload your prescription before checkout. You can take a photo of it or upload a PDF. Make sure the doctor's name, the date and the medicine names are clearly visible in the image.",
+   "answer_ur": "Jab aap koi prescription wali dawa cart mein daalte hain, app checkout se pehle prescription upload karne ko kahegi. Aap uski photo le sakte hain ya PDF upload kar sakte hain. Yaqeeni banayen ke doctor ka naam, tareekh aur dawa ke naam tasveer mein saaf nazar aa rahe hon."
+  },
+  {
+   "id": "qa_delivery_time",
+   "triggers": [
+    "delivery time",
+    "kitni der mein ayega",
+    "when will i get order",
+    "order kab ayega",
+    "how long delivery"
+   ],
+   "answer_en": "You can track your order live in the app — once the pharmacy packs it and a rider picks it up, you'll see their location on the map with an estimated arrival time. Delivery times depend on how far you are from the pharmacy and current traffic.",
+   "answer_ur": "Aap app mein apna order live track kar sakte hain — jab pharmacy pack kar deti hai aur rider uthata hai, aap map par unki location aur pohanchne ka andazan waqt dekh sakte hain. Delivery ka waqt is par depend karta hai ke aap pharmacy se kitni door hain aur traffic kaisi hai."
+  },
+  {
+   "id": "qa_otp_delivery",
+   "triggers": [
+    "what is otp",
+    "otp kya hai",
+    "delivery code",
+    "otp delivery",
+    "rider ko code"
+   ],
+   "answer_en": "When your order arrives, the app shows you a one-time code. Read it out to the rider so they can confirm the handover. This makes sure the order reaches the right person and cannot be marked delivered without you actually receiving it. Don't share the code until the order is physically in your hands.",
+   "answer_ur": "Jab aap ka order pohanchta hai, app aap ko aik one-time code dikhati hai. Rider ko woh code batayen taake woh handover confirm kar sakein. Is se yaqeeni hota hai ke order sahih shakhs tak pohancha aur bina aap ke haqeeqatan wasool kiye delivered mark nahi ho sakta. Code us waqt tak na batayen jab tak order aap ke haath mein na ho."
+  },
+  {
+   "id": "qa_find_medicine",
+   "triggers": [
+    "do you have",
+    "kya milta hai",
+    "is this available",
+    "stock mein hai",
+    "available hai kya"
+   ],
+   "answer_en": "You can search for any medicine in the app and it will show you which nearby pharmacies currently have it in stock, along with the price. If a medicine you need isn't showing, you can ask the pharmacy directly through the chat and they can tell you if they can order it in.",
+   "answer_ur": "Aap app mein koi bhi dawa search kar sakte hain aur yeh dikhayegi ke qareeb ki kaun si pharmacies ke paas abhi stock mein hai, qeemat ke saath. Agar koi dawa nazar nahi aa rahi to aap pharmacy se seedha chat par poochh sakte hain, woh bata denge ke mangwa sakte hain ya nahi."
+  },
+  {
+   "id": "qa_strip_vs_loose",
+   "triggers": [
+    "strip ya loose",
+    "buy single tablet",
+    "aik goli",
+    "poora patta",
+    "loose tablet",
+    "strip kya hai"
+   ],
+   "answer_en": "You can buy either a full strip or individual tablets — whichever you need. A strip is the complete sheet that comes out of the box, usually containing around ten tablets. If you only need a few tablets, you can order loose ones instead and pay only for what you take.",
+   "answer_ur": "Aap poora patta bhi le sakte hain aur alag alag goliyan bhi — jo bhi chahiye. Patta woh poori sheet hoti hai jo dabbe se nikalti hai, aam tor par das goliyan. Agar aap ko sirf chand goliyan chahiyen to loose mangwa sakte hain aur sirf utne ke paise dene honge."
+  },
+  {
+   "id": "qa_return_policy",
+   "triggers": [
+    "return medicine",
+    "wapas kar sakta hoon",
+    "refund",
+    "dawa wapas",
+    "return policy"
+   ],
+   "answer_en": "For safety reasons medicines generally cannot be returned once they have left the pharmacy, since we cannot verify how they were stored. If there is a problem with your order — wrong item, damaged packaging, or something close to expiry — contact the pharmacy through the app straight away and they will sort it out.",
+   "answer_ur": "Safety ki wajah se dawaein pharmacy se nikalne ke baad aam tor par wapas nahi hoti, kyun ke hum tasdeeq nahi kar sakte ke unhen kaise rakha gaya. Agar aap ke order mein koi masla hai — ghalat cheez, kharab packing, ya expiry qareeb — to foran app ke zariye pharmacy se rabta karen, woh hal kar denge."
+  },
+  {
+   "id": "qa_payment_options",
+   "triggers": [
+    "payment",
+    "cash on delivery",
+    "card se",
+    "kaise pay karun",
+    "online payment",
+    "paise kaise"
+   ],
+   "answer_en": "You can pay online by card at checkout, or choose cash on delivery and pay the rider when your order arrives. Both options are available on every order.",
+   "answer_ur": "Aap checkout par card se online pay kar sakte hain, ya cash on delivery chun kar rider ko order pohanchne par paise de sakte hain. Dono options har order par mojood hain."
+  },
+  {
+   "id": "qa_talk_to_pharmacist",
+   "triggers": [
+    "talk to pharmacist",
+    "pharmacist se baat",
+    "human se baat",
+    "real person",
+    "kisi se baat karni hai"
+   ],
+   "answer_en": "Yes — you can message the pharmacy directly through the chat in the app and a real pharmacist will reply. For anything about your specific medicines, doses, or a condition you're managing, talking to them is much better than asking me.",
+   "answer_ur": "Ji haan — aap app mein chat ke zariye seedha pharmacy ko message kar sakte hain aur asli pharmacist jawab dega. Aap ki apni dawaon, khurak, ya kisi bimari ke barey mein un se baat karna mujh se poochne se kahin behtar hai."
+  },
+  {
+   "id": "qa_what_can_you_do",
+   "triggers": [
+    "what can you do",
+    "aap kya kar sakte hain",
+    "help",
+    "tum kya karte ho",
+    "kaise madad"
+   ],
+   "answer_en": "I can tell you what a medicine is used for, what its common side effects are, and general guidance on everyday symptoms like fever, cough or acidity. I can also help you find medicines in the app and explain how ordering and delivery work. What I can't do is tell you how much to take or diagnose what's wrong — for those, the pharmacist at the counter or your doctor is the right person.",
+   "answer_ur": "Main bata sakta hoon ke koi dawa kis liye istemal hoti hai, uske aam side effects kya hain, aur bukhar, khansi ya tezabiyat jaisi rozana ki alamaat ke barey mein general rehnumai. Main app mein dawaein dhoondne aur order aur delivery samajhne mein bhi madad kar sakta hoon. Jo main nahi kar sakta woh yeh hai ke kitni dawa leni hai ya masla kya hai yeh batana — uske liye counter par pharmacist ya aap ke doctor sahih shakhs hain."
+  }
+ ]
+}

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import stockAdjustmentService from '../services/stockAdjustment.service';
 import medicineService from '../services/medicine.service';
+import { effectivePackLevels, formatStock } from '../utils/packLevels';
 import './pharmacist.css';
 import './StockAdjustments.css';
 
@@ -30,7 +31,7 @@ const TYPE_DEFAULT_SIGN = {
 const blankForm = {
   medicineId: '',
   type: 'damage',
-  unitType: 'strip',
+  unitName: '',
   direction: 'remove',
   quantity: '',
   reason: '',
@@ -75,22 +76,30 @@ function StockAdjustments() {
     [medicines, form]
   );
 
-  // Before/after for the tier being adjusted, shown live as the manager types.
+  // Batch F2 — this medicine's own selling levels (Strip, Tablet, Box, ...),
+  // synthesised the same way the backend does for a medicine that hasn't been
+  // through the base-unit migration (Suprax).
+  const levels = useMemo(() => (selected ? effectivePackLevels(selected) : []), [selected]);
+  const selectedLevel = useMemo(
+    () => levels.find((l) => l.unitName === form?.unitName) || null,
+    [levels, form]
+  );
+
+  // Before/after in base units, shown live as the manager types — converted
+  // through the chosen unit's own factor, exactly as the server will.
   const preview = useMemo(() => {
-    if (!selected || !form) return null;
-    const isStrip = form.unitType === 'strip';
-    const before = isStrip ? (selected.stockInStrips || 0) : (selected.stockLoose || 0);
-    const magnitude = Math.max(0, parseInt(form.quantity, 10) || 0);
+    if (!selected || !form || !selectedLevel) return null;
+    const before = selected.stockInBase || 0;
+    const magnitude = Math.max(0, parseInt(form.quantity, 10) || 0) * selectedLevel.factorFromBase;
     const signed = form.direction === 'remove' ? -magnitude : magnitude;
     return {
-      label: isStrip ? 'strips' : 'loose units',
       before,
       after: before + signed,
       signed,
       // Surfaced before submitting rather than as a server rejection after.
       invalid: before + signed < 0,
     };
-  }, [selected, form]);
+  }, [selected, selectedLevel, form]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -101,8 +110,9 @@ function StockAdjustments() {
       const res = await stockAdjustmentService.create({
         medicineId: form.medicineId,
         type: form.type,
-        unitType: form.unitType,
-        quantityAdjusted: preview.signed,
+        unitName: form.unitName,
+        direction: form.direction,
+        unitQuantity: Math.max(0, parseInt(form.quantity, 10) || 0),
         reason: form.reason.trim(),
       });
       setNotice(res?.message || 'Stock adjusted');
@@ -156,9 +166,7 @@ function StockAdjustments() {
             </thead>
             <tbody>
               {rows.map((r) => {
-                const isStrip = r.unitType === 'strip';
-                const before = isStrip ? r.previousStripStock : r.previousLooseStock;
-                const after = isStrip ? r.newStripStock : r.newLooseStock;
+                const levels = r.medicineId ? effectivePackLevels(r.medicineId) : null;
                 return (
                   <tr key={r._id}>
                     <td>{fmtDate(r.createdAt)}</td>
@@ -167,12 +175,14 @@ function StockAdjustments() {
                       {r.medicineId?.strength && <div className="adj-subtle">{r.medicineId.strength}</div>}
                     </td>
                     <td><span className={`adj-pill type-${r.type}`}>{TYPE_LABELS[r.type] || r.type}</span></td>
-                    <td>{isStrip ? 'Strip' : 'Loose'}</td>
+                    <td>{r.unitQuantity} {r.unitName}{r.unitQuantity === 1 ? '' : 's'}</td>
                     <td className={r.quantityAdjusted < 0 ? 'num adj-neg' : 'num adj-pos'}>
                       {r.quantityAdjusted > 0 ? `+${r.quantityAdjusted}` : r.quantityAdjusted}
                     </td>
                     <td className="num">
-                      {before} → {after}
+                      {levels ? formatStock(r.previousStockInBase, levels) : r.previousStockInBase}
+                      {' → '}
+                      {levels ? formatStock(r.newStockInBase, levels) : r.newStockInBase}
                       {/* Stock removed that no lot could account for — almost
                           always stock that predates purchase-order tracking. */}
                       {r.batchShortfall > 0 && (
@@ -205,7 +215,17 @@ function StockAdjustments() {
                   id="adj-med"
                   required
                   value={form.medicineId}
-                  onChange={(e) => setForm((f) => ({ ...f, medicineId: e.target.value }))}
+                  onChange={(e) => {
+                    const medicineId = e.target.value;
+                    const med = medicines.find((m) => String(m._id) === medicineId);
+                    // Default to the medicine's own base+Strip default (or
+                    // just base unit for a syrup/bottle-only medicine) the
+                    // moment it's picked, same as the POS cart line default.
+                    const medLevels = med ? effectivePackLevels(med) : [];
+                    const unitName = medLevels.find((l) => l.unitName === 'Strip')?.unitName
+                      || medLevels[0]?.unitName || '';
+                    setForm((f) => ({ ...f, medicineId, unitName }));
+                  }}
                 >
                   <option value="">Select a medicine…</option>
                   {medicines.map((m) => (
@@ -238,14 +258,18 @@ function StockAdjustments() {
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="adj-unit">Unit Type *</label>
+                  <label htmlFor="adj-unit">Unit *</label>
                   <select
                     id="adj-unit"
-                    value={form.unitType}
-                    onChange={(e) => setForm((f) => ({ ...f, unitType: e.target.value }))}
+                    required
+                    disabled={!selected}
+                    value={form.unitName}
+                    onChange={(e) => setForm((f) => ({ ...f, unitName: e.target.value }))}
                   >
-                    <option value="strip">Strip</option>
-                    <option value="loose">Loose</option>
+                    {!selected && <option value="">Select a medicine first…</option>}
+                    {levels.map((l) => (
+                      <option key={l.unitName} value={l.unitName}>{l.unitName}</option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -263,7 +287,7 @@ function StockAdjustments() {
                   </select>
                 </div>
                 <div className="form-group">
-                  <label htmlFor="adj-qty">Quantity *</label>
+                  <label htmlFor="adj-qty">Quantity ({form.unitName || 'units'}) *</label>
                   <input
                     id="adj-qty"
                     type="number"
@@ -276,16 +300,17 @@ function StockAdjustments() {
                 </div>
               </div>
 
-              {/* Before/after for the chosen tier, live. */}
+              {/* Before/after in base units, live, shown as the clearest
+                  combination of this medicine's own selling levels. */}
               {selected && preview && (
                 <div className={`adj-preview${preview.invalid ? ' invalid' : ''}`}>
-                  <span>{selected.name} — {preview.label}</span>
+                  <span>{selected.name}</span>
                   <strong>
-                    {preview.before} → {preview.invalid ? '—' : preview.after}
+                    {formatStock(preview.before, levels)} → {preview.invalid ? '—' : formatStock(preview.after, levels)}
                   </strong>
                   {preview.invalid && (
                     <div className="adj-preview-error">
-                      That would take stock below zero. Available: {preview.before} {preview.label}.
+                      That would take stock below zero. Available: {formatStock(preview.before, levels)}.
                     </div>
                   )}
                   {form.direction === 'add' && (

@@ -224,3 +224,21 @@
     display: none;
   }
 }
+
+/* ── Batch E1 — credit sale ── */
+.receipt-credit-label {
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.receipt-credit-balance {
+  font-weight: 800;
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+.receipt-credit-override {
+  margin-top: 4px;
+  font-size: 11px;
+  font-style: italic;
+}

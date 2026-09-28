@@ -45,13 +45,15 @@ const cashier = await User.create({
     name: 'Audit Cashier', email: `${TAG}cashier@example.com`, password: PW,
     role: 'cashier', parentId: manager._id, isApproved: true, isActive: true,
 });
+// Batch F1 — a NEW medicine must declare a base unit (Medicine.js's
+// pre('validate') hook).
 const med = await Medicine.create({
     name: 'Audit Tablet', price: 500, stockQuantity: 100, category: 'Other',
-    expiryDate: year, pharmacistId: manager._id,
+    expiryDate: year, pharmacistId: manager._id, baseUnit: 'Unit',
 });
 const rx = await Medicine.create({
     name: 'Audit Controlled', price: 900, stockQuantity: 50, category: 'Antibiotics',
-    expiryDate: year, prescriptionRequired: true, pharmacistId: manager._id,
+    expiryDate: year, prescriptionRequired: true, pharmacistId: manager._id, baseUnit: 'Unit',
 });
 
 // ── HTTP helpers (cookie jar per identity) ────────────────────────────────
@@ -119,7 +121,7 @@ console.log('\n=== 2. POS: cashier cannot set the sale price ===');
 {
     const before = await stockOf(med._id);
     const r = await call(asCashier, 'POST', '/cashier/sale', {
-        items: [{ medicineId: med._id, quantity: 2, unitPrice: 1 }],
+        items: [{ medicineId: med._id, units: [{ unitName: 'Unit', quantity: 2 }] }],
         paymentMethod: 'cash', totalAmount: 2,
     });
     check('sale accepted', r.status === 201, `${r.status} ${JSON.stringify(r.json)}`);
@@ -131,7 +133,7 @@ console.log('\n=== 2. POS: cashier cannot set the sale price ===');
 {
     const before = await stockOf(med._id);
     const r = await call(asCashier, 'POST', '/cashier/sale', {
-        items: [{ medicineId: med._id, quantity: -5, unitPrice: 10 }], paymentMethod: 'cash',
+        items: [{ medicineId: med._id, units: [{ unitName: 'Unit', quantity: -5 }] }], paymentMethod: 'cash',
     });
     check('negative quantity rejected', r.status === 400, `${r.status} ${JSON.stringify(r.json)}`);
     check('negative quantity did NOT inflate stock', (await stockOf(med._id)) === before, `${before} -> ${await stockOf(med._id)}`);

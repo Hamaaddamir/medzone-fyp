@@ -1,0 +1,109 @@
+/* One description block, three levels of detail.
+   Carried over from MedicineDetail.css so the verified and unverified
+   variants share a border radius, spacing, typography and palette — the
+   amount of information differs, the visual language does not. */
+
+.mi {
+    margin-top: 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.mi-description {
+    margin: 0;
+    font-size: 1.05rem;
+    line-height: 1.65;
+    color: #1f2937;
+}
+
+/* The plain variants. Same radius and padding as the warning boxes, in the
+   page's own neutral, so a medicine with only a typed description still reads
+   as a deliberate part of the catalogue rather than a gap. */
+.mi-card {
+    border-radius: 12px;
+    padding: 0.9rem 1.1rem;
+    border: 1px solid #e5e7eb;
+    background: #f9fafb;
+}
+
+.mi-muted { color: #4b5563; }
+
+.mi-block h2,
+.mi-box h2,
+.mi-card h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #111827;
+}
+
+.mi-uses {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 0.4rem 1rem;
+}
+
+.mi-uses li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    color: #374151;
+}
+
+.mi-tick {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #d1fae5;
+    color: #047857;
+    font-size: 0.75rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mi-list {
+    margin: 0;
+    padding-left: 1.2rem;
+    color: #374151;
+}
+
+.mi-list li { margin: 0.2rem 0; }
+
+.mi-box {
+    border-radius: 12px;
+    padding: 0.9rem 1.1rem;
+    border: 1px solid;
+}
+
+.mi-box p { margin: 0; line-height: 1.55; }
+.mi-box ul { margin: 0; padding-left: 1.2rem; }
+.mi-box li { margin: 0.25rem 0; line-height: 1.5; }
+
+.mi-box-amber {
+    background: #fffbeb;
+    border-color: #fcd34d;
+    color: #78350f;
+}
+
+.mi-box-amber h2 { color: #92400e; }
+
+.mi-box-red {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    color: #7f1d1d;
+}
+
+.mi-box-red h2 { color: #991b1b; }
+
+.mi-footnote {
+    margin: 0;
+    font-size: 0.85rem;
+    color: #6b7280;
+}

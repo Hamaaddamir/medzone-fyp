@@ -1,5 +1,6 @@
 import Medicine from '../models/Medicine.js';
 import User from '../models/User.js';
+import { restoreConsumption } from './saleConsumption.js';
 
 // Once an order reaches a terminal state it cannot be transitioned again —
 // prevents e.g. a Delivered order being moved back to Pending, a Rejected order
@@ -103,8 +104,24 @@ export async function restoreOrderStock(order) {
 
     for (const item of items) {
         if (!item.medicineId || !(item.quantity > 0)) continue;
-        await Medicine.findByIdAndUpdate(item.medicineId, {
-            $inc: { stockQuantity: item.quantity },
+
+        // Batch F3 — the reverse of utils/saleConsumption.js's deductAndConsume,
+        // which is what actually drew this order's stock down (routes/order.js,
+        // routes/payments.js). `item.quantity` has always meant base units — it
+        // was already what a strip/loose split multiplied out to, unchanged
+        // through F1/F2 — so it needs no conversion here.
+        //
+        // Crediting only the aggregate, as this used to, left every lot
+        // `item.batchConsumption` drew from permanently short of what is
+        // genuinely back on the shelf — the exact drift Batch F2 fixed for a
+        // stock adjustment, now fixed here too. An order placed before Batch
+        // F3 has no batchConsumption recorded (online orders never drew from
+        // lots before this), so restoreConsumption's loop over it is simply
+        // empty and only the aggregate moves, which is correct for those.
+        await restoreConsumption({
+            medicineId: item.medicineId,
+            baseQty: item.quantity,
+            batchConsumption: item.batchConsumption,
         });
     }
 }

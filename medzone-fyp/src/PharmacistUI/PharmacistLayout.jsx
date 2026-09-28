@@ -5,6 +5,7 @@ import PharmacistNav from "../components/PharmacistNav";
 import SubscriptionGate, { useSubscriptionLock } from "../components/SubscriptionGate";
 import ResubmitGate, { useResubmitLock } from "../components/ResubmitGate";
 import AccountStatusBanner from "../components/AccountStatusBanner";
+import ManagerOverridePopup from "../components/ManagerOverridePopup";
 import { useAuth } from "../context/AuthContext";
 import "./pharmacist.css";
 
@@ -66,6 +67,12 @@ const PharmacistLayout = () => {
             <SubscriptionGate>
                 <Outlet />
             </SubscriptionGate>
+            {/* Batch E2 — a cashier's credit override request has to reach the
+                manager wherever they are in the app, so this lives at the
+                layout rather than on the Udhaar page. Outside SubscriptionGate
+                deliberately: it renders nothing until a request arrives, and a
+                lapsed subscription already stops the till from selling. */}
+            <ManagerOverridePopup />
         </>
     );
 };

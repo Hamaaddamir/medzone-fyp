@@ -11,6 +11,8 @@ import { formatExpiry, expiryTone } from "../../utils/expiry";
 import "./user-emergency.css";
 import "./user-medicines.css";
 import "./auth-guard.css";
+import UnitQty from "../../components/UnitQty";
+import { unitsFor, priceFor, defaultQty } from "../../utils/unitSelection";
 
 function Emergency() {
   const navigate = useNavigate();
@@ -42,7 +44,7 @@ function Emergency() {
         const meds = response.data || [];
         setMedicines(meds);
         const qMap = {};
-        meds.forEach((m) => (qMap[m._id] = 1));
+        meds.forEach((m) => (qMap[m._id] = defaultQty(m)));
         setQuantities(qMap);
       } catch (err) {
         setError(err?.userMessage || "Failed to load emergency medicines.");
@@ -53,13 +55,10 @@ function Emergency() {
     fetchEmergencyMedicines();
   }, []);
 
-  const changeQty = (id, delta) => {
-    setQuantities((prev) => {
-      const med = medicines.find((m) => m._id === id);
-      const max = med?.stockQuantity || 1;
-      return { ...prev, [id]: Math.max(1, Math.min(max, (prev[id] || 1) + delta)) };
-    });
-  };
+  // Each entry is a { unitName, quantity } pair now — an emergency is exactly
+  // when someone needs two tablets rather than a whole box.
+  const setQty = (id, next) => setQuantities((prev) => ({ ...prev, [id]: next }));
+  const qtyOf = (id) => quantities[id] || defaultQty(medicines.find((m) => m._id === id));
 
   const openOrderModal = (med) => {
     if (!isAuthenticated) {
@@ -87,8 +86,9 @@ function Emergency() {
     setOrderError("");
     setOrderSuccess("");
     try {
-      const qty = quantities[selectedMed._id] || 1;
-      const total = Number(selectedMed.price) * qty;
+      const qty = qtyOf(selectedMed._id);
+      // Same strip/loose rules the server charges from.
+      const total = priceFor(selectedMed, qty);
       const pharmacyId = selectedMed.pharmacistId?._id || selectedMed.pharmacistId;
       const deliveryAddress = { street: orderForm.street, city: orderForm.city, state: orderForm.state, zipCode: orderForm.zipCode };
 
@@ -106,8 +106,10 @@ function Emergency() {
             {
               medicineId: selectedMed._id,
               name: selectedMed.name,
-              quantity: qty,
-              unitPrice: selectedMed.price,
+              units: [{ unitName: qty.unitName, quantity: qty.quantity }],
+              unitPrice: unitsFor(selectedMed, qty) > 0
+                ? Math.round((total / unitsFor(selectedMed, qty)) * 100) / 100
+                : 0,
               totalPrice: total,
             },
           ],
@@ -127,7 +129,7 @@ function Emergency() {
 
       // Cash on Delivery → save order directly
       await orderService.placeOrder({
-        medicines: [{ medicineId: selectedMed._id, quantity: qty }],
+        medicines: [{ medicineId: selectedMed._id, units: [{ unitName: qty.unitName, quantity: qty.quantity }] }],
         deliveryAddress,
         contactNumber: orderForm.contactNumber,
         paymentMethod: "COD",
@@ -138,7 +140,7 @@ function Emergency() {
       const meds = response.data || [];
       setMedicines(meds);
       const qMap = {};
-      meds.forEach((m) => (qMap[m._id] = 1));
+      meds.forEach((m) => (qMap[m._id] = defaultQty(m)));
       setQuantities(qMap);
     } catch (err) {
       setOrderError(err.userMessage || err.response?.data?.message || err.message || "Failed to place order. Please log in first.");
@@ -148,7 +150,7 @@ function Emergency() {
   };
 
   const orderTotal = selectedMed
-    ? (selectedMed.price * (quantities[selectedMed._id] || 1)).toFixed(2)
+    ? priceFor(selectedMed, qtyOf(selectedMed._id)).toFixed(2)
     : "0";
 
   return (
@@ -240,9 +242,13 @@ function Emergency() {
                   </div>
                   <div className="med-card-order-row">
                     <div className="qty-controls">
-                      <button className="qty-btn" onClick={() => changeQty(med._id, -1)} disabled={outOfStock}>−</button>
-                      <span className="qty-display">{quantities[med._id] || 1}</span>
-                      <button className="qty-btn" onClick={() => changeQty(med._id, 1)} disabled={outOfStock}>+</button>
+                      <UnitQty
+                        medicine={med}
+                        value={qtyOf(med._id)}
+                        onChange={(next) => setQty(med._id, next)}
+                        disabled={outOfStock}
+                        compact
+                      />
                     </div>
                     <button className="btn-add-to-order" disabled={outOfStock} onClick={() => openOrderModal(med)}>
                       {outOfStock ? "Out of Stock" : "🚨 Order Now"}
@@ -268,7 +274,7 @@ function Emergency() {
               {orderError && <div className="order-error-msg">{orderError}</div>}
               <div className="order-summary-section" style={{ background: "#fef2f2", borderColor: "#fecaca" }}>
                 <h4>Order Summary</h4>
-                <div className="order-summary-item"><span>{selectedMed.name}</span><span>x{quantities[selectedMed._id] || 1}</span></div>
+                <div className="order-summary-item"><span>{selectedMed.name}</span><span>{qtyOf(selectedMed._id).strip > 0 && `${qtyOf(selectedMed._id).strip} strip${qtyOf(selectedMed._id).strip === 1 ? '' : 's'}`}{qtyOf(selectedMed._id).strip > 0 && qtyOf(selectedMed._id).loose > 0 && ' + '}{qtyOf(selectedMed._id).loose > 0 && `${qtyOf(selectedMed._id).loose} loose`}</span></div>
                 <div className="order-summary-item"><span>Unit Price</span><span>Rs. {selectedMed.price}</span></div>
                 <div className="order-total-row" style={{ color: "#dc2626", borderColor: "#fecaca" }}><span>Total</span><span>Rs. {orderTotal}</span></div>
               </div>

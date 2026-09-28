@@ -348,3 +348,28 @@
   justify-content: center;
   flex-shrink: 0;
 }
+
+/* Batch F2 — a PO line's unit + conversion factor, entered by hand only
+   when it isn't linked to inventory yet (no packLevels to pick from). */
+.purchases-unit-manual {
+  display: flex;
+  gap: 6px;
+}
+.purchases-unit-manual input[type='number'] {
+  width: 70px;
+}
+
+/* Add-form-simplification pass — the "+ Add a new unit…" follow-on inputs,
+   only shown the first time a linked medicine is ordered in a unit it
+   doesn't already have configured. Set a little apart from the unit
+   dropdown above it so the two don't read as one continuous row. */
+.purchases-new-unit-name {
+  margin-top: 6px;
+}
+.purchases-sell-price {
+  margin-top: 6px;
+}
+.purchases-sell-price label {
+  font-size: 0.85rem;
+  color: #374151;
+}

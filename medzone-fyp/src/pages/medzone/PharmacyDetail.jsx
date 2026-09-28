@@ -13,6 +13,8 @@ import StarRating from "../../components/StarRating";
 import { formatExpiry, expiryTone } from "../../utils/expiry";
 import "./user-pharmacies.css";
 import "./user-medicines.css";
+import UnitQty from "../../components/UnitQty";
+import { unitsFor, priceFor, defaultQty } from "../../utils/unitSelection";
 
 const geocodeAddress = async (address) => {
   try {
@@ -55,7 +57,8 @@ function PharmacyDetail() {
 
   // Order state
   const [selectedMedicine, setSelectedMedicine] = useState(null);
-  const [orderQuantity, setOrderQuantity] = useState(1);
+  // A { unitName, quantity } pair, like every other buy point.
+  const [orderQuantity, setOrderQuantity] = useState(defaultQty());
   const [orderAddress, setOrderAddress] = useState({ street: "", city: "", state: "", zipCode: "" });
   const [orderContact, setOrderContact] = useState("");
   const [orderPaymentMethod, setOrderPaymentMethod] = useState("cod");
@@ -233,12 +236,13 @@ function PharmacyDetail() {
   const handlePlaceOrder = async () => {
     if (!selectedMedicine) return;
 
-    const qty = Number(orderQuantity);
-    if (!qty || qty < 1) {
+    const qty = orderQuantity;
+    const unitCount = unitsFor(selectedMedicine, qty);
+    if (!qty || !(qty.quantity > 0)) {
       alert("Please enter a valid quantity (at least 1).");
       return;
     }
-    if (qty > (selectedMedicine.stockQuantity ?? Infinity)) {
+    if (unitCount > (selectedMedicine.stockInBase ?? selectedMedicine.stockQuantity ?? Infinity)) {
       alert(`Only ${selectedMedicine.stockQuantity} in stock.`);
       return;
     }
@@ -255,7 +259,7 @@ function PharmacyDetail() {
       return;
     }
 
-    const total = selectedMedicine.price * qty;
+    const total = priceFor(selectedMedicine, qty);
     const deliveryAddress = {
       street: orderAddress.street.trim(),
       city: orderAddress.city.trim(),
@@ -277,8 +281,8 @@ function PharmacyDetail() {
             {
               medicineId: selectedMedicine._id,
               name: selectedMedicine.name,
-              quantity: qty,
-              unitPrice: selectedMedicine.price,
+              units: [{ unitName: qty.unitName, quantity: qty.quantity }],
+              unitPrice: unitCount > 0 ? Math.round((total / unitCount) * 100) / 100 : 0,
               totalPrice: total,
             },
           ],
@@ -299,7 +303,7 @@ function PharmacyDetail() {
         medicines: [
           {
             medicineId: selectedMedicine._id,
-            quantity: qty,
+            units: [{ unitName: qty.unitName, quantity: qty.quantity }],
           },
         ],
         deliveryAddress,
@@ -399,13 +403,7 @@ function PharmacyDetail() {
         <div className="user-medicines-grid">
           {medicines.map((med) => {
             const outOfStock = (med.stockQuantity ?? 0) === 0;
-            const qty = cardQuantities[med._id] || 1;
-            const changeQty = (delta) => {
-              setCardQuantities((prev) => {
-                const next = Math.max(1, Math.min((prev[med._id] || 1) + delta, med.stockQuantity ?? Infinity));
-                return { ...prev, [med._id]: next };
-              });
-            };
+            const qty = cardQuantities[med._id] || defaultQty(med);
             return (
               <div className="user-medicine-card" key={med._id}>
                 <div className="med-card-image">
@@ -428,10 +426,14 @@ function PharmacyDetail() {
                 </div>
                 {user?.role === "user" && (
                   <div style={{ margin: "0 16px 16px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
-                      <button type="button" className="qty-btn" disabled={outOfStock} onClick={() => changeQty(-1)}>−</button>
-                      <span>{qty}</span>
-                      <button type="button" className="qty-btn" disabled={outOfStock} onClick={() => changeQty(1)}>+</button>
+                    <div style={{ marginBottom: "8px" }}>
+                      <UnitQty
+                        medicine={med}
+                        value={qty}
+                        onChange={(next) => setCardQuantities((prev) => ({ ...prev, [med._id]: next }))}
+                        disabled={outOfStock}
+                        compact
+                      />
                     </div>
                     <button
                       className="btn-add-to-order"
@@ -484,7 +486,7 @@ function PharmacyDetail() {
                 <h4>Order Summary</h4>
                 <div className="order-summary-item">
                   <span>{selectedMedicine.name}</span>
-                  <span>x{orderQuantity}</span>
+                  <span>{orderQuantity.quantity} {orderQuantity.unitName}{orderQuantity.quantity === 1 ? '' : 's'}</span>
                 </div>
                 <div className="order-summary-item">
                   <span>Unit Price</span>
@@ -492,19 +494,17 @@ function PharmacyDetail() {
                 </div>
                 <div className="order-total-row">
                   <span>Total</span>
-                  <span>Rs. {selectedMedicine.price * orderQuantity}</span>
+                  <span>Rs. {priceFor(selectedMedicine, orderQuantity)}</span>
                 </div>
               </div>
 
               {/* Quantity */}
               <div className="modal-form-group">
                 <label>Quantity</label>
-                <input
-                  type="number"
-                  min="1"
-                  max={selectedMedicine.stockQuantity ?? undefined}
+                <UnitQty
+                  medicine={selectedMedicine}
                   value={orderQuantity}
-                  onChange={(e) => setOrderQuantity(e.target.value)}
+                  onChange={setOrderQuantity}
                 />
               </div>
 
@@ -628,7 +628,7 @@ function PharmacyDetail() {
                   </button>
                 </div>
                 {orderPaymentMethod === "online" &&
-                  selectedMedicine.price * orderQuantity < 150 && (
+                  priceFor(selectedMedicine, orderQuantity) < 150 && (
                     <p
                       style={{
                         color: "#dc2626",
@@ -653,7 +653,7 @@ function PharmacyDetail() {
                 onClick={handlePlaceOrder}
                 disabled={placingOrder || (selectedMedicine.prescriptionRequired && !prescriptionUrl)}
               >
-                {placingOrder ? "Placing Order…" : `Place Order — Rs. ${selectedMedicine.price * orderQuantity}`}
+                {placingOrder ? "Placing Order…" : `Place Order — Rs. ${priceFor(selectedMedicine, orderQuantity)}`}
               </button>
               <button
                 type="button"

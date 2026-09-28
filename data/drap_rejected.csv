@@ -1,0 +1,246 @@
+externalId,name,ourCompany,ourDosageForm,drapDosageForm,drapProductName,genericName,reason,drapRegNo
+PK000201,Acsolve,Atco,Syrup,Topical,Acsolve 1% Gel,Clindamycin,conflict:SyrupvsTopical,067527
+PK000364,Ag-Cin,Saydon,Tablet,Drops,AG-CIN 100mg Drops,Cephalexin,conflict:TabletvsDrops,023783
+PK000365,Ag-Cin,Saydon,Tablet,Drops,AG-CIN 100mg Drops,Cephalexin,conflict:TabletvsDrops,023783
+PK000369,Ag-clor,Saydon,Tablet,Drops,AG-Clor Drops 50mg,Cefaclor,conflict:TabletvsDrops,026663
+PK000370,Ag-clor,Saydon,Tablet,Drops,AG-Clor Drops 50mg,Cefaclor,conflict:TabletvsDrops,026663
+PK000586,Alide,Pharmix,Drops,Tablet,Alide 500mg Tablet,Azithromycin,conflict:DropsvsTablet,104951
+PK000694,Amak,Hudson Pharma's,Tablet,Injection,Amak Injection 250mg,Amikacin,conflict:TabletvsInjection,088911
+PK000695,Amak,Hudson Pharma's,Tablet,Injection,Amak Injection 250mg,Amikacin,conflict:TabletvsInjection,088911
+PK000696,Amak,Hudson Pharma's,Tablet,Injection,Amak Injection 250mg,Amikacin,conflict:TabletvsInjection,088911
+PK000697,Amak,Hudson Pharma's,Tablet,Injection,Amak Injection 250mg,Amikacin,conflict:TabletvsInjection,088911
+PK000815,Amizin,Akson,Drops,Injection,Amizin Injection 250mg/2ml,Amikacin,conflict:DropsvsInjection,037609
+PK000816,Amizin,Akson,Drops,Injection,Amizin Injection 250mg/2ml,Amikacin,conflict:DropsvsInjection,037609
+PK000817,Amizin,Akson,Drops,Injection,Amizin Injection 250mg/2ml,Amikacin,conflict:DropsvsInjection,037609
+PK000827,Amkay,Bosch,Tablet,Injection,Amkay 1g/4mg Inj,Amikacin,conflict:TabletvsInjection,050502
+PK000849,Amodip,Mass-PH Health,Tablet,Syrup,Amodip-V Tablet,Azithromycin,conflict:TabletvsSyrup,076870
+PK000850,Amodip,Mass-PH Health,Tablet,Syrup,Amodip-V Tablet,Azithromycin,conflict:TabletvsSyrup,076870
+PK000851,Amodip,Mass-PH Health,Tablet,Syrup,Amodip-V Tablet,Azithromycin,conflict:TabletvsSyrup,076870
+PK000852,Amodip-V,Mass-PH Health,Tablet,Syrup,Amodip-V Tablet,Azithromycin,conflict:TabletvsSyrup,076870
+PK000853,Amodip-V,Mass-PH Health,Tablet,Syrup,Amodip-V Tablet,Azithromycin,conflict:TabletvsSyrup,076870
+PK000854,Amodip-V,Mass-PH Health,Tablet,Syrup,Amodip-V Tablet,Azithromycin,conflict:TabletvsSyrup,076870
+PK000916,Amtran,Gaba,Tablet,Syrup,AMTRAN SUP,Sulphamethoxazole Mgtrimethoprim,conflict:TabletvsSyrup,011761
+PK001213,Artecxin,Highnoon,Syrup,Tablet,Artecxin Tablets.,Artemether + Lumefantrine,conflict:SyrupvsTablet,052596
+PK001214,Artecxin,Highnoon,Syrup,Tablet,Artecxin Tablets.,Artemether + Lumefantrine,conflict:SyrupvsTablet,052596
+PK001458,Atcomid,Atco,Syrup,Tablet,Atcomid 50mg Tablet,Lacosamide,conflict:SyrupvsTablet,075947
+PK001490,Atizor,Hirani's Pharma,Drops,Tablet,Atizor Tablet,Azithromycin,conflict:DropsvsTablet,067146
+PK001669,Azelide,Regent,Drops,Tablet,Azelide 250mg Tab,Azithromycin As Dehydrate,conflict:DropsvsTablet,030110
+PK001677,Azibect,Bryon,Drops,Capsule,Azibect 500 Capsules,Azithromycin,conflict:DropsvsCapsule,075576
+PK001681,Azicure,Semos,Drops,Tablet,Azicure 500mg Tablet,Azithromycin,conflict:DropsvsTablet,086756
+PK001688,Azilite,Webros,Drops,Tablet,Azilite Tablets,Azithromycin,conflict:DropsvsTablet,032999
+PK001694,Azineu,Neutro,Drops,Tablet,Azineu Tablet 250mg,Azithromycin,conflict:DropsvsTablet,049428
+PK001699,Azirom,Macquins,Drops,Tablet,Azirom 250mg Tablet,Azithromycin,conflict:DropsvsTablet,058119
+PK001726,Azocam,Le Mendoza,Drops,Capsule,Azocam Capsules,Azithromycin,conflict:DropsvsCapsule,028184
+PK001747,Azomexin,Paramount,Drops,Capsule,Azomexin Capsule 250mg,Azithromycin,conflict:DropsvsCapsule,036198
+PK001759,Azorox,Caylex,Drops,Capsule,Azorox 500mg,Azithromycin,conflict:DropsvsCapsule,054327
+PK001765,Azotine,Nimrall,Drops,Capsule,Azotine Capsules 500mg,Azithromycin,conflict:DropsvsCapsule,068501
+PK001768,Azour,Mercy,Drops,Capsule,Azour,Azithromycin,conflict:DropsvsCapsule,035299
+PK001777,Azrowin,Wns Field,Injection,Sachet,Azrowin 200mg Sachet,Azithromycin,conflict:InjectionvsSachet,010284-EX
+PK001778,Azrowin,Wns Field,Drops,Sachet,Azrowin 200mg Sachet,Azithromycin,conflict:DropsvsSachet,010284-EX
+PK001780,Azure,Fynk,Drops,Tablet,Azure Tablets,Azithromycin,conflict:DropsvsTablet,040205
+PK001812,BV-Clar,swiss pharma,Tablet,Drops,BV-Clar Drops,Clarithromycin,conflict:TabletvsDrops,067276
+PK001813,BV-Clar,swiss pharma,Tablet,Drops,BV-Clar Drops,Clarithromycin,conflict:TabletvsDrops,067276
+PK001956,Beltapro,Tabroos,Syrup,Topical,Beltapro Cream,Clobetasol Propionate,conflict:SyrupvsTopical,055458
+PK002083,Betnesol-N,GlaxoSmithKline,Topical,Drops,"Betnesol-N Eye, Ear and Nose Drops",Betamethasone,conflict:TopicalvsDrops,000250
+PK002084,Betnesol-N,GlaxoSmithKline,Topical,Drops,"Betnesol-N Eye, Ear and Nose Drops",Betamethasone,conflict:TopicalvsDrops,000250
+PK002115,Bikil,Siza,Drops,Injection,Bikil Inj 250mg,Amikacin,conflict:DropsvsInjection,030293
+PK002116,Bikil,Siza,Drops,Injection,Bikil Inj 250mg,Amikacin,conflict:DropsvsInjection,030293
+PK002117,Bikil,Siza,Drops,Injection,Bikil Inj 250mg,Amikacin,conflict:DropsvsInjection,030293
+PK002129,Bio-oxil,Bio Labs,Tablet,Syrup,Bio-Oxil 125mg dry Suspension,Cefadroxil,conflict:TabletvsSyrup,054766
+PK002377,Bremax,Abbott Laboratories,Syrup,Inhalation,BREMAX INHALER,Tulobuterol Base,conflict:SyrupvsInhalation,012369
+PK002688,Camocep,Le Mendoza,Tablet,Syrup,CAMOCEP 125MG SYP,Cephalexin,conflict:TabletvsSyrup,012265
+PK002689,Camocep,Le Mendoza,Tablet,Syrup,CAMOCEP 125MG SYP,Cephalexin,conflict:TabletvsSyrup,012265
+PK002762,Caradine,Caraway,Tablet,Injection,Caradine Injection 1gm,Cephradine,conflict:TabletvsInjection,050078
+PK002763,Caradine,Caraway,Syrup,Injection,Caradine Injection 1gm,Cephradine,conflict:SyrupvsInjection,050078
+PK002764,Caradine,Caraway,Tablet,Injection,Caradine Injection 1gm,Cephradine,conflict:TabletvsInjection,050078
+PK002768,Caradine,Caraway,Syrup,Injection,Caradine Injection 1gm,Cephradine,conflict:SyrupvsInjection,050078
+PK002862,Carveda,Ferozsons,Tablet,Syrup,Carveda 25mg Tablet,Pholcodine,conflict:TabletvsSyrup,027548
+PK002863,Carveda,Ferozsons,Tablet,Syrup,Carveda 25mg Tablet,Pholcodine,conflict:TabletvsSyrup,027548
+PK002864,Carveda,Ferozsons,Tablet,Syrup,Carveda 25mg Tablet,Pholcodine,conflict:TabletvsSyrup,027548
+PK002865,Carveda,Ferozsons,Tablet,Syrup,Carveda 25mg Tablet,Pholcodine,conflict:TabletvsSyrup,027548
+PK003431,Celerim,Dr.Raza,Syrup,Capsule,Celerim 250 mg Dry Suspension,Cephalexin,conflict:SyrupvsCapsule,036156
+PK003432,Celerim,Dr.Raza,Syrup,Capsule,Celerim 250 mg Dry Suspension,Cephalexin,conflict:SyrupvsCapsule,036156
+PK003867,Citanew,Hilton,Drops,Inhalation,Citanew Oral Drops,Escitalopram,conflict:DropsvsInhalation,047485
+PK003924,Clamont,Himont,Syrup,Tablet,Clamont 250mg Tablet,Clarithromycin,conflict:SyrupvsTablet,015859
+PK004017,Clarocin,Medisure,Syrup,Tablet,Clarocin tablet 250mg,Clarithromycin,conflict:SyrupvsTablet,029236
+PK004414,Coover,ACE,Tablet,Syrup,Coover 100 mg Sachet for oral Suspension,Cefixime,conflict:TabletvsSyrup,077422
+PK005277,Dicrays,Caraway,Injection,Tablet,Dicrays 50mg Tablet,Diclofenac Sodium,conflict:InjectionvsTablet,106397
+PK005344,Dimed-S,Maxitech Pharma,Syrup,Topical,Dimed-S Lotion.,Betamethasone As Dipropionate,conflict:SyrupvsTopical,063105
+PK005346,Dimed-S,Maxitech Pharma,Syrup,Topical,Dimed-S Lotion.,Betamethasone As Dipropionate,conflict:SyrupvsTopical,063105
+PK005362,Dinacor,Hilton,Tablet,Syrup,Dinacor Sachet 50mg,Cefdinir,conflict:TabletvsSyrup,029080
+PK005792,E-Clar,Tabroos,Syrup,Tablet,E-Clar Tablets,Clarithromycin,conflict:SyrupvsTablet,019797
+PK005793,E-Clar,Tabroos,Syrup,Tablet,E-Clar Tablets,Clarithromycin,conflict:SyrupvsTablet,019797
+PK005814,E-Zole,Bio Labs,Injection,Capsule,E-Zole,Esomeprazole,conflict:InjectionvsCapsule,001365-EX
+PK005950,Ekacin,English Pharma,Drops,Injection,Ekacin Inj,Amikacin,conflict:DropsvsInjection,047843
+PK005951,Ekacin,English Pharma,Drops,Injection,Ekacin Inj,Amikacin,conflict:DropsvsInjection,047843
+PK005952,Ekacin,English Pharma,Drops,Injection,Ekacin Inj,Amikacin,conflict:DropsvsInjection,047843
+PK005953,Ekacin,English Pharma,Drops,Injection,Ekacin Inj,Amikacin,conflict:DropsvsInjection,047843
+PK006135,Enrist,Figs,Drops,Injection,Enrist 500mg Injection,Amikacin,conflict:DropsvsInjection,026824
+PK006136,Enrist,Figs,Drops,Injection,Enrist 500mg Injection,Amikacin,conflict:DropsvsInjection,026824
+PK006137,Enrist,Figs,Drops,Injection,Enrist 500mg Injection,Amikacin,conflict:DropsvsInjection,026824
+PK006138,Enspor,Envoy,Tablet,Drops,Enspor 50mg Drops,Cefaclor,conflict:TabletvsDrops,067969
+PK006139,Enspor,Envoy,Tablet,Drops,Enspor 50mg Drops,Cefaclor,conflict:TabletvsDrops,067969
+PK006504,Esowin,Wns Field,Injection,Sachet,Esowin 10mg Sachet,Esomeprazole As Magnesium Trihydrate Delayed Release Granules For Oral Suspension,conflict:InjectionvsSachet,086891
+PK006774,Ezonex,Mass-PH Health,Drops,Tablet,Ezonex 500mg Tablet,Azithromycin,conflict:DropsvsTablet,106148
+PK006863,Fansidar,Martin Dow,Drops,Tablet,FANSIDAR TABLET,Sulfadoxine,conflict:DropsvsTablet,002631
+PK006865,Fansidar,Martin Dow,Syrup,Tablet,FANSIDAR TABLET,Sulfadoxine,conflict:SyrupvsTablet,002631
+PK007092,Fensid,Mediate,Drops,Tablet,Fensid Tablets,Sulfadoxine,conflict:DropsvsTablet,039431
+PK007299,Flixotide,GlaxoSmithKline,Tablet,Inhalation,Flixotide Evohaler 50mcg,Fluticasone Propionate Micronized,conflict:TabletvsInhalation,028445
+PK007300,Flixotide,GlaxoSmithKline,Tablet,Inhalation,Flixotide Evohaler 50mcg,Fluticasone Propionate Micronized,conflict:TabletvsInhalation,028445
+PK007301,Flixotide,GlaxoSmithKline,Tablet,Inhalation,Flixotide Evohaler 50mcg,Fluticasone Propionate Micronized,conflict:TabletvsInhalation,028445
+PK007576,Fri-Cin,Friends,Drops,Tablet,Fri-Cin 500mg Tablet,Azithromycin,conflict:DropsvsTablet,111655
+PK007785,Galen,Ankaz,Tablet,Drops,Galen Drops,Cefadroxil,conflict:TabletvsDrops,070640
+PK007856,Gen-Levo,Brookes,Injection,Tablet,Gen-Levo 750mg Tablet,Levofloxacin As Levofloxacin Hemihydrate,conflict:InjectionvsTablet,018696-EX
+PK007933,Geokacin,Geofman,Drops,Injection,GEOKACIN injection,Amikacin,conflict:DropsvsInjection,053413
+PK008268,Grasil,Sami,Drops,Injection,GRASIL 250MG/2ML INJ,Amikacin,conflict:DropsvsInjection,013530
+PK008270,Grasil,Sami,Tablet,Injection,GRASIL 250MG/2ML INJ,Amikacin,conflict:TabletvsInjection,013530
+PK008271,Grasil,Sami,Tablet,Injection,GRASIL 250MG/2ML INJ,Amikacin,conflict:TabletvsInjection,013530
+PK008274,Grasil,Sami,Drops,Injection,GRASIL 250MG/2ML INJ,Amikacin,conflict:DropsvsInjection,013530
+PK008287,Gravinate,Searle,Syrup,Tablet,Gravinate Tablet 50mg,Dimenhydrinate,conflict:SyrupvsTablet,014407
+PK008461,Heli-Rox,Ipharm,Syrup,Injection,Heli-Rox,Cefuroxime,conflict:SyrupvsInjection,037445
+PK008788,I-Tadine,Irza,Syrup,Tablet,I-Tadine 10mg Tablet,Loratadine,conflict:SyrupvsTablet,054467
+PK008789,I-Tadine,Irza,Syrup,Tablet,I-Tadine 10mg Tablet,Loratadine,conflict:SyrupvsTablet,054467
+PK008987,Infrid,Medicraft,Injection,Tablet,Infrid Tab 250mg,Cefuroxime,conflict:InjectionvsTablet,028978
+PK008988,Infrid,Medicraft,Injection,Tablet,Infrid Tab 250mg,Cefuroxime,conflict:InjectionvsTablet,028978
+PK008991,Infrid,Medicraft,Injection,Tablet,Infrid Tab 250mg,Cefuroxime,conflict:InjectionvsTablet,028978
+PK009072,Inventive,Amson,Drops,Tablet,Inventive Tab,Dimemorphane Phosphate Ph,conflict:DropsvsTablet,018677
+PK009102,Ipracin,Ipharm,Drops,Injection,Ipracin 100mg Injection,Amikacin,conflict:DropsvsInjection,042579
+PK009103,Ipracin,Ipharm,Drops,Injection,Ipracin 100mg Injection,Amikacin,conflict:DropsvsInjection,042579
+PK009104,Ipracin,Ipharm,Drops,Injection,Ipracin 100mg Injection,Amikacin,conflict:DropsvsInjection,042579
+PK009105,Ipracin,Ipharm,Drops,Injection,Ipracin 100mg Injection,Amikacin,conflict:DropsvsInjection,042579
+PK009145,Irzazitho,Irza,Tablet,Syrup,Irzazitho Suspension,Azithromycin,conflict:TabletvsSyrup,054468
+PK009147,Irzazitho,Irza,Tablet,Syrup,Irzazitho Suspension,Azithromycin,conflict:TabletvsSyrup,054468
+PK009190,Isopearl,Pearl,Topical,Capsule,Isopearl 20mg Soft Gel Capsule,Isotretinoin,conflict:TopicalvsCapsule,111726
+PK009199,Isotop,Maxitech Pharma,Tablet,Topical,Isotop Gel 0.05%,Isotretinoin,conflict:TabletvsTopical,075032
+PK009201,Isotop,Wisdom,Tablet,Topical,Isotop Gel 0.05%,Isotretinoin,conflict:TabletvsTopical,075032
+PK009262,JA-Stan,Irza,Syrup,Tablet,Ja-Stan Tablets,Mefenamic Acid,conflict:SyrupvsTablet,012730
+PK009327,Jenzole,Jawa,Drops,Tablet,Jenzole Tablets,Albendazole,conflict:DropsvsTablet,042625
+PK009591,Kestine,Highnoon,Syrup,Tablet,Kestine 20mg Tablet,Ebastine,conflict:SyrupvsTablet,025432
+PK009646,Keynet,V Care,Syrup,Tablet,keynet Dry Suspension 125mg,Cefuroxime,conflict:SyrupvsTablet,037597
+PK009656,Kimsay,Saydon,Drops,Injection,Kimsay Injection 50mg,Amikacin,conflict:DropsvsInjection,036912
+PK009658,Kimsay,Saydon,Drops,Injection,Kimsay Injection 50mg,Amikacin,conflict:DropsvsInjection,036912
+PK009659,Kimsay,Saydon,Drops,Injection,Kimsay Injection 50mg,Amikacin,conflict:DropsvsInjection,036912
+PK009673,Klabid,Efroze,Syrup,Tablet,Klabid 250mg Tablet,Clarithromycin,conflict:SyrupvsTablet,030091
+PK009767,Kovex,Continental Pharma,Drops,Injection,Kovex Injection,Amikacin,conflict:DropsvsInjection,034776
+PK009768,Kovex,Continental Pharma,Drops,Injection,Kovex Injection,Amikacin,conflict:DropsvsInjection,034776
+PK009769,Kovex,Continental Pharma,Drops,Injection,Kovex Injection,Amikacin,conflict:DropsvsInjection,034776
+PK010085,Lenwin,Getz Pharma,Injection,Capsule,Lenwin Capsules 250mg,Cephradine,conflict:InjectionvsCapsule,091042
+PK010087,Lenwin,Getz Pharma,Injection,Capsule,Lenwin Capsules 250mg,Cephradine,conflict:InjectionvsCapsule,091042
+PK010088,Lenwin,Getz Pharma,Injection,Capsule,Lenwin Capsules 250mg,Cephradine,conflict:InjectionvsCapsule,091042
+PK010111,Lerace,Hilton,Syrup,Tablet,Lerace 100mg Oral Solution,Levetiracetam,conflict:SyrupvsTablet,061224
+PK010115,Lerace,Hilton,Syrup,Tablet,Lerace 100mg Oral Solution,Levetiracetam,conflict:SyrupvsTablet,061224
+PK010283,Levoson,Dyson R L,Syrup,Tablet,Levoson Tablets 250mg,Levofloxacin As Hemihydrate,conflict:SyrupvsTablet,041581
+PK010418,Lincocin,Pfizer,Tablet,Injection,Lincocin Injection 600mg,Lincomycin Hydrochloride,conflict:TabletvsInjection,000605
+PK010664,Lowclar,Lowitt,Tablet,Drops,Lowclar 50mg Drops,Cefaclor,conflict:TabletvsDrops,040483
+PK010665,Lowclar,Lowitt,Tablet,Drops,Lowclar 50mg Drops,Cefaclor,conflict:TabletvsDrops,040483
+PK010725,Lulast,Hygeia,Syrup,Injection,Lulast 5mg/5ml Dry Suspension,Montelukast,conflict:SyrupvsInjection,075089
+PK010902,Maladar,Efroze,Drops,Tablet,Maladar Tablet,Sulfadoxine,conflict:DropsvsTablet,013810
+PK011385,Meprium-L,Friends,Tablet,Injection,Meprium-L Injection,Esomeprazole,conflict:TabletvsInjection,071327
+PK011386,Meprium-L,Friends,Tablet,Injection,Meprium-L Injection,Esomeprazole,conflict:TabletvsInjection,071327
+PK011552,Mifate,swiss pharma,Drops,Injection,Mifate 100mg Injection,Amikacin Base,conflict:DropsvsInjection,044005
+PK011553,Mifate,swiss pharma,Drops,Injection,Mifate 100mg Injection,Amikacin Base,conflict:DropsvsInjection,044005
+PK011554,Mifate,swiss pharma,Drops,Injection,Mifate 100mg Injection,Amikacin Base,conflict:DropsvsInjection,044005
+PK011599,Mink,Mass-PH Health,Drops,Injection,Mink 100mg Injection,Amikacin,conflict:DropsvsInjection,035502
+PK011600,Mink,Mass-PH Health,Drops,Injection,Mink 100mg Injection,Amikacin,conflict:DropsvsInjection,035502
+PK011601,Mink,Mass-PH Health,Drops,Injection,Mink 100mg Injection,Amikacin,conflict:DropsvsInjection,035502
+PK011602,Mink,Mass-PH Health,Drops,Injection,Mink 100mg Injection,Amikacin,conflict:DropsvsInjection,035502
+PK011603,Mink,Mass-PH Health,Drops,Injection,Mink 100mg Injection,Amikacin,conflict:DropsvsInjection,035502
+PK011697,Momate,Maxitech Pharma,Syrup,Topical,Momate 0.1% Cream,Mometasone Furoate,conflict:SyrupvsTopical,083743
+PK012024,N-clor,Nova Med,Tablet,Syrup,N-Clor Dry Suspension (Granules for oral suspensi,Cefaclor,conflict:TabletvsSyrup,082661
+PK012025,N-clor,Nova Med,Tablet,Syrup,N-Clor Dry Suspension (Granules for oral suspensi,Cefaclor,conflict:TabletvsSyrup,082661
+PK012045,Nadium,Nexus,Injection,Tablet,Nadium 50mg Tablet,Diclofenac Sodium,conflict:InjectionvsTablet,055076
+PK012047,Nadium,Nexus,Injection,Tablet,Nadium 50mg Tablet,Diclofenac Sodium,conflict:InjectionvsTablet,055076
+PK012208,Negramin,Reko,Drops,Injection,Negramin 100mg Injection,Amikacin,conflict:DropsvsInjection,001455
+PK012386,Nettle,Nexus,Drops,Capsule,Nettle Capsule 250mg,Cefaclor,conflict:DropsvsCapsule,039557
+PK012403,Neumo,Wilshire,Syrup,Tablet,Neumo 250mg Tab,Levofloxacin,conflict:SyrupvsTablet,028765
+PK012717,Noviclar,Platinum,Syrup,Tablet,Noviclar Tablet 250mg,Clarithromycin,conflict:SyrupvsTablet,033726
+PK012793,Nufex,Nova Med,Tablet,Drops,Nufex Pediatric Drops (Granules for oral suuspens,Cephalexin,conflict:TabletvsDrops,082662
+PK012794,Nufex,Nova Med,Tablet,Drops,Nufex Pediatric Drops (Granules for oral suuspens,Cephalexin,conflict:TabletvsDrops,082662
+PK012967,Oligyn,Platinum,Topical,Tablet,Oligyn Vaginal Cream,Carvedilol,conflict:TopicalvsTablet,027690
+PK013157,Oratane,Crystolite Pharma,Tablet,Topical,Oratane 0.05% Gel,Isotretinoin,conflict:TabletvsTopical,077630
+PK013159,Oratane,Crystolite Pharma,Tablet,Topical,Oratane 0.05% Gel,Isotretinoin,conflict:TabletvsTopical,077630
+PK013160,Oratane,Crystolite Pharma,Tablet,Topical,Oratane 0.05% Gel,Isotretinoin,conflict:TabletvsTopical,077630
+PK013184,Orex,Rex,Injection,Topical,Orex Adult Gel,Choline Salicylate,conflict:InjectionvsTopical,021309-Ex
+PK013185,Orex,Rex,Tablet,Topical,Orex Adult Gel,Choline Salicylate,conflict:TabletvsTopical,021309-Ex
+PK013186,Orex,Rex,Tablet,Topical,Orex Adult Gel,Choline Salicylate,conflict:TabletvsTopical,021309-Ex
+PK013347,Ottomax,Ottoman,Tablet,Syrup,Ottomax 200mg Susp.,Cefixime,conflict:TabletvsSyrup,054109
+PK013348,Ottomax,Ottoman,Tablet,Syrup,Ottomax 200mg Susp.,Cefixime,conflict:TabletvsSyrup,054109
+PK013383,Oxicam,Nova Med,Tablet,Topical,Oxicam Gel,Piroxicam,conflict:TabletvsTopical,011050-EX
+PK013384,Oxicam,Nova Med,Tablet,Topical,Oxicam Gel,Piroxicam,conflict:TabletvsTopical,011050-EX
+PK013385,Oxicam,Nova Med,Tablet,Topical,Oxicam Gel,Piroxicam,conflict:TabletvsTopical,011050-EX
+PK013427,Ozix,Wns Field,Syrup,Inhalation,Ozix Dry Powder Suspension 125mg/5ml,Cefadroxil,conflict:SyrupvsInhalation,097182
+PK013428,Ozix,Wns Field,Syrup,Inhalation,Ozix Dry Powder Suspension 125mg/5ml,Cefadroxil,conflict:SyrupvsInhalation,097182
+PK013580,Panil,Delux,Syrup,Tablet,Panil-4,Ibuprofen,conflict:SyrupvsTablet,028179
+PK013585,Panol,Bio Pharma,Tablet,Syrup,Panol Drops,Paracetamol,conflict:TabletvsSyrup,024534
+PK013586,Panol,Bio Pharma,Tablet,Syrup,Panol Drops,Paracetamol,conflict:TabletvsSyrup,024534
+PK013589,Panol,Bio Pharma,Tablet,Syrup,Panol Drops,Paracetamol,conflict:TabletvsSyrup,024534
+PK014204,Plazo,Platinum,Drops,Tablet,Plazo 500mg Tablet,Azithromycin,conflict:DropsvsTablet,044123
+PK014604,Pyodine,Brookes,Syrup,Topical,Pyodine Solution,Povidone Iodine,conflict:SyrupvsTopical,009528
+PK014606,Pyodine,Brookes,Syrup,Topical,Pyodine Solution,Povidone Iodine,conflict:SyrupvsTopical,009528
+PK014769,Rakacid,Rakahposhi,Tablet,Syrup,Rakacid 125 mg Dry Suspension,Clarithromycin,conflict:TabletvsSyrup,032308
+PK014770,Rakacid,Rakahposhi,Tablet,Syrup,Rakacid 125 mg Dry Suspension,Clarithromycin,conflict:TabletvsSyrup,032308
+PK014858,Rayaz,Ray Pharma,Drops,Tablet,Rayaz 500mg Tablet,Azithromycin,conflict:DropsvsTablet,076682
+PK014866,Raypentin,Ray Pharma,Tablet,Topical,Raypentin Capsule 100mg,Miconazole,conflict:TabletvsTopical,053288
+PK014867,Raypentin,Ray Pharma,Tablet,Topical,Raypentin Capsule 100mg,Miconazole,conflict:TabletvsTopical,053288
+PK014868,Raypentin,Ray Pharma,Tablet,Topical,Raypentin Capsule 100mg,Miconazole,conflict:TabletvsTopical,053288
+PK015028,Rentolin,Regent,Syrup,Tablet,Rentolin 2mg Tab,Slbutamol,conflict:SyrupvsTablet,030120
+PK015073,Resque,Stand Pharm,Drops,Capsule,Resque Cap,Azithromycin,conflict:DropsvsCapsule,020956
+PK015186,Ridbac,Medicraft,Tablet,Drops,Ridbac Drops,Cefaclor,conflict:TabletvsDrops,031042
+PK015187,Ridbac,Medicraft,Tablet,Drops,Ridbac Drops,Cefaclor,conflict:TabletvsDrops,031042
+PK015341,Rolite,Libra,Syrup,Tablet,Rolite 250mg Tablets,Clarithromycin,conflict:SyrupvsTablet,028897
+PK015351,Romy,Fozan,Drops,Capsule,Romy 500mg Tablet,Azithromycin,conflict:DropsvsCapsule,068279
+PK015472,Rumin,Ankaz,Syrup,Tablet,RUMIN 200MG TAB,Ibuprofen,conflict:SyrupvsTablet,007543
+PK015475,Rumin,Ankaz,Syrup,Tablet,RUMIN 200MG TAB,Ibuprofen,conflict:SyrupvsTablet,007543
+PK015476,Rumin,Ankaz,Syrup,Tablet,RUMIN 200MG TAB,Ibuprofen,conflict:SyrupvsTablet,007543
+PK015532,Safdroxil,Epoch,Tablet,Drops,Safdroxil 100mg Drops,Cefadroxil,conflict:TabletvsDrops,044373
+PK015611,Santodex,Sante,Drops,Topical,Santodex Ophthalmic Ointment,Amikacin,conflict:DropsvsTopical,032591
+PK015711,Seaxim,Semos,Syrup,Capsule,Seaxim 400mg Capsule,Cefixime,conflict:SyrupvsCapsule,057779
+PK015712,Seaxim,Semos,Syrup,Capsule,Seaxim 400mg Capsule,Cefixime,conflict:SyrupvsCapsule,057779
+PK015720,Secure,Wilshire,Tablet,Syrup,Secure 100mg Susp,Cefixime,conflict:TabletvsSyrup,030491
+PK015721,Secure,Wilshire,Tablet,Syrup,Secure 100mg Susp,Cefixime,conflict:TabletvsSyrup,030491
+PK015726,Sedil,Sami,Syrup,Tablet,Sedil 10mg Tab,Cetirizine,conflict:SyrupvsTablet,022418
+PK015727,Sedil,Sami,Syrup,Tablet,Sedil 10mg Tab,Cetirizine,conflict:SyrupvsTablet,022418
+PK015730,Sefkin,Saffron,Drops,Injection,Sefkin 500mg/2ml Injection,Amikacin,conflict:DropsvsInjection,054168
+PK015731,Sefkin,Saffron,Drops,Injection,Sefkin 500mg/2ml Injection,Amikacin,conflict:DropsvsInjection,054168
+PK015732,Sefkin,Saffron,Drops,Injection,Sefkin 500mg/2ml Injection,Amikacin,conflict:DropsvsInjection,054168
+PK015738,Sefolex,Epla,Drops,Capsule,Sefolex 250 Capsule,Cephalexin,conflict:DropsvsCapsule,009934
+PK015866,Servaz,kaizen,Drops,Tablet,Servaz 500mg Tablet,Azithromycin,conflict:DropsvsTablet,073743
+PK015920,Silimarin,Amson,Syrup,Tablet,Silimarin Tablet 200mg,Silymarine,conflict:SyrupvsTablet,025578
+PK015921,Silimarin,Amson,Syrup,Tablet,Silimarin Tablet 200mg,Silymarine,conflict:SyrupvsTablet,025578
+PK016170,Sontel,Schazoo Pharmaceuticals,Sachet,Tablet,Sontel 5mg Tablet,Montelukast,conflict:SachetvsTablet,030093
+PK016368,Sulfarim,Euro Pharma,Syrup,Tablet,SULFARIM TAB,Sulphamethoxazole,conflict:SyrupvsTablet,009046
+PK016369,Sulfarim,Euro Pharma,Syrup,Tablet,SULFARIM TAB,Sulphamethoxazole,conflict:SyrupvsTablet,009046
+PK016440,Supracil,Mediceena,Drops,Injection,Supracil 50mg/ml Injection,Amikacin,conflict:DropsvsInjection,028814
+PK016453,Surmount,Caraway,Injection,Topical,Surmount Vaginal Gel,Metronidazole,conflict:InjectionvsTopical,070277
+PK016454,Surmount,Caraway,Injection,Topical,Surmount Vaginal Gel,Metronidazole,conflict:InjectionvsTopical,070277
+PK016455,Surmount,Caraway,Tablet,Topical,Surmount Vaginal Gel,Metronidazole,conflict:TabletvsTopical,070277
+PK016456,Surmount,Caraway,Tablet,Topical,Surmount Vaginal Gel,Metronidazole,conflict:TabletvsTopical,070277
+PK016555,Syzcin,Sayyed,Drops,Capsule,Syzcin 250mg Capsule,Azithromycin,conflict:DropsvsCapsule,064296
+PK016916,Throb,Bio Labs,Drops,Capsule,Throb Capsule 250mg,Azithromycin,conflict:DropsvsCapsule,046299
+PK016927,Ticovate,Saffron,Syrup,Topical,Ticovate Cream,Fluticasone + Salmeterol,conflict:SyrupvsTopical,046433
+PK016928,Ticovate,Saffron,Tablet,Topical,Ticovate Cream,Fluticasone + Salmeterol,conflict:TabletvsTopical,046433
+PK017140,Transamin,Hilton,Tablet,Syrup,Transamin Syrup 50mg/ml,Tranexamic Acid,conflict:TabletvsSyrup,015609
+PK017141,Transamin,Hilton,Tablet,Syrup,Transamin Syrup 50mg/ml,Tranexamic Acid,conflict:TabletvsSyrup,015609
+PK017234,Trinkle,Wilshire,Tablet,Drops,Trinkle 50mg Drops,Cefaclor,conflict:TabletvsDrops,040941
+PK017235,Trinkle,Wilshire,Tablet,Drops,Trinkle 50mg Drops,Cefaclor,conflict:TabletvsDrops,040941
+PK017380,UR-cef,Roryan Pharma,Tablet,Syrup,Ur-Cef 100mg Dry Suspension,Cefixime,conflict:TabletvsSyrup,036882
+PK017531,VG-rox,Fozan,Tablet,Syrup,Vg-Rox Dry Suspension 125Mg/5Ml,Cefadroxil,conflict:TabletvsSyrup,036767
+PK018104,Wexime,Wns Field,Syrup,Capsule,Wexime Capsules 200mg,Cefixime,conflict:SyrupvsCapsule,046792
+PK018105,Wexime,Wns Field,Syrup,Capsule,Wexime Capsules 200mg,Cefixime,conflict:SyrupvsCapsule,046792
+PK018340,Ximex,Accurate,Tablet,Syrup,Ximex DS 200mg/5ml Suspension,Cefixime,conflict:TabletvsSyrup,057914
+PK018343,Xinia,Nimrall,Tablet,Topical,Xinia Gel 1gm/100gm,Diclofenac Sodium,conflict:TabletvsTopical,066238
+PK018426,Z-drox,Z-jans,Tablet,Syrup,Z-drox 125mg sus,Cefadroxil Manohydrate,conflict:TabletvsSyrup,032286
+PK018509,Zeboxil,Medicaids,Tablet,Drops,ZEBOXIL Drops,Cefadroxil,conflict:TabletvsDrops,039395
+PK018533,Zeecin,Wilshire,Drops,Tablet,Zeecin 250mg Tab,Azithromycin,conflict:DropsvsTablet,030489
+PK018635,Zezot,Bosch,Drops,Tablet,Zezot Tablet 250mg,Azithromycin,conflict:DropsvsTablet,107411
+PK018671,Zim,Genome Pharma,Drops,Tablet,Zim Tablet,Azithromycin,conflict:DropsvsTablet,042975
+PK018724,Zithrosan,Sante,Drops,Tablet,Zithrosan 500mg Tablet,Azithromycin,conflict:DropsvsTablet,083766
+PK018725,Zithrosan,Sante,Drops,Tablet,Zithrosan 500mg Tablet,Azithromycin,conflict:DropsvsTablet,083766
+PK018798,Zomacin,Stand Pharm,Drops,Injection,Zomacin Injection 100mg,Amikacin,conflict:DropsvsInjection,023514
+PK018799,Zomacin,Stand Pharm,Drops,Injection,Zomacin Injection 100mg,Amikacin,conflict:DropsvsInjection,023514
+PK018800,Zomacin,Stand Pharm,Drops,Injection,Zomacin Injection 100mg,Amikacin,conflict:DropsvsInjection,023514
+PK018802,Zomax,Helix Pharma,Drops,Tablet,Zomax Tablets,Zolmitriptan,conflict:DropsvsTablet,034946
+PK018833,Zorix,LCPW,Drops,Capsule,Zorix Capsules 250 mg,Azithromycin,conflict:DropsvsCapsule,028135
+PK018848,Zrocin,Noa Hemis,Drops,Tablet,Zrocin 250mg Tablet,Azithromycin,conflict:DropsvsTablet,067203
+PK018914,corvin,Wood Wards,Tablet,Drops,Corvin 50mg/ml Drops,Cefaclor,conflict:TabletvsDrops,061022
+PK018915,corvin,Wood Wards,Tablet,Drops,Corvin 50mg/ml Drops,Cefaclor,conflict:TabletvsDrops,061022

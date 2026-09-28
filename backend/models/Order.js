@@ -104,6 +104,21 @@ const orderSchema = new mongoose.Schema({
             min: 0,
         },
 
+        // ─── Batch F2 — what the cashier actually rang up ─────────────────
+        // A cart line can now mix any of a medicine's own selling units (e.g.
+        // 2 Strip + 3 Tablet, or a single Box) rather than only strip+loose.
+        // `quantity` above stays the blended total in base units (unchanged
+        // meaning, so every existing reader keeps working); this is the
+        // receipt-legible breakdown of what was actually picked.
+        // stripQty/looseQty above are still populated too, DERIVED from this
+        // total — so an old receipt renderer that only knows strip/loose
+        // still shows a sensible split even for a line sold by the Box.
+        unitsSold: [{
+            _id: false,
+            unitName: String,
+            quantity: { type: Number, min: 0 },
+        }],
+
         // ─── Batch B2 — cost of goods sold, snapshotted at sale time ──────
         // Which physical lots this line drew from, and what they cost, frozen
         // at the moment of sale. NOT a join to MedicineBatch at report time:
@@ -138,6 +153,16 @@ const orderSchema = new mongoose.Schema({
         // as 100% margin. Defaulting to false is what makes every pre-existing
         // order read correctly with no migration.
         costKnown: {
+            type: Boolean,
+            default: false,
+        },
+
+        // ─── Batch D — FEFO ───────────────────────────────────────────────
+        // True when the cashier picked a lot by hand instead of taking the
+        // earliest-expiry default. Worth recording on its own: a pattern of
+        // overrides is how you find out that FEFO is being worked around,
+        // which is a stock-rotation problem the register would otherwise hide.
+        fefoOverridden: {
             type: Boolean,
             default: false,
         },
@@ -190,6 +215,49 @@ const orderSchema = new mongoose.Schema({
         default: 0,
         min: 0,
     },
+
+    // ─── Batch D — controlled drug register ──────────────────────────────────
+    // Set true when this sale produced ControlledDrugLog rows. This is the
+    // exact field the Batch A receipt already checks
+    // (`item.isControlledDrug && order.controlledDrugLogged`) to print the
+    // "[CONTROLLED — CNIC LOGGED]" tag — the hook was reserved there and is
+    // wired up here. Defaults false, so every pre-existing order reads
+    // correctly with no migration.
+    controlledDrugLogged: {
+        type: Boolean,
+        default: false,
+    },
+
+    // ─── Batch E1 — credit sale (udhaar / khata) ─────────────────────────────
+    // All additive with safe defaults, so every pre-existing order reads
+    // correctly with no migration.
+    isCreditSale: { type: Boolean, default: false },
+
+    // The credit customer this was sold to.
+    //
+    // NOT the `customerId` field near the top of this schema: that one refs
+    // 'User' and identifies the logged-in storefront customer on an online
+    // order. A credit customer is a Customer document — a different collection
+    // entirely — so it gets its own field. Overloading one field across two
+    // collections would make .populate() return null on exactly half the rows.
+    creditCustomerId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Customer',
+        default: null,
+    },
+
+    // Only set when the sale went past the customer's credit limit and a
+    // manager authorised it anyway.
+    creditOverrideId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'CreditOverrideLog',
+        default: null,
+    },
+    overriddenBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null,
+    },
     paymentStatus: {
         type: String,
         enum: ['Paid', 'COD', 'Pending'],
@@ -197,7 +265,10 @@ const orderSchema = new mongoose.Schema({
     },
     paymentMethod: {
         type: String,
-        enum: ['online', 'cod', 'cash', 'card'],
+        // 'credit' is a walk-in sold on the customer's khata (udhaar) — the
+        // goods leave, the money does not. Always paired with
+        // paymentStatus 'Pending' and isCreditSale true below.
+        enum: ['online', 'cod', 'cash', 'card', 'credit'],
         default: 'online',
     },
     orderType: {

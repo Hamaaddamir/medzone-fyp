@@ -8,6 +8,22 @@ import PrescriptionUpload from "../../components/medzone/PrescriptionUpload";
 import { PROVINCES, citiesFor, OTHER_CITY } from "../../utils/pakistanLocations";
 import "./user-medicines.css";
 
+// One cart line's cost and its human description, both derived from the
+// unit it was actually added in rather than `price * quantity` (base units)
+// — a Box isn't guaranteed to be exactly N times the base unit's price.
+const lineCost = (i) => {
+  if (i.unitName === undefined) {
+    return (i.price || 0) * i.quantity; // an item restored from older storage
+  }
+  const level = (i.packLevels || []).find((l) => l.unitName === i.unitName);
+  return Math.round((i.unitQuantity || 0) * (level?.price || 0) * 100) / 100;
+};
+
+const lineLabel = (i) => {
+  if (i.unitName === undefined) return `× ${i.quantity}`;
+  return `× ${i.unitQuantity} ${i.unitName}${i.unitQuantity === 1 ? '' : 's'}`;
+};
+
 const inputStyle = {
   width: "100%",
   padding: "9px 12px",
@@ -129,7 +145,7 @@ function CheckoutPage() {
     );
   }
 
-  const total = cart.items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const total = Math.round(cart.items.reduce((sum, i) => sum + lineCost(i), 0) * 100) / 100;
   const needsPrescription = cart.items.some((i) => i.prescriptionRequired);
 
   const handleAddressChange = (field, value) => setAddress((prev) => ({ ...prev, [field]: value }));
@@ -187,7 +203,10 @@ function CheckoutPage() {
           zipCode: address.zipCode.trim(),
         };
     const orderType = isPickup ? "pickup" : "online";
-    const items = cart.items.map((i) => ({ medicineId: i.medicineId, quantity: i.quantity }));
+    const items = cart.items.map((i) => ({
+      medicineId: i.medicineId,
+      units: [{ unitName: i.unitName, quantity: i.unitQuantity }],
+    }));
 
     setPlacingOrder(true);
     try {
@@ -201,9 +220,9 @@ function CheckoutPage() {
           items: cart.items.map((i) => ({
             medicineId: i.medicineId,
             name: i.name,
-            quantity: i.quantity,
-            unitPrice: i.price,
-            totalPrice: i.price * i.quantity,
+            units: [{ unitName: i.unitName, quantity: i.unitQuantity }],
+            unitPrice: i.quantity > 0 ? Math.round((lineCost(i) / i.quantity) * 100) / 100 : 0,
+            totalPrice: lineCost(i),
           })),
           totalAmount: total,
           pharmacyId,
@@ -256,8 +275,8 @@ function CheckoutPage() {
           <h4>Order Summary</h4>
           {cart.items.map((item) => (
             <div className="order-summary-item" key={item.medicineId}>
-              <span>{item.name} × {item.quantity} {item.prescriptionRequired && <span className="badge-prescription" style={{ marginLeft: "6px" }}>Rx</span>}</span>
-              <span>Rs. {item.price * item.quantity}</span>
+              <span>{item.name} {lineLabel(item)} {item.prescriptionRequired && <span className="badge-prescription" style={{ marginLeft: "6px" }}>Rx</span>}</span>
+              <span>Rs. {lineCost(item)}</span>
             </div>
           ))}
           {!isPickup && (

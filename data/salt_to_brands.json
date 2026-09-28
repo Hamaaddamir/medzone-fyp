@@ -1,0 +1,646 @@
+{
+ "saltToBrands": {
+  "Paracetamol": [
+   "Panadol",
+   "Calpol",
+   "Febrol",
+   "Panadol Extra",
+   "Fepnil",
+   "Tab-500",
+   "Paracet",
+   "Provas",
+   "Pyrifin",
+   "Acetol",
+   "Temp-Flu",
+   "Parasafe",
+   "Dispirin Paracetamol",
+   "Febrex"
+  ],
+  "Ibuprofen": [
+   "Brufen",
+   "Arinac",
+   "Ibucit",
+   "Ibugesic",
+   "Broofen",
+   "Farite",
+   "Actifed Cold",
+   "Ponstan Plus"
+  ],
+  "Diclofenac Sodium": [
+   "Voltral",
+   "Voltaren",
+   "Dicloran",
+   "Artifen",
+   "Caflam",
+   "Voldic",
+   "Dyclo",
+   "Clofenac",
+   "Voren",
+   "Dicloflam"
+  ],
+  "Mefenamic Acid": [
+   "Ponstan",
+   "Ponstan Forte",
+   "Mefnac",
+   "Meftal",
+   "Postan"
+  ],
+  "Naproxen": [
+   "Synflex",
+   "Naprosyn",
+   "Aproxen",
+   "Naxdom",
+   "Naprox"
+  ],
+  "Aspirin": [
+   "Disprin",
+   "Ascard",
+   "Loprin",
+   "Cardiprin",
+   "Ecosprin",
+   "Cardin"
+  ],
+  "Nimesulide": [
+   "Nims",
+   "Nise",
+   "Nimowin",
+   "Nimucox",
+   "Mesulide"
+  ],
+  "Meloxicam": [
+   "Mobic",
+   "Melcam",
+   "Meloxi",
+   "Camlox"
+  ],
+  "Piroxicam": [
+   "Feldene",
+   "Pirocam",
+   "Roxicam"
+  ],
+  "Ketorolac": [
+   "Toradol",
+   "Ketrolac",
+   "Ketodol"
+  ],
+  "Celecoxib": [
+   "Celebrex",
+   "Cobix",
+   "Celcox"
+  ],
+  "Tramadol": [
+   "Tramal",
+   "Tonoflex",
+   "Tramacip",
+   "Tramal SR",
+   "Trado"
+  ],
+  "Amoxicillin": [
+   "Amoxil",
+   "Moxil",
+   "Amoxypen",
+   "Ospamox",
+   "Alphamox",
+   "A-Moxin"
+  ],
+  "Amoxicillin + Clavulanic Acid": [
+   "Augmentin",
+   "Calamox",
+   "Curam",
+   "Amoclav",
+   "Klavox",
+   "Megamox",
+   "Clavamox",
+   "Amoxiclav"
+  ],
+  "Ampicillin": [
+   "Ampicillin",
+   "Penbritin",
+   "Ampiclox",
+   "Bencid"
+  ],
+  "Cephradine": [
+   "Velosef",
+   "Ceporex",
+   "Cephradex",
+   "Ancef"
+  ],
+  "Cefixime": [
+   "Cefspan",
+   "Suprax",
+   "Cefim",
+   "Cef-3",
+   "Zefix"
+  ],
+  "Ceftriaxone": [
+   "Rocephin",
+   "Oxidil",
+   "Trixon",
+   "Cefaxone"
+  ],
+  "Cefuroxime": [
+   "Zinacef",
+   "Zinnat",
+   "Cefurox"
+  ],
+  "Azithromycin": [
+   "Zithromax",
+   "Azomax",
+   "Azitro",
+   "Azomycin",
+   "Azicip",
+   "Azro"
+  ],
+  "Clarithromycin": [
+   "Klaricid",
+   "Claritek",
+   "Clarie",
+   "Klarix"
+  ],
+  "Erythromycin": [
+   "Erythrocin",
+   "Erymax"
+  ],
+  "Ciprofloxacin": [
+   "Ciproxin",
+   "Novidat",
+   "Cipro",
+   "Ciplox",
+   "Ciprocin"
+  ],
+  "Levofloxacin": [
+   "Tavanic",
+   "Leflox",
+   "Levoxin"
+  ],
+  "Metronidazole": [
+   "Flagyl",
+   "Metrozine",
+   "Entamizole",
+   "Metrin",
+   "Anaerobyl"
+  ],
+  "Doxycycline": [
+   "Vibramycin",
+   "Doxin",
+   "Doxal"
+  ],
+  "Co-trimoxazole": [
+   "Septran",
+   "Cotrim",
+   "Bactrim",
+   "Trimol"
+  ],
+  "Clindamycin": [
+   "Dalacin",
+   "Clindor",
+   "Clinacin"
+  ],
+  "Nitrofurantoin": [
+   "Uvamin",
+   "Nitrofuran"
+  ],
+  "Omeprazole": [
+   "Risek",
+   "Omez",
+   "Zoltar",
+   "Ulcerex",
+   "Omepin",
+   "Losec"
+  ],
+  "Esomeprazole": [
+   "Nexum",
+   "Esso",
+   "Nexium",
+   "Esotrol"
+  ],
+  "Pantoprazole": [
+   "Zurcal",
+   "Protium",
+   "Panto",
+   "Pantosec"
+  ],
+  "Ranitidine": [
+   "Zantac",
+   "Peptidine",
+   "Ranison"
+  ],
+  "Domperidone": [
+   "Motilium",
+   "Domel",
+   "Domstal"
+  ],
+  "Ondansetron": [
+   "Zofran",
+   "Onset",
+   "Emeset"
+  ],
+  "Loperamide": [
+   "Imodium",
+   "Lopamide"
+  ],
+  "Oral Rehydration Salts": [
+   "ORS",
+   "Peditral",
+   "Electral",
+   "WHO-ORS"
+  ],
+  "Lactulose": [
+   "Duphalac",
+   "Lactifar"
+  ],
+  "Hyoscine Butylbromide": [
+   "Buscopan",
+   "Spasmocan",
+   "Spamed"
+  ],
+  "Aluminium Hydroxide + Magnesium Hydroxide": [
+   "Mucaine",
+   "Gelusil",
+   "Maalox",
+   "Digene"
+  ],
+  "Amlodipine": [
+   "Norvasc",
+   "Amlodac",
+   "Amlopin",
+   "Amlo",
+   "Amlobest"
+  ],
+  "Losartan": [
+   "Cozaar",
+   "Lorsan",
+   "Losacar",
+   "Loben"
+  ],
+  "Valsartan": [
+   "Diovan",
+   "Exforge",
+   "Valzaar"
+  ],
+  "Atenolol": [
+   "Tenormin",
+   "Antolol",
+   "Betacard"
+  ],
+  "Bisoprolol": [
+   "Concor",
+   "Biscor"
+  ],
+  "Atorvastatin": [
+   "Lipitor",
+   "Atorva",
+   "Lipiget",
+   "Storvas"
+  ],
+  "Rosuvastatin": [
+   "Crestor",
+   "Rovista"
+  ],
+  "Clopidogrel": [
+   "Plavix",
+   "Clovix",
+   "Ceruvin"
+  ],
+  "Furosemide": [
+   "Lasix",
+   "Frusemide",
+   "Furide"
+  ],
+  "Metformin": [
+   "Glucophage",
+   "Neodipar",
+   "Glucreta",
+   "Panformin"
+  ],
+  "Glimepiride": [
+   "Amaryl",
+   "Getryl",
+   "Glimtor"
+  ],
+  "Gliclazide": [
+   "Diamicron",
+   "Glizid"
+  ],
+  "Sitagliptin": [
+   "Januvia",
+   "Istamet"
+  ],
+  "Insulin": [
+   "Lantus",
+   "Humulin",
+   "Novomix",
+   "Novorapid",
+   "Mixtard",
+   "Actrapid",
+   "Insuget",
+   "Levemir",
+   "Apidra"
+  ],
+  "Cetirizine": [
+   "Zyrtec",
+   "Rigix",
+   "Softin",
+   "Cetrix",
+   "Alerid"
+  ],
+  "Loratadine": [
+   "Claritin",
+   "Clarityne",
+   "Lorat"
+  ],
+  "Chlorpheniramine": [
+   "Avil",
+   "Piriton",
+   "CPM"
+  ],
+  "Salbutamol": [
+   "Ventolin",
+   "Asthalin",
+   "Salbair",
+   "Aerocort"
+  ],
+  "Budesonide + Formoterol": [
+   "Symbicort",
+   "Foracort"
+  ],
+  "Montelukast": [
+   "Singulair",
+   "Montika",
+   "Monten",
+   "Montelo"
+  ],
+  "Ambroxol": [
+   "Mucolator",
+   "Mucosolvan",
+   "Ambrolite"
+  ],
+  "Dextromethorphan": [
+   "Tussils",
+   "Dexcof"
+  ],
+  "Gabapentin": [
+   "Neurontin",
+   "Gabica",
+   "Gaboton"
+  ],
+  "Pregabalin": [
+   "Lyrica",
+   "Pregeb",
+   "Maxgalin"
+  ],
+  "Carbamazepine": [
+   "Tegretol",
+   "Mazopine",
+   "Carzepine"
+  ],
+  "Sodium Valproate": [
+   "Epival",
+   "Valance",
+   "Valpin"
+  ],
+  "Diazepam": [
+   "Valium",
+   "Diapam"
+  ],
+  "Alprazolam": [
+   "Xanax",
+   "Alprax",
+   "Zolam"
+  ],
+  "Sertraline": [
+   "Zoloft",
+   "Serta",
+   "Sertima"
+  ],
+  "Betahistine": [
+   "Betaserc",
+   "Vertin",
+   "Betavert"
+  ],
+  "Sumatriptan": [
+   "Imigran",
+   "Sumatab"
+  ],
+  "Levothyroxine": [
+   "Eltroxin",
+   "Thyronorm",
+   "Thyrox",
+   "Euthyrox"
+  ],
+  "Prednisolone": [
+   "Deltacortril",
+   "Predone",
+   "Fenasolone"
+  ],
+  "Dexamethasone": [
+   "Decadron",
+   "Dexacort"
+  ],
+  "Folic Acid": [
+   "Folicup",
+   "Folinine",
+   "Folicare"
+  ],
+  "Ferrous Sulphate": [
+   "Sangobion",
+   "Fefol",
+   "Ferotas",
+   "Iberet"
+  ],
+  "Calcium + Vitamin D3": [
+   "Caltrate",
+   "Ossopan",
+   "Cal-D",
+   "Calcimax",
+   "Osteocare"
+  ],
+  "Vitamin B Complex": [
+   "Neurobion",
+   "Becozyme",
+   "Tri-B",
+   "Surbex-Z"
+  ],
+  "Vitamin C": [
+   "Redoxon",
+   "Cevit"
+  ],
+  "Hydrocortisone": [
+   "Hydrocort",
+   "Cortic"
+  ],
+  "Clotrimazole": [
+   "Canesten",
+   "Candid",
+   "Clotrizole"
+  ],
+  "Mupirocin": [
+   "Bactroban",
+   "Mupirox"
+  ],
+  "Silver Sulfadiazine": [
+   "Flamazine",
+   "Burnol",
+   "Silverex"
+  ],
+  "Povidone Iodine": [
+   "Betadine",
+   "Iodex",
+   "Wokadine"
+  ],
+  "Xylometazoline": [
+   "Otrivin",
+   "Sinomax",
+   "Nasomist"
+  ],
+  "Tamsulosin": [
+   "Harnal",
+   "Tamsol",
+   "Uromax"
+  ],
+  "Allopurinol": [
+   "Zyloric",
+   "Alloril"
+  ],
+  "Fluconazole": [
+   "Diflucan",
+   "Flucon",
+   "Zocon"
+  ],
+  "Albendazole": [
+   "Zentel",
+   "Albenza",
+   "Wormstop"
+  ],
+  "Chloroquine": [
+   "Chloroquine",
+   "Nivaquine"
+  ],
+  "Artemether + Lumefantrine": [
+   "Coartem",
+   "Lumether"
+  ],
+  "Acyclovir": [
+   "Zovirax",
+   "Acylex",
+   "Herpex"
+  ],
+  "Multivitamin": [
+   "Surbex",
+   "Polybion",
+   "Becosule",
+   "Centrum",
+   "Supradyn"
+  ],
+  "Fluticasone + Salmeterol": [
+   "Seretide",
+   "Sertide"
+  ],
+  "Propranolol": [
+   "Inderal",
+   "Ciplar"
+  ],
+  "Isoniazid": [
+   "INH",
+   "Isoniazide"
+  ],
+  "Betamethasone": [
+   "Betnovate",
+   "Betsol",
+   "Diprosone"
+  ],
+  "Fexofenadine": [
+   "Telfast",
+   "Fexet"
+  ],
+  "Nifedipine": [
+   "Adalat",
+   "Nifecard"
+  ],
+  "Enalapril": [
+   "Renitec",
+   "Enapril"
+  ],
+  "Carvedilol": [
+   "Dilatrend",
+   "Carvidol"
+  ],
+  "Theophylline": [
+   "Neophylline",
+   "Theodur"
+  ],
+  "Risperidone": [
+   "Risperdal",
+   "Sizodon"
+  ],
+  "Miconazole": [
+   "Daktarin",
+   "Miconaz"
+  ],
+  "Fusidic Acid": [
+   "Fucidin",
+   "Fusiderm"
+  ],
+  "Vildagliptin": [
+   "Galvus",
+   "Vysov"
+  ],
+  "Heparin": [
+   "Heparin",
+   "Clexane",
+   "Fraxiparine"
+  ],
+  "Codeine": [
+   "Codeine Phosphate",
+   "Corex-D"
+  ],
+  "Nalbuphine": [
+   "Nalbin",
+   "Nubain"
+  ],
+  "Amikacin": [
+   "Amikin",
+   "Mikacin"
+  ],
+  "Cefotaxime": [
+   "Claforan",
+   "Cefotax"
+  ],
+  "Oxytocin": [
+   "Syntocinon",
+   "Pitocin"
+  ],
+  "Tranexamic Acid": [
+   "Transamin",
+   "Hemostan"
+  ],
+  "Levocetirizine": [
+   "Xyzal",
+   "Levorid"
+  ],
+  "Sucralfate": [
+   "Sucramal",
+   "Ulcermin"
+  ],
+  "Drotaverine": [
+   "No-Spa",
+   "Drotin"
+  ],
+  "Silymarin": [
+   "Livolin",
+   "Legalon"
+  ],
+  "Zinc": [
+   "Zinkid",
+   "ZincOral"
+  ],
+  "Chloramphenicol (Eye)": [
+   "Chlorafen",
+   "Chloroptic"
+  ],
+  "Gentamicin": [
+   "Genoptic",
+   "Garamycin"
+  ]
+ }
+}

@@ -1,14 +1,22 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import User from '../models/User.js';
 import Order from '../models/Order.js';
 import Medicine from '../models/Medicine.js';
 import Shift from '../models/Shift.js';
 import PendingCostSnapshot from '../models/PendingCostSnapshot.js';
+import MedicineBatch from '../models/MedicineBatch.js';
+import ControlledDrugLog, { normalizeCnic } from '../models/ControlledDrugLog.js';
+import Customer from '../models/Customer.js';
+import CreditOverrideLog from '../models/CreditOverrideLog.js';
+import { asString } from '../utils/sanitize.js';
+import { normalizeLegacyStock } from '../utils/medicinePricing.js';
 import { protect, cashierOnly } from '../middleware/auth.js';
 import { emitTo } from '../socket.js';
 import { notifyUser, notifyBranch } from '../utils/notify.js';
-import { buildStripLooseMongoUpdate, isValidStripLooseQty } from '../utils/stripLooseConversion.js';
-import { resolveBatchesForSale, commitBatchConsumption, cogsOf } from '../utils/batchConsumption.js';
+import { isValidStripLooseQty } from '../utils/stripLooseConversion.js';
+import { syncBaseStockFromLegacy } from '../utils/baseUnits.js';
+import { resolveLineUnits, deductAndConsume, StockRefused } from '../utils/saleConsumption.js';
 
 const router = express.Router();
 
@@ -215,7 +223,7 @@ router.get('/medicines', protect, cashierOnly, async (req, res) => {
         // stockInStrips/stockLoose drive the POS's two-tier quantity inputs.
         const medicines = await Medicine.find({ pharmacistId: managerId }).select(
             '_id name genericName price stockQuantity manufacturer image ' +
-            'unitsPerStrip stripPrice loosePrice sellableLoose stockInStrips stockLoose rackLocation'
+            'unitsPerStrip stripPrice loosePrice sellableLoose stockInStrips stockLoose rackLocation isControlledDrug'
         );
 
         res.json({ success: true, count: medicines.length, data: medicines });
@@ -253,8 +261,19 @@ router.get('/medicines', protect, cashierOnly, async (req, res) => {
  *                   type: object
  *                   properties:
  *                     medicineId: { type: string }
- *                     stripQty: { type: number, description: Whole strips (0 if none) }
- *                     looseQty: { type: number, description: Loose units (0 if none, or if sellableLoose is false) }
+ *                     units:
+ *                       type: array
+ *                       description: >
+ *                         One or more { unitName, quantity } pairs off this
+ *                         medicine's own selling levels — e.g. [{unitName:
+ *                         "Strip", quantity: 2}, {unitName: "Tablet",
+ *                         quantity: 3}] for "2 strips and 3 loose tablets" in
+ *                         one line. quantity is whole, zero or more.
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           unitName: { type: string }
+ *                           quantity: { type: number }
  *               paymentMethod:
  *                 type: string
  *                 enum: ['cash', 'card']
@@ -292,23 +311,33 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
             return res.status(400).json({ success: false, message: 'Every item must reference a medicine' });
         }
 
-        // Normalise once so every branch below reads the same shape.
-        // stripQty/looseQty must each be a whole number, zero or more — a
-        // negative value would satisfy the stock check trivially and then
-        // increment the shelf count upward, inventing stock out of nothing,
-        // exactly the failure mode the old $gte guard existed to prevent.
+        // ─── Batch F2 — a cart line is a list of (unit, quantity) pairs ───────
+        // Shape-check only, here — a negative or non-whole quantity would
+        // satisfy the stock check trivially and then increment the shelf
+        // count upward, inventing stock out of nothing, exactly the failure
+        // mode the old $gte guard existed to prevent. Which UNIT NAMES are
+        // actually valid for a given medicine can only be checked once
+        // medsById exists below (a medicine's packLevels decide that).
         const normalizedItems = items.map((i) => ({
             medicineId: i.medicineId,
-            stripQty: Number(i.stripQty) || 0,
-            looseQty: Number(i.looseQty) || 0,
+            units: Array.isArray(i.units)
+                ? i.units.map((u) => ({
+                    unitName: String(u?.unitName || '').trim(),
+                    quantity: Number(u?.quantity) || 0,
+                }))
+                : [],
         }));
         for (const i of normalizedItems) {
-            if (!isValidStripLooseQty(i.stripQty) || !isValidStripLooseQty(i.looseQty)) {
-                return res.status(400).json({ success: false, message: 'Strip and loose quantities must be whole numbers, zero or more' });
+            const usable = i.units.filter((u) => u.quantity > 0);
+            if (usable.length === 0) {
+                return res.status(400).json({ success: false, message: 'Every item needs at least one unit and quantity' });
             }
-            if (i.stripQty === 0 && i.looseQty === 0) {
-                return res.status(400).json({ success: false, message: 'Every item needs at least one strip or loose unit' });
+            for (const u of usable) {
+                if (!u.unitName || !isValidStripLooseQty(u.quantity)) {
+                    return res.status(400).json({ success: false, message: 'Each unit needs a name and a whole, zero-or-more quantity' });
+                }
             }
+            i.units = usable;
         }
 
         const cashier = await User.findById(req.user.id);
@@ -318,37 +347,56 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
             return res.status(403).json({ success: false, message: 'Cashier has no assigned manager' });
         }
 
-        // Full records up front. Needed here for: the sellableLoose guard and
-        // the base-unit cap below, and — for the assigned-order match path —
-        // deriving an equivalent flat quantity, since an online/pickup order's
-        // own items were priced through the single-quantity storefront path
-        // and know nothing about strips or loose units. Pricing for a sale
-        // that actually deducts stock is still taken from the freshly
-        // *updated* document inside the loop further down, never from here.
+        // Full records up front. Needed here for: resolving each line's units
+        // against the medicine's own selling levels, and — for the
+        // assigned-order match path — deriving an equivalent flat quantity,
+        // since an online/pickup order's own items were priced through the
+        // single-quantity storefront path and know nothing about pack units.
+        // Pricing for a sale that actually deducts stock is still taken from
+        // the freshly *updated* document inside the loop further down, never
+        // from here.
         const medIds = normalizedItems.map((i) => i.medicineId);
         const medsById = new Map(
             (await Medicine.find({ _id: { $in: medIds } })
-                .select('_id name price prescriptionRequired isControlledDrug unitsPerStrip stripPrice loosePrice sellableLoose'))
+                .select('_id name price prescriptionRequired isControlledDrug unitsPerStrip stripPrice loosePrice '
+                    + 'baseUnit packLevels dosageForm packSize stockInBase'))
                 .map((m) => [m._id.toString(), m])
         );
         const medicineInfoMap = new Map(
             [...medsById].map(([id, m]) => [id, { name: m.name, prescriptionRequired: !!m.prescriptionRequired }])
         );
 
+        // Resolve every line against that medicine's own selling levels —
+        // effectivePackLevels() falls back to a synthesised base+Strip shape
+        // for a medicine F1 could not migrate (Suprax), so this works
+        // identically whether or not the medicine has real packLevels.
+        // baseQty is what actually gets deducted and drawn off lots;
+        // lineTotalPrice is the sum of each unit's OWN price times its own
+        // quantity — never derived upward from a base-unit price, since a Box
+        // is not guaranteed to be exactly N times the Tablet price.
         for (const i of normalizedItems) {
             const med = medsById.get(String(i.medicineId));
             if (!med) {
                 return res.status(404).json({ success: false, message: 'One of the items in this sale no longer exists' });
             }
-            // A malicious or stale client could send looseQty > 0 for a
-            // syrup/injection the POS never shows a loose input for at all.
-            if (i.looseQty > 0 && !med.sellableLoose) {
-                return res.status(400).json({ success: false, message: `${med.name} cannot be sold loose` });
+            // Batch F3 — the SAME resolver every buy point uses (online order,
+            // Stripe checkout); see utils/saleConsumption.js.
+            let baseQty;
+            let lineTotalPrice;
+            try {
+                ({ baseQty, lineTotalPrice } = resolveLineUnits(med, i.units));
+            } catch (err) {
+                if (err instanceof StockRefused) {
+                    return res.status(400).json({ success: false, message: err.message });
+                }
+                throw err;
             }
+            i.baseQty = baseQty;
+            i.lineTotalPrice = lineTotalPrice;
+
             // Mirrors the previous 1..1000 per-line cap, now applied to the
-            // combined quantity in the unit both tiers share.
-            const totalBaseUnits = i.stripQty * (med.unitsPerStrip || 1) + i.looseQty;
-            if (totalBaseUnits > 1000) {
+            // combined quantity in base units.
+            if (baseQty > 1000) {
                 return res.status(400).json({ success: false, message: `${med.name}: line total must be 1000 units or fewer` });
             }
         }
@@ -357,10 +405,133 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
         // an assigned order's own items below. itemsExactlyMatch/describeMismatch
         // are UNCHANGED — they still just compare a `quantity` field, exactly
         // as they always have.
-        const matchableItems = normalizedItems.map((i) => {
-            const unitsPerStrip = medsById.get(String(i.medicineId))?.unitsPerStrip || 1;
-            return { medicineId: i.medicineId, quantity: i.stripQty * unitsPerStrip + i.looseQty };
-        });
+        const matchableItems = normalizedItems.map((i) => ({
+            medicineId: i.medicineId, quantity: i.baseQty,
+        }));
+
+        // ─── Batch D — manual batch override, parsed and scoped ──────────────
+        // { medicineId: batchId } chosen by the cashier in the till's batch
+        // dropdown. Only the id is taken from the client; whether that lot
+        // exists, belongs to this pharmacy and to this medicine, and holds
+        // enough stock, is all decided server-side inside the transaction.
+        const overrideByMedicine = new Map();
+        const rawOverrides = req.body.batchOverrides;
+        if (rawOverrides && typeof rawOverrides === 'object' && !Array.isArray(rawOverrides)) {
+            for (const [medId, batchId] of Object.entries(rawOverrides)) {
+                if (typeof batchId === 'string' && mongoose.Types.ObjectId.isValid(batchId)
+                    && medsById.has(String(medId))) {
+                    overrideByMedicine.set(String(medId), batchId);
+                }
+            }
+        }
+
+        // ─── Batch D — controlled drug gate ──────────────────────────────────
+        // Scan the basket for anything flagged isControlledDrug. If there is,
+        // the sale cannot proceed until the patient and prescriber details are
+        // supplied — this is a DRAP requirement, not a preference, so it is
+        // enforced HERE on the server and not only in the till's modal. A
+        // client that skips the modal gets the same refusal.
+        const controlledLines = normalizedItems
+            .map((i) => {
+                const med = medsById.get(String(i.medicineId));
+                if (!med?.isControlledDrug) return null;
+                return {
+                    medicineId: med._id,
+                    name: med.name,
+                    quantity: i.baseQty,
+                };
+            })
+            .filter(Boolean);
+
+        let controlledInfo = null;
+        if (controlledLines.length > 0) {
+            const raw = req.body.controlledDrugInfo;
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+                return res.status(400).json({
+                    success: false,
+                    code: 'CONTROLLED_DRUG_INFO_REQUIRED',
+                    message: 'This sale contains a controlled drug. Patient and prescriber details are required.',
+                    controlledMedicines: controlledLines.map((l) => l.name),
+                });
+            }
+
+            // Accepts 42201-1234567-1 or 4220112345671; stores the dashed form
+            // either way, so the register only ever holds one shape and a
+            // filter by CNIC cannot miss half a patient's history.
+            const patientCNIC = normalizeCnic(asString(raw.patientCNIC));
+            if (!patientCNIC) {
+                return res.status(400).json({
+                    success: false,
+                    code: 'INVALID_CNIC',
+                    message: 'CNIC must be 13 digits in format XXXXX-XXXXXXX-X',
+                });
+            }
+
+            const patientName = asString(raw.patientName)?.trim() || '';
+            const doctorName = asString(raw.doctorName)?.trim() || '';
+            const doctorPMDC = asString(raw.doctorPMDC)?.trim() || '';
+            const prescriptionRefNumber = asString(raw.prescriptionRefNumber)?.trim() || '';
+
+            const missing = [];
+            if (!patientName) missing.push('Patient name');
+            if (!prescriptionRefNumber) missing.push('Prescription reference number');
+            if (!doctorName) missing.push('Doctor name');
+            if (!doctorPMDC) missing.push('Doctor PMDC number');
+            if (missing.length > 0) {
+                return res.status(400).json({
+                    success: false,
+                    code: 'CONTROLLED_DRUG_INFO_REQUIRED',
+                    message: `Required for a controlled drug sale: ${missing.join(', ')}.`,
+                });
+            }
+
+            controlledInfo = {
+                patientName, patientCNIC, prescriptionRefNumber, doctorName, doctorPMDC,
+            };
+        }
+
+        // ─── Batch E1 — credit sale (udhaar) validation ──────────────────────
+        // Everything decidable up front is decided here, OUTSIDE the
+        // transaction: a refusal is then a plain 4xx rather than an aborted
+        // transaction, and the messages are clearer for not unwinding writes.
+        // The one thing left inside is the balance increment itself, which has
+        // to move atomically with the order.
+        const isCreditSale = req.body.isCreditSale === true;
+        let creditCustomer = null;
+        let creditOverride = null;
+
+        if (isCreditSale) {
+            const creditCustomerId = asString(req.body.customerId);
+            if (!creditCustomerId || !mongoose.Types.ObjectId.isValid(creditCustomerId)) {
+                return res.status(400).json({
+                    success: false,
+                    code: 'CUSTOMER_REQUIRED',
+                    message: 'A credit sale needs a customer. Search for them or register them first.',
+                });
+            }
+            // Scoped to this branch, so a till cannot put debt on another
+            // pharmacy's customer.
+            creditCustomer = await Customer.findOne({ _id: creditCustomerId, pharmacistId: managerId });
+            if (!creditCustomer) {
+                return res.status(404).json({ success: false, message: 'Customer not found' });
+            }
+            if (!creditCustomer.isActive) {
+                return res.status(403).json({
+                    success: false,
+                    code: 'CUSTOMER_DISABLED',
+                    message: `${creditCustomer.name} has been disabled for credit. Ask a manager to re-enable them.`,
+                });
+            }
+            // 0 means no credit agreed — NOT unlimited. Blocking here is the
+            // whole point of the default.
+            if (!(creditCustomer.creditLimit > 0)) {
+                return res.status(403).json({
+                    success: false,
+                    code: 'NO_CREDIT_LIMIT',
+                    message: "No credit limit set. Ask a manager to configure this customer's credit limit before proceeding.",
+                });
+            }
+        }
 
         // ─── Preparing an assigned order? Then this basket IS that order. ───
         //
@@ -429,191 +600,355 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
             });
         }
 
-        // ─── Atomic per-item strip/loose deduction ───────────────────────────
-        // Each findOneAndUpdate is ONE atomic operation, not a read followed by
-        // a decision: buildStripLooseMongoUpdate re-derives the whole
-        // convert-then-check calculation from the document's OWN current
-        // fields inside the query/update itself, so there is no window for a
-        // second sale to interleave between "is there enough?" and "take it" —
-        // the same guarantee the old single $gte + $inc had, now covering a
-        // conditional (break-a-strip) update instead of a plain decrement.
-        //
-        // Tracks what's been deducted so it can be restored if a later item in
-        // the same sale fails — the whole sale is rejected, not just the
-        // failing item. Undoing is a plain reversal regardless of whether some
-        // of the strips taken were broken for conversion: putting back exactly
-        // the strips and loose units this sale removed nets back to the exact
-        // pre-sale state either way.
-        const updatedMedicines = [];
-        const deductedItems = [];
-        const restoreDeducted = async () => {
-            for (const d of deductedItems) {
-                await Medicine.findByIdAndUpdate(d.medicineId, {
-                    $inc: { stockInStrips: d.stripQty, stockLoose: d.looseQty, stockQuantity: d.baseUnits },
+        // ─── Batch E1 — credit limit and override ────────────────────────────
+        // A provisional total from the same Medicine documents the sale will
+        // price from, so the limit can be judged before anything is written.
+        // The authoritative figure is recomputed inside the transaction and
+        // re-checked there, so this cannot be gamed by a race.
+        let provisionalTotal = 0;
+        if (isCreditSale) {
+            // Same per-unit prices the real sale below charges from (each
+            // line's own resolved levels, computed above into
+            // i.lineTotalPrice), so the credit-limit preview can never
+            // disagree with the amount the customer is actually billed.
+            const gross = normalizedItems.reduce((sum, i) => sum + i.lineTotalPrice, 0);
+            provisionalTotal = Math.round((gross * (1 - discountPercent / 100)) * 100) / 100;
+
+            const available = Math.round((creditCustomer.creditLimit - creditCustomer.currentBalance) * 100) / 100;
+            const wouldOwe = Math.round((creditCustomer.currentBalance + provisionalTotal) * 100) / 100;
+            const overLimitBy = Math.round((wouldOwe - creditCustomer.creditLimit) * 100) / 100;
+
+            if (overLimitBy > 0) {
+                const overrideRequestId = asString(req.body.creditOverrideId);
+                if (!overrideRequestId) {
+                    return res.status(403).json({
+                        success: false,
+                        error: 'CREDIT_LIMIT_EXCEEDED',
+                        code: 'CREDIT_LIMIT_EXCEEDED',
+                        message: `${creditCustomer.name} would be Rs ${overLimitBy} over their credit limit. Manager approval is required.`,
+                        available,
+                        overLimitBy,
+                        creditLimit: creditCustomer.creditLimit,
+                        currentBalance: creditCustomer.currentBalance,
+                    });
+                }
+
+                creditOverride = await CreditOverrideLog.findOne({
+                    requestId: overrideRequestId,
+                    customerId: creditCustomer._id,
+                    pharmacistId: managerId,
+                    approved: true,
                 });
+                if (!creditOverride) {
+                    return res.status(403).json({
+                        success: false,
+                        code: 'OVERRIDE_INVALID',
+                        message: 'That approval could not be found. Ask a manager to approve again.',
+                    });
+                }
+
+                // Replay window. An approval is permission for THIS sale, now —
+                // without an expiry, one approved override could be quoted
+                // again on later sales indefinitely.
+                const ageMs = Date.now() - new Date(creditOverride.resolvedAt).getTime();
+                if (!(ageMs >= 0 && ageMs <= 5 * 60 * 1000)) {
+                    return res.status(403).json({
+                        success: false,
+                        code: 'OVERRIDE_EXPIRED',
+                        message: 'That approval has expired. Ask a manager to approve again.',
+                    });
+                }
+
+                // Already spent on another sale.
+                if (creditOverride.orderId) {
+                    return res.status(403).json({
+                        success: false,
+                        code: 'OVERRIDE_ALREADY_USED',
+                        message: 'That approval has already been used for another sale.',
+                    });
+                }
+
+                // Re-checked AT SALE TIME, not just at approval time. A manager
+                // deactivated or demoted in between must not still be able to
+                // authorise debt through a token they minted while valid.
+                const approver = await User.findById(creditOverride.managerId)
+                    .select('role isActive isApproved parentId');
+                const approverBranch = approver?.role === 'pharmacist' ? String(approver._id) : null;
+                if (!approver || approver.role !== 'pharmacist' || approver.isActive === false
+                    || approverBranch !== String(managerId)) {
+                    return res.status(403).json({
+                        success: false,
+                        code: 'OVERRIDE_APPROVER_INVALID',
+                        message: 'The approving manager is no longer authorised. Ask a current manager to approve.',
+                    });
+                }
             }
-        };
-
-        for (const item of normalizedItems) {
-            const med = medsById.get(String(item.medicineId));
-            const { filterExpr, updatePipeline } = buildStripLooseMongoUpdate(item.stripQty, item.looseQty);
-
-            const updated = await Medicine.findOneAndUpdate(
-                { _id: item.medicineId, pharmacistId: managerId, $expr: filterExpr },
-                updatePipeline,
-                { new: true }
-            );
-
-            if (!updated) {
-                await restoreDeducted();
-                // Re-read current stock for a precise, honest message — the
-                // pre-loop snapshot in `med` doesn't reflect the atomic update
-                // that just failed, and could be stale if an earlier line in
-                // THIS same sale already touched the same medicine.
-                const current = await Medicine.findById(item.medicineId).select('stockInStrips stockLoose');
-                return res.status(409).json({
-                    success: false,
-                    message: `Insufficient stock for ${med?.name || 'this medicine'}. Available: ${current?.stockInStrips ?? 0} strips, ${current?.stockLoose ?? 0} loose.`,
-                    code: 'INSUFFICIENT_STOCK',
-                });
-            }
-
-            deductedItems.push({
-                medicineId: item.medicineId,
-                stripQty: item.stripQty,
-                looseQty: item.looseQty,
-                baseUnits: item.stripQty * (updated.unitsPerStrip || 1) + item.looseQty,
-            });
-            updatedMedicines.push({ updated, item });
         }
 
-        // Priced entirely from the documents just updated, never from the
-        // client. stripPrice is null on a medicine nobody has opened the
-        // updated Add/Edit form for yet; fall back to the legacy `price` so an
-        // unconfigured medicine still sells for the same amount it always did
-        // (mirrors scripts/migrateLooseStripStock.js's own backfill rule).
-        // ─── Batch B2 — cost of goods sold, per line ─────────────────────────
-        // Which lots each line drew from, and at what cost, frozen now.
+        // ─── Batch D — the sale, as ONE transaction ──────────────────────────
+        // Everything that must stand or fall together now happens inside a
+        // single Mongo transaction: the aggregate stock deduction, the FEFO
+        // lot draw-down, the controlled-drug register rows, and the order
+        // itself. This replaces Batch A's compensating-rollback loop, which
+        // could not give the guarantee this batch needs — a ControlledDrugLog
+        // is a DRAP legal record, and "we tried to undo it" is not good enough
+        // for a register entry describing a sale that never happened.
         //
-        // NOTHING HERE MAY FAIL THE SALE. A customer is at the counter and the
-        // stock has already been deducted; refusing the sale because a cost
-        // ledger write failed would be the wrong trade every time. So each
-        // line is wrapped individually: on failure the line is recorded
-        // cost-unknown and the work is parked in PendingCostSnapshot, which
-        // utils/costSnapshotRetry.js drains on startup and every five minutes.
-        // Until it succeeds that line's revenue shows under the profit
-        // dashboard's `unknownCostRevenue`, never as free margin.
-        //
-        // Batches are counted in STRIPS (a goods receipt arrives as sealed
-        // strips — see routes/purchases.js), so only stripQty draws off a lot.
-        // Loose units sold from a broken strip are already paid for by the
-        // strip that was broken, and charging them again would double-count.
+        // The cost SNAPSHOT deliberately stays soft and outside this (see
+        // below): Batch B2's rule that the till never blocks over cost
+        // bookkeeping still holds. What changed is that the lot ledger is no
+        // longer merely bookkeeping — under FEFO it IS the stock record, so a
+        // failed lot write must fail the sale.
+        const session = await mongoose.startSession();
+        const updatedMedicines = [];
         const costByMedicine = new Map();
         const pendingSnapshots = [];
-        for (const { updated, item } of updatedMedicines) {
-            const key = String(updated._id);
-            try {
-                const { consumption, shortfall } = await resolveBatchesForSale({
-                    medicineId: updated._id,
-                    pharmacistId: managerId,
-                    quantity: item.stripQty,
-                });
-                await commitBatchConsumption(consumption);
-                costByMedicine.set(key, {
-                    batchConsumption: consumption,
-                    cogs: cogsOf(consumption),
-                    // Known only when every strip sold is backed by a lot. A
-                    // partially-covered line would otherwise report the cost of
-                    // two strips against the revenue of five.
-                    costKnown: item.stripQty > 0 && shortfall === 0,
-                });
-            } catch (costError) {
-                costByMedicine.set(key, { batchConsumption: [], cogs: 0, costKnown: false });
-                // medicineBatchId null — the lot was never chosen, so the retry
-                // worker resolves it from scratch rather than replaying a
-                // decision that was never made.
-                pendingSnapshots.push({
-                    medicineId: updated._id,
-                    medicineBatchId: null,
-                    quantityConsumed: item.stripQty,
-                    costAtSale: 0,
-                    lastError: String(costError?.message || costError).slice(0, 300),
-                });
+        let order;
+        let creditNewBalance = null;
+        let saleLines = [];
+        let subtotal = 0;
+        let discountAmount = 0;
+        let totalAmount = 0;
+        const round2 = (n) => Math.round(n * 100) / 100;
+
+        // Thrown to abort the transaction with a message the cashier can act
+        // on, rather than a bare 500. Carries the HTTP shape with it.
+        class SaleRefused extends Error {
+            constructor(status, body) {
+                super(body.message);
+                this.status = status;
+                this.body = body;
             }
         }
 
-        // Priced entirely from the documents just updated, never from the
-        // client. stripPrice is null on a medicine nobody has opened the
-        // updated Add/Edit form for yet; fall back to the legacy `price` so an
-        // unconfigured medicine still sells for the same amount it always did
-        // (mirrors scripts/migrateLooseStripStock.js's own backfill rule).
-        const saleLines = updatedMedicines.map(({ updated, item }) => {
-            const stripPriceEffective = updated.stripPrice ?? updated.price ?? 0;
-            const loosePriceEffective = updated.loosePrice ?? 0;
-            const totalPrice = item.stripQty * stripPriceEffective + item.looseQty * loosePriceEffective;
-            const quantity = item.stripQty * (updated.unitsPerStrip || 1) + item.looseQty;
-            const cost = costByMedicine.get(String(updated._id)) || { batchConsumption: [], cogs: 0, costKnown: false };
-            return {
-                medicineId: updated._id,
-                name: updated.name,
-                // Kept for every existing reader that sums order.items[].quantity/
-                // unitPrice (shift totals, branch revenue, top-employee ranks) —
-                // quantity is the total in base units, unitPrice its blended average.
-                quantity,
-                unitPrice: quantity > 0 ? totalPrice / quantity : 0,
-                totalPrice,
-                requiresPrescription: !!updated.prescriptionRequired,
-                isControlledDrug: !!updated.isControlledDrug,
-                stripQty: item.stripQty,
-                looseQty: item.looseQty,
-                batchConsumption: cost.batchConsumption,
-                cogs: cost.cogs,
-                costKnown: cost.costKnown,
-            };
-        });
-        // Subtotal from the freshly-updated Medicine documents, then the
-        // discount recomputed from it — never the client's arithmetic.
-        // Rounded to the paisa so the stored figures and the printed receipt
-        // cannot disagree in the last digit (10% of 550.10 is otherwise
-        // 55.010000000000005).
-        const round2 = (n) => Math.round(n * 100) / 100;
-        const subtotal = round2(saleLines.reduce((sum, line) => sum + line.totalPrice, 0));
-        const discountAmount = round2((subtotal * discountPercent) / 100);
-        const totalAmount = round2(subtotal - discountAmount);
-
-        // All stock deductions succeeded → create the walk-in order.
-        // No prescription upload is required for cashier/walk-in sales — the
-        // pharmacy staff verifies the physical prescription in person.
-        let order;
         try {
-            order = await Order.create({
-                orderType: 'walkin',
-                soldBy: req.user.id,
-                branchId: managerId,
-                pharmacistId: managerId,
-                customerId: null, // walk-in has no registered customer
-                customerName: 'Walk-in Customer',
-                items: saleLines,
-                subtotal,
-                discountPercent,
-                discountAmount,
-                totalAmount,
-                paymentMethod: paymentMethod === 'card' ? 'card' : 'cash',
-                paymentStatus: 'Paid',
-                orderStatus: 'Delivered',
-                deliveryAddress: 'Walk-in sale',
-                contactNumber: '',
+            await session.withTransaction(async () => {
+                // Reset per-attempt: withTransaction may retry the callback on
+                // a transient write conflict, and stale entries from a
+                // discarded attempt would otherwise be counted twice.
+                updatedMedicines.length = 0;
+                costByMedicine.clear();
+                pendingSnapshots.length = 0;
+
+                // ─── 0. Repair any pre-strip-era / pre-base-unit records ─────
+                // normalizeLegacyStock brings a pre-strip-era record's stock
+                // out of the legacy stockQuantity into stockInStrips/
+                // stockLoose; syncBaseStockFromLegacy then derives stockInBase
+                // from those (needed for a medicine F1 could not migrate —
+                // Suprax — or any added since without the base-unit form).
+                // Both run BEFORE step 1's filter reads stockInBase, and both
+                // roll back with everything else if the sale fails.
+                await normalizeLegacyStock(Medicine, medIds, session);
+                await syncBaseStockFromLegacy(Medicine, medIds, session);
+
+                // ─── 1+2. Deduct stock and draw it off lots, in ONE call ──────
+                // Batch F3 — the same function every buy point calls (online
+                // order, Stripe checkout too); see utils/saleConsumption.js.
+                // It does exactly what steps 1 and 2 used to do inline here:
+                // an atomic base-unit deduction (dual-writing the legacy
+                // strip/loose mirror in the same operation), then FEFO
+                // consumption or a manual batch override.
+                for (const item of normalizedItems) {
+                    const key = String(item.medicineId);
+                    const override = overrideByMedicine.get(key);
+                    let result;
+                    try {
+                        result = await deductAndConsume({
+                            medicineId: item.medicineId,
+                            pharmacistId: managerId,
+                            baseQty: item.baseQty,
+                            batchOverrideId: override,
+                            session,
+                        });
+                    } catch (err) {
+                        if (err instanceof StockRefused) {
+                            throw new SaleRefused(409, { success: false, message: err.message, code: err.code, medicineId: key });
+                        }
+                        throw err;
+                    }
+                    updatedMedicines.push({ updated: result.updated, item });
+                    costByMedicine.set(key, {
+                        batchConsumption: result.batchConsumption,
+                        cogs: result.cogs,
+                        costKnown: result.costKnown,
+                        fefoOverridden: result.fefoOverridden,
+                        // First lot consumed — what the register records and
+                        // what the till shows the cashier.
+                        batchNumber: result.batchNumber,
+                    });
+                }
+
+                // ─── 3. Sale lines and money ─────────────────────────────────
+                // Priced entirely from each line's own units resolved earlier
+                // (i.lineTotalPrice) — never from the client's totals and
+                // never re-derived upward from a base-unit price, since a Box
+                // isn't guaranteed to be exactly N times the Tablet price.
+                saleLines = updatedMedicines.map(({ updated, item }) => {
+                    const totalPrice = item.lineTotalPrice;
+                    const quantity = item.baseQty;
+                    const cost = costByMedicine.get(String(updated._id))
+                        || { batchConsumption: [], cogs: 0, costKnown: false, fefoOverridden: false };
+                    // stripQty/looseQty are DERIVED here purely for the
+                    // existing receipt renderer and register display, which
+                    // still expect that split — the authoritative record of
+                    // what was actually rung up is `unitsSold`.
+                    const unitsPerStrip = updated.unitsPerStrip || 1;
+                    return {
+                        medicineId: updated._id,
+                        name: updated.name,
+                        // Kept for every existing reader that sums
+                        // order.items[].quantity/unitPrice (shift totals, branch
+                        // revenue, top-employee ranks) — quantity is the total
+                        // in base units, unitPrice its blended average.
+                        quantity,
+                        unitPrice: quantity > 0 ? totalPrice / quantity : 0,
+                        totalPrice,
+                        requiresPrescription: !!updated.prescriptionRequired,
+                        isControlledDrug: !!updated.isControlledDrug,
+                        stripQty: Math.floor(quantity / unitsPerStrip),
+                        looseQty: quantity % unitsPerStrip,
+                        unitsSold: item.units,
+                        batchConsumption: cost.batchConsumption,
+                        cogs: cost.cogs,
+                        costKnown: cost.costKnown,
+                        fefoOverridden: cost.fefoOverridden,
+                    };
+                });
+
+                // Discount recomputed from the server's own subtotal — never
+                // the client's arithmetic. Rounded to the paisa so the stored
+                // figures and the printed receipt cannot disagree.
+                subtotal = round2(saleLines.reduce((sum, line) => sum + line.totalPrice, 0));
+                discountAmount = round2((subtotal * discountPercent) / 100);
+                totalAmount = round2(subtotal - discountAmount);
+
+                // ─── 4. The order ────────────────────────────────────────────
+                // No prescription upload is required for a walk-in — the
+                // pharmacy staff verifies the physical prescription in person.
+                const [createdOrder] = await Order.create([{
+                    orderType: 'walkin',
+                    soldBy: req.user.id,
+                    branchId: managerId,
+                    pharmacistId: managerId,
+                    customerId: null, // walk-in has no registered customer
+                    customerName: 'Walk-in Customer',
+                    items: saleLines,
+                    subtotal,
+                    discountPercent,
+                    discountAmount,
+                    totalAmount,
+                    // The exact flag Batch A's receipt reads to print the
+                    // "[CONTROLLED — CNIC LOGGED]" tag.
+                    controlledDrugLogged: controlledLines.length > 0,
+
+                    // ─── Batch E1 — credit sale ──────────────────────────────
+                    // The goods leave, the money does not: paymentStatus stays
+                    // 'Pending' and the amount moves onto the customer's khata
+                    // below. orderStatus is still 'Delivered' because the
+                    // customer physically has the medicine — that is what
+                    // orderStatus describes, and it is what keeps stock,
+                    // COGS and the profit report behaving as they always have.
+                    // Revenue is therefore recognised at the sale, not at
+                    // collection, which is ordinary accrual accounting.
+                    isCreditSale,
+                    creditCustomerId: isCreditSale ? creditCustomer._id : null,
+                    creditOverrideId: creditOverride ? creditOverride._id : null,
+                    overriddenBy: creditOverride ? creditOverride.managerId : null,
+                    customerName: isCreditSale ? creditCustomer.name : 'Walk-in Customer',
+                    contactNumber: isCreditSale ? (creditCustomer.phone || '') : '',
+                    paymentMethod: isCreditSale
+                        ? 'credit'
+                        : (paymentMethod === 'card' ? 'card' : 'cash'),
+                    paymentStatus: isCreditSale ? 'Pending' : 'Paid',
+                    orderStatus: 'Delivered',
+                    deliveryAddress: 'Walk-in sale',
+                }], { session, ordered: true });
+                order = createdOrder;
+
+                // ─── Batch E1 — move the debt onto the khata ─────────────────
+                // Inside the transaction with the order, so a balance can never
+                // rise without the sale that caused it, nor a credit sale exist
+                // without the debt. Re-checked against the limit HERE using the
+                // authoritative total: the pre-flight check above used a
+                // provisional figure, and between then and now another till
+                // could have put this customer over.
+                if (isCreditSale) {
+                    const fresh = await Customer.findById(creditCustomer._id).session(session);
+                    const wouldOwe = round2(fresh.currentBalance + totalAmount);
+                    if (!creditOverride && wouldOwe > fresh.creditLimit) {
+                        throw new SaleRefused(403, {
+                            success: false,
+                            error: 'CREDIT_LIMIT_EXCEEDED',
+                            code: 'CREDIT_LIMIT_EXCEEDED',
+                            message: `${fresh.name} would be Rs ${round2(wouldOwe - fresh.creditLimit)} over their credit limit. Manager approval is required.`,
+                            available: round2(fresh.creditLimit - fresh.currentBalance),
+                            overLimitBy: round2(wouldOwe - fresh.creditLimit),
+                            creditLimit: fresh.creditLimit,
+                            currentBalance: fresh.currentBalance,
+                        });
+                    }
+
+                    await Customer.updateOne(
+                        { _id: creditCustomer._id, pharmacistId: managerId },
+                        { $set: { currentBalance: wouldOwe } },
+                        { session }
+                    );
+                    creditNewBalance = wouldOwe;
+
+                    // Bind the approval to this order and spend it, so the same
+                    // approval cannot authorise a second sale.
+                    if (creditOverride) {
+                        await CreditOverrideLog.updateOne(
+                            { _id: creditOverride._id, orderId: null },
+                            { $set: { orderId: order._id } },
+                            { session }
+                        );
+                    }
+                }
+
+                // ─── 5. Controlled drug register ─────────────────────────────
+                // Written inside the transaction, so a sale that fails leaves
+                // no register row and a register row never exists without its
+                // sale. The CNIC was already normalised and validated before
+                // any of this ran.
+                if (controlledLines.length > 0) {
+                    const logRows = controlledLines.map((line) => {
+                        const cost = costByMedicine.get(String(line.medicineId)) || {};
+                        return {
+                            medicineId: line.medicineId,
+                            medicineName: line.name,
+                            // Empty for legacy stock with no lot record —
+                            // recorded honestly rather than invented.
+                            batchNumber: cost.batchNumber || '',
+                            quantitySold: line.quantity,
+                            patientName: controlledInfo.patientName,
+                            patientCNIC: controlledInfo.patientCNIC,
+                            prescriptionRefNumber: controlledInfo.prescriptionRefNumber,
+                            doctorName: controlledInfo.doctorName,
+                            doctorPMDC: controlledInfo.doctorPMDC,
+                            sellingPharmacistId: managerId,
+                            cashierId: req.user.id,
+                            orderId: order._id,
+                            soldAt: new Date(),
+                        };
+                    });
+                    await ControlledDrugLog.create(logRows, { session, ordered: true });
+                }
             });
-        } catch (createError) {
-            await restoreDeducted();
-            throw createError;
+        } catch (txErr) {
+            if (txErr instanceof SaleRefused) {
+                return res.status(txErr.status).json(txErr.body);
+            }
+            throw txErr;
+        } finally {
+            await session.endSession();
         }
 
-        // Park any cost snapshot that failed above, now that there is an
-        // orderId to attach it to. Guarded for the same reason as the socket
-        // emit below: the sale is already committed, so a failure to queue
-        // must not turn a completed walk-in into a 500 that makes the cashier
-        // ring it up twice. Worst case the line simply stays cost-unknown.
+        // Park any cost snapshot that failed, now that there is an orderId to
+        // attach it to. Outside the transaction on purpose: this is Batch B2's
+        // soft cost ledger, and the sale is already committed — a failure to
+        // queue must not turn a completed walk-in into a 500 that makes the
+        // cashier ring it up twice.
         if (pendingSnapshots.length > 0) {
             try {
                 await PendingCostSnapshot.insertMany(
@@ -633,6 +968,8 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
                 newStock: updated.stockQuantity,
                 newStockInStrips: updated.stockInStrips,
                 newStockLoose: updated.stockLoose,
+                // Batch F2 — the authoritative figure now.
+                newStockInBase: updated.stockInBase,
                 updatedBy: req.user.name,
                 type: 'sale',
             });
@@ -659,12 +996,76 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
             // anyway so the receipt's Rx-tag hook reads the same field on
             // every response shape rather than special-casing walk-ins.
             hasPrescription: !!order.hasPrescription,
-            message: 'Sale completed',
+            // The flag Batch A's receipt reads to print the
+            // "[CONTROLLED — CNIC LOGGED]" tag. The CNIC itself is
+            // deliberately NOT echoed — it lives only in the register.
+            controlledDrugLogged: !!order.controlledDrugLogged,
+
+            // ─── Batch E1 — what the credit receipt prints ───────────────────
+            // The override REQUEST ID is deliberately not echoed: the receipt
+            // only needs to say that a manager approved, never which token
+            // authorised it.
+            isCreditSale: !!order.isCreditSale,
+            paymentMethod: order.paymentMethod,
+            paymentStatus: order.paymentStatus,
+            ...(order.isCreditSale ? {
+                customerName: creditCustomer.name,
+                customerPhone: creditCustomer.phone || '',
+                outstandingBalance: creditNewBalance,
+                creditOverrideUsed: !!creditOverride,
+            } : {}),
+            message: isCreditSale
+                ? `Credit sale recorded. ${creditCustomer.name} now owes Rs ${creditNewBalance}.`
+                : 'Sale completed',
         });
     } catch (error) {
         res.status(500).json({ success: false, message: 'Failed to complete sale' });
     }
 });
+/**
+ * @swagger
+ * /api/cashier/medicines/{id}/batches:
+ *   get:
+ *     summary: Lots available for one medicine, earliest expiry first (Cashier)
+ *     description: >
+ *       Feeds the till's batch display and its manual-override dropdown. The
+ *       first row is the FEFO default — what the sale will draw from unless the
+ *       cashier picks otherwise.
+ *     tags: [Cashier]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200: { description: Available lots, earliest expiry first }
+ *       403: { description: Cashier has no assigned manager }
+ */
+router.get('/medicines/:id/batches', protect, cashierOnly, async (req, res) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.json({ success: true, count: 0, data: [] });
+        }
+        const cashier = await User.findById(req.user.id).select('parentId');
+        const managerId = cashier?.parentId;
+        if (!managerId) {
+            return res.status(403).json({ success: false, message: 'Cashier has no assigned manager' });
+        }
+
+        // Same filter and sort the sale itself uses, so what the cashier is
+        // shown as the default is genuinely what FEFO will pick.
+        const batches = await MedicineBatch.find({
+            medicineId: req.params.id,
+            pharmacistId: managerId,
+            quantityRemaining: { $gt: 0 },
+        })
+            .sort({ expiryDate: 1 })
+            .select('_id batchNumber expiryDate quantityRemaining')
+            .lean();
+
+        res.json({ success: true, count: batches.length, data: batches });
+    } catch (error) {
+        res.status(500).json({ success: false, message: 'Failed to fetch batches' });
+    }
+});
+
 /**
  * @swagger
  * /api/cashier/my-orders:

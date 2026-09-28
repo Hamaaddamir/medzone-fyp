@@ -1,0 +1,364 @@
+/* Credit customers (udhaar / khata).
+   Layout primitives come from pharmacist.css. */
+
+.cust-subtitle { margin: 4px 0 0; color: #6b7280; font-size: 0.9rem; }
+.cust-subtle { color: #6b7280; font-size: 0.78rem; margin: 2px 0 0; }
+.cust-empty-icon { font-size: 2rem; margin-bottom: 8px; }
+
+.cust-notice {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  padding: 10px 14px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  font-size: 0.92rem;
+}
+
+/* ── Summary strip ── */
+.cust-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.cust-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-left: 4px solid #10b981;
+  border-radius: 10px;
+  padding: 14px 18px;
+  min-width: 260px;
+}
+
+/* Amber past Rs 50k, red past Rs 100k — the thresholds the manager
+   dashboard widget uses, kept identical so the two never disagree. */
+.cust-total.warn { border-left-color: #f59e0b; background: #fffbeb; }
+.cust-total.danger { border-left-color: #dc2626; background: #fef2f2; }
+
+.cust-total-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: 700;
+  color: #6b7280;
+}
+
+.cust-total-value { font-size: 1.5rem; font-weight: 800; color: #111827; }
+.cust-total.danger .cust-total-value { color: #b91c1c; }
+.cust-total.warn .cust-total-value { color: #92400e; }
+
+.cust-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: #374151;
+  cursor: pointer;
+}
+
+/* ── Table ── */
+.cust-table-wrap {
+  overflow-x: auto;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.cust-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  min-width: 760px;
+}
+
+.cust-table th,
+.cust-table td {
+  padding: 11px 13px;
+  text-align: left;
+  border-bottom: 1px solid #f3f4f6;
+  vertical-align: top;
+}
+
+.cust-table th {
+  background: #f9fafb;
+  color: #374151;
+  font-weight: 700;
+  font-size: 0.73rem;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+.cust-table tbody tr:last-child td { border-bottom: none; }
+.cust-table .num { text-align: right; white-space: nowrap; }
+.cust-row-disabled { opacity: 0.55; }
+
+.cust-owing { color: #b91c1c; font-weight: 700; }
+.cust-paid { color: #047857; font-weight: 700; }
+
+.cust-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn-xs { padding: 5px 10px; font-size: 0.8rem; }
+
+/* ── Pills ── */
+.cust-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cust-pill.active { background: #d1fae5; color: #065f46; }
+.cust-pill.disabled { background: #f3f4f6; color: #6b7280; }
+/* Red = the balance went up, green = it came down. */
+.cust-pill.sale { background: #fee2e2; color: #991b1b; }
+.cust-pill.payment { background: #d1fae5; color: #065f46; }
+.cust-pill.override { background: #fef3c7; color: #92400e; margin-left: 6px; cursor: help; }
+
+.cust-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: #374151;
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+
+/* ── Ledger modal ── */
+.cust-modal-wide { max-width: 940px; }
+
+.cust-ledger-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 14px;
+}
+
+.cust-ledger-meta .label {
+  display: block;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #6b7280;
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+
+.cust-ledger-meta .value { font-size: 0.95rem; color: #111827; font-weight: 700; }
+
+.cust-outofsync {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.cust-ledger-actions { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+
+.cust-payment-form {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 16px;
+}
+
+.cust-payment-form h3 { margin: 0 0 10px; font-size: 1rem; color: #111827; }
+
+.cust-overpay-note,
+.cust-overpay-badge {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.cust-overpay-note { margin-bottom: 12px; }
+.cust-overpay-badge { margin-top: 4px; display: inline-block; }
+
+@media (max-width: 640px) {
+  .cust-total { min-width: 100%; }
+  .cust-ledger-meta { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Batch E2 — Override History tab and the missed-request badge
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.cust-tabs {
+    display: flex;
+    gap: 0.4rem;
+    border-bottom: 2px solid #e5e7eb;
+    margin: 1rem 0 1.25rem;
+}
+
+.cust-tab {
+    background: none;
+    border: none;
+    border-bottom: 3px solid transparent;
+    margin-bottom: -2px;
+    padding: 0.6rem 1rem;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #6b7280;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.cust-tab:hover {
+    color: #374151;
+}
+
+.cust-tab.active {
+    color: #059669;
+    border-bottom-color: #059669;
+}
+
+.cust-tab-badge {
+    background: #7c3aed;
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    border-radius: 999px;
+    padding: 0.1rem 0.4rem;
+    margin-left: 0.3rem;
+    line-height: 1.4;
+}
+
+/* The banner is a button: everything it says is actionable, so making the
+   whole strip the target beats hiding a link inside a sentence. */
+.cust-missed-banner {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    text-align: left;
+    background: #f5f3ff;
+    border: 1px solid #ddd6fe;
+    border-left: 4px solid #7c3aed;
+    border-radius: 10px;
+    padding: 0.7rem 1rem;
+    margin-bottom: 0.5rem;
+    color: #5b21b6;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+.cust-missed-banner:hover {
+    background: #ede9fe;
+}
+
+.cust-missed-banner i {
+    font-size: 1.1rem;
+}
+
+.cust-missed-banner span:nth-of-type(1) {
+    flex: 1;
+}
+
+.cust-missed-cta {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* ── Filters ── */
+.ovh-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.ovh-filters label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.ovh-filters label span {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #6b7280;
+}
+
+.ovh-filters select,
+.ovh-filters input {
+    padding: 0.42rem 0.6rem;
+    border: 1px solid #d1d5db;
+    border-radius: 7px;
+    font-size: 0.88rem;
+    background: #fff;
+}
+
+.ovh-clear {
+    background: none;
+    border: 1px solid #d1d5db;
+    border-radius: 7px;
+    padding: 0.42rem 0.8rem;
+    font-size: 0.85rem;
+    color: #6b7280;
+    cursor: pointer;
+}
+
+/* ── Table ── */
+.ovh-table {
+    font-size: 0.86rem;
+}
+
+.ovh-when {
+    white-space: nowrap;
+    color: #6b7280;
+}
+
+.ovh-badge,
+.ovh-method {
+    display: inline-block;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.ovh-approved { background: #d1fae5; color: #065f46; }
+.ovh-denied   { background: #fee2e2; color: #991b1b; }
+.ovh-expired  { background: #f3f4f6; color: #4b5563; }
+.ovh-locked   { background: #ffedd5; color: #9a3412; }
+.ovh-missed   { background: #ede9fe; color: #5b21b6; }
+.ovh-pending  { background: #dbeafe; color: #1e40af; }
+
+.ovh-method-remote   { background: #e0f2fe; color: #075985; }
+.ovh-method-inperson { background: #f3f4f6; color: #374151; }
+
+@media (max-width: 768px) {
+    .cust-tabs {
+        overflow-x: auto;
+    }
+
+    .ovh-filters label {
+        flex: 1 1 45%;
+    }
+}

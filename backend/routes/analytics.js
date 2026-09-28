@@ -159,7 +159,7 @@ router.get('/profit', protect, async (req, res) => {
         if (range) filter.createdAt = range;
 
         const orders = await Order.find(filter)
-            .select('items totalAmount subtotal discountAmount createdAt branchId')
+            .select('items totalAmount subtotal discountAmount createdAt branchId soldBy orderType')
             .lean();
 
         // Category comes off the Medicine record, which the order line does not
@@ -173,18 +173,48 @@ router.get('/profit', protect, async (req, res) => {
                 .map((m) => [String(m._id), m])
         );
 
+        // Cashier names for the breakdown below. Only walk-in sales carry a
+        // real `soldBy` (routes/cashier.js); an online/pickup order has none
+        // and is grouped under the 'online' sentinel key instead — a sale
+        // nobody at the till rang up still has to reconcile into the total.
+        const cashierIds = [...new Set(orders.map((o) => String(o.soldBy || '')).filter(Boolean))];
+        const cashiersById = new Map(
+            (await User.find({ _id: { $in: cashierIds } }).select('_id name').lean())
+                .map((u) => [String(u._id), u])
+        );
+
         let totalRevenue = 0;
         let totalCOGS = 0;
         let unknownCostRevenue = 0;
+        let totalDiscounts = 0;
 
         const byMedicine = new Map();
         const byCategory = new Map();
         const byDay = new Map();
+        const byCashier = new Map();
 
         for (const order of orders) {
             const day = localDayKey(order.createdAt);
             if (!byDay.has(day)) byDay.set(day, { date: day, revenue: 0, cogs: 0, unknownCostRevenue: 0 });
             const dayRow = byDay.get(day);
+
+            totalDiscounts += Number(order.discountAmount) || 0;
+
+            // One row per CASHIER, one count per ORDER (not per line) — "how
+            // many sales did Ahmed process today", not how many medicines.
+            const cashierKey = order.soldBy ? String(order.soldBy) : 'online';
+            if (!byCashier.has(cashierKey)) {
+                byCashier.set(cashierKey, {
+                    cashierId: order.soldBy ? cashierKey : null,
+                    cashierName: order.soldBy
+                        ? (cashiersById.get(cashierKey)?.name || 'Former staff')
+                        : 'Online Orders',
+                    salesCount: 0,
+                    revenue: 0,
+                });
+            }
+            const cashierRow = byCashier.get(cashierKey);
+            cashierRow.salesCount += 1;
 
             for (const line of order.items || []) {
                 const revenue = lineRevenue(line, order);
@@ -202,6 +232,8 @@ router.get('/profit', protect, async (req, res) => {
                 dayRow.revenue += revenue;
                 dayRow.cogs += cogs;
                 if (!known) dayRow.unknownCostRevenue += revenue;
+
+                cashierRow.revenue += revenue;
 
                 const medKey = String(line.medicineId || line.name || 'unknown');
                 if (!byMedicine.has(medKey)) {
@@ -267,6 +299,23 @@ router.get('/profit', protect, async (req, res) => {
         totalCOGS = round2(totalCOGS);
         const grossProfit = round2(totalRevenue - totalCOGS);
 
+        // "Who sold what" — one row per cashier, revenue computed the exact
+        // same way (lineRevenue, summed) as totalRevenue above, so the column
+        // reconciles to the total exactly rather than approximately. Ranked
+        // by revenue like every other breakdown here; "Online Orders" is not
+        // pinned to any position, it simply competes on the same footing.
+        const cashierBreakdown = [...byCashier.values()]
+            .map((row) => {
+                const revenue = round2(row.revenue);
+                return {
+                    ...row,
+                    revenue,
+                    avgTicket: row.salesCount > 0 ? round2(revenue / row.salesCount) : 0,
+                    sharePercent: totalRevenue > 0 ? round2((revenue / totalRevenue) * 100) : 0,
+                };
+            })
+            .sort((a, b) => b.revenue - a.revenue);
+
         res.json({
             success: true,
             data: {
@@ -282,8 +331,10 @@ router.get('/profit', protect, async (req, res) => {
                 // profit would report uncosted stock as pure margin, which is
                 // the single most misleading thing this endpoint could do.
                 unknownCostRevenue: round2(unknownCostRevenue),
+                totalDiscounts: round2(totalDiscounts),
                 grossProfit,
                 grossMarginPercent: marginOf(grossProfit, totalRevenue),
+                cashierBreakdown,
                 // Ranked on profit, not revenue — a high-turnover, low-margin
                 // line is not a top performer.
                 // Both lists exclude rows with no cost data at all. An uncosted

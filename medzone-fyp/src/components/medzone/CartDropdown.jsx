@@ -28,19 +28,25 @@ function CartDropdown({ onClose }) {
     warningTimer.current = window.setTimeout(() => setStockWarningId(null), STOCK_WARNING_MS);
   };
 
+  // Batch F3 — a cart line now holds { unitName, unitQuantity } (Strip, Box,
+  // the base unit...), with `quantity` kept alongside as the derived BASE-unit
+  // total. The stepper moves unitQuantity by one of whichever unit the line
+  // is currently in; CartContext.updateQuantity re-derives quantity and caps
+  // it against stockInBase in that same unit's terms.
   const increment = (item) => {
-    const max = item.stockQuantity ?? Infinity;
-    if (item.quantity >= max) {
+    const level = (item.packLevels || []).find((l) => l.unitName === item.unitName);
+    const maxUnitQty = level ? Math.floor((item.stockInBase ?? Infinity) / level.factorFromBase) : Infinity;
+    if ((item.unitQuantity || 0) >= maxUnitQty) {
       flashStockWarning(item.medicineId);
       return;
     }
-    updateQuantity(activePharmacyId, item.medicineId, item.quantity + 1);
+    updateQuantity(activePharmacyId, item.medicineId, { unitName: item.unitName, quantity: (item.unitQuantity || 0) + 1 });
   };
 
   // updateQuantity() itself removes the row once quantity drops to 0, so a
   // decrement from 1 deletes the item rather than sticking at 1.
   const decrement = (item) => {
-    updateQuantity(activePharmacyId, item.medicineId, item.quantity - 1);
+    updateQuantity(activePharmacyId, item.medicineId, { unitName: item.unitName, quantity: (item.unitQuantity || 0) - 1 });
   };
 
   const handleCheckout = () => {
@@ -96,7 +102,9 @@ function CartDropdown({ onClose }) {
 
                 <div className="cart-item-info">
                   <div className="cart-item-name">{item.name}</div>
-                  <div className="cart-item-price">Rs. {item.price} each</div>
+                  <div className="cart-item-price">
+                    Rs. {(item.packLevels || []).find((l) => l.unitName === item.unitName)?.price ?? 0} / {item.unitName}
+                  </div>
                   <div className="cart-item-qty-row">
                     <button
                       type="button"
@@ -106,7 +114,7 @@ function CartDropdown({ onClose }) {
                     >
                       −
                     </button>
-                    <span className="cart-qty-value">{item.quantity}</span>
+                    <span className="cart-qty-value">{item.unitQuantity}</span>
                     <button
                       type="button"
                       className="cart-qty-btn"
@@ -117,14 +125,16 @@ function CartDropdown({ onClose }) {
                     </button>
                     {stockWarningId === item.medicineId && (
                       <span className="cart-stock-tooltip" role="alert">
-                        Only {item.stockQuantity} available
+                        Only {Math.floor((item.stockInBase ?? 0) / ((item.packLevels || []).find((l) => l.unitName === item.unitName)?.factorFromBase || 1))} available
                       </span>
                     )}
                   </div>
                 </div>
 
                 <div className="cart-item-right">
-                  <div className="cart-item-total">Rs. {item.price * item.quantity}</div>
+                  <div className="cart-item-total">
+                    Rs. {((item.packLevels || []).find((l) => l.unitName === item.unitName)?.price || 0) * (item.unitQuantity || 0)}
+                  </div>
                   <button
                     type="button"
                     className="cart-remove-btn"

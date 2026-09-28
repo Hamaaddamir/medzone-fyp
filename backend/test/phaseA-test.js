@@ -210,13 +210,20 @@ async function main() {
 
         // 2c) GET /api/cashier/medicines (cashier)
         let saleMedicineId = null;
+        let saleUnitName = 'Tablet';
         if (cashierToken) {
             const r = await request('GET', '/api/cashier/medicines', { token: cashierToken });
             const arr = r.data?.data || [];
             // Prefer a well-stocked medicine so sale (qty 1) + order (qty 1) both succeed.
             const meds = arr.filter((m) => (m.stockQuantity ?? 0) >= 2);
-            saleMedicineId = (meds.length ? meds[0] : arr[0])?._id || null;
+            const saleMedicine = (meds.length ? meds[0] : arr[0]) || null;
+            saleMedicineId = saleMedicine?._id || null;
             created.medicineId = saleMedicineId;
+            // Batch F2/F3 — the sale endpoint now takes a unit off the
+            // medicine's own packLevels rather than a bare quantity; the base
+            // level (factorFromBase 1) is always packLevels[0] when the
+            // medicine has any, else its own baseUnit field.
+            saleUnitName = saleMedicine?.packLevels?.[0]?.unitName || saleMedicine?.baseUnit || 'Tablet';
             record(r.status === 200 && Array.isArray(arr) && arr.length > 0 && saleMedicineId,
                 '2c) GET /api/cashier/medicines', `status=${r.status} count=${arr.length}`);
         } else {
@@ -228,7 +235,7 @@ async function main() {
         if (cashierToken && saleMedicineId) {
             const r = await request('POST', '/api/cashier/sale', {
                 token: cashierToken,
-                body: { items: [{ medicineId: saleMedicineId, quantity: 1, unitPrice: 50 }], paymentMethod: 'cash', totalAmount: 50 },
+                body: { items: [{ medicineId: saleMedicineId, units: [{ unitName: saleUnitName, quantity: 1 }] }], paymentMethod: 'cash' },
             });
             saleOrderId = r.data?.orderId || null;
             if (saleOrderId) created.orders.push(saleOrderId);

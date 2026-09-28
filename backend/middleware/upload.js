@@ -106,3 +106,24 @@ export const uploadSettlementProof = multer({
     ...commonOptions,
 });
 
+// ─── Bulk import file (Batch G1) ────────────────────────────────────────────
+// Memory storage, not disk: routes/bulkImport.js parses the buffer straight
+// into an ImportSession document and has no further use for the raw file, so
+// there is nothing worth persisting to uploads/ the way an image or a
+// prescription is.
+const importFileFilter = (req, file, cb) => {
+    const allowedExts = /\.(csv|xlsx|xls)$/i;
+    if (file.originalname && allowedExts.test(file.originalname)) {
+        return cb(null, true);
+    }
+    return cb(new Error('Only .csv, .xlsx, or .xls files are allowed'));
+};
+
+export const uploadImportFile = multer({
+    storage: multer.memoryStorage(),
+    fileFilter: importFileFilter,
+    limits: {
+        fileSize: 10 * 1024 * 1024, // 10MB
+    },
+});
+

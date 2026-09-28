@@ -1,0 +1,306 @@
+/* Bulk Import (Batch G1) — upload, column mapping, and the three-section
+   review UI. Reuses .modal-overlay/.modal-content/.modal-header/.modal-close
+   from pharmacist.css; everything below is specific to this flow. */
+
+.bulk-import-modal {
+  max-width: 920px;
+  width: 100%;
+}
+
+.bulk-import-lead {
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  margin: 4px 0 18px;
+}
+
+.bulk-import-hint {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  margin: 10px 0 0;
+}
+
+.bulk-import-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bulk-import-link-btn {
+  background: none;
+  border: none;
+  padding: 8px 0;
+  color: #059669;
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.bulk-import-link-btn:hover {
+  text-decoration: underline;
+}
+
+/* ── Summary bar ── */
+.bulk-import-summary-bar {
+  background: #f8fafc;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 18px;
+}
+
+/* ── Column mapping ── */
+.bulk-import-mapping h3 {
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+}
+
+.bulk-import-map-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.bulk-import-map-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.88rem;
+}
+.bulk-import-map-list li:last-child { border-bottom: none; }
+
+.bulk-import-map-list .field-label {
+  width: 140px;
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.bulk-import-map-list .field-arrow { color: #9ca3af; }
+.bulk-import-map-list .field-value { color: var(--text-primary); }
+.bulk-import-map-list em { color: #9ca3af; font-style: italic; }
+
+.bulk-import-map-list select {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-family: inherit;
+}
+
+/* ── Review sections ── */
+.bulk-import-section {
+  margin-bottom: 22px;
+}
+
+.bulk-import-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.bulk-import-section h3 {
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+}
+
+.bulk-import-section-header h3 { margin: 0; }
+
+.bulk-import-bulk-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.bulk-import-empty {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  padding: 10px 0;
+}
+
+.bulk-import-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+.bulk-import-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  min-width: 640px;
+}
+
+.bulk-import-table th,
+.bulk-import-table td {
+  padding: 9px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: top;
+}
+
+.bulk-import-table th {
+  background: #f8fafc;
+  color: var(--text-secondary);
+  font-weight: 700;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.bulk-import-table tbody tr:last-child td { border-bottom: none; }
+.bulk-import-arrow-cell { color: #9ca3af; text-align: center; }
+
+.bulk-import-dup-badge {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.72rem;
+  color: #b45309;
+}
+
+.bulk-import-confidence {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.bulk-import-confidence.high { background: #d1fae5; color: #059669; }
+.bulk-import-confidence.medium { background: #fef3c7; color: #d97706; }
+
+.bulk-import-row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bulk-import-accept { background: #d1fae5; color: #059669; border: 1px solid #a7f3d0; }
+.bulk-import-reject { background: #fee2e2; color: #dc2626; border: 1px solid #fecaca; }
+
+.bulk-import-search-box {
+  margin-top: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 8px;
+  background: #fff;
+  max-width: 280px;
+}
+.bulk-import-search-box input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  font-size: 0.82rem;
+  box-sizing: border-box;
+}
+.bulk-import-search-box ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.bulk-import-search-box li button {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 6px 4px;
+  font-size: 0.82rem;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.bulk-import-search-box li button:hover { background: #f3f4f6; }
+.bulk-import-search-empty {
+  color: #9ca3af;
+  font-size: 0.8rem;
+  padding: 6px 4px;
+}
+
+/* ── Sticky footer ── */
+.bulk-import-footer {
+  position: sticky;
+  bottom: -24px;
+  margin: 20px -24px -24px;
+  padding: 14px 24px;
+  background: #fff;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bulk-import-footer-text {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+/* ── Done screen ── */
+.bulk-import-done h3 {
+  margin: 0 0 14px;
+  font-size: 1.1rem;
+  color: var(--text-primary);
+}
+
+.bulk-import-done-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.92rem;
+  color: var(--text-primary);
+}
+
+.bulk-import-done-note {
+  margin: 14px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.bulk-import-undo-bar {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.bulk-import-undo-done {
+  color: #059669;
+  font-weight: 600;
+  margin: 0;
+}
+
+.bulk-import-undo-expired {
+  margin: 0;
+  color: #9ca3af;
+}
+
+@media (max-width: 640px) {
+  .bulk-import-map-list li { flex-wrap: wrap; }
+  .bulk-import-footer { flex-direction: column; align-items: stretch; }
+  .bulk-import-undo-bar { flex-direction: column; align-items: flex-start; }
+}

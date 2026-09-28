@@ -1,7 +1,47 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '../services/api';
 import './ChatWidget.css';
+
+// One id per chat session, so the backend can follow a multi-step flow
+// (salt -> brand -> pharmacy). It used to be 'session-' + Date.now() on EVERY
+// message, which made each message a brand-new conversation. Kept in
+// sessionStorage so a page change inside the app does not lose the thread;
+// storage can be unavailable (private mode), in which case it lives for this
+// mount only.
+const SESSION_KEY = 'pharmabot_session_id';
+const makeSessionId = () => {
+  try {
+    const existing = sessionStorage.getItem(SESSION_KEY);
+    if (existing) return existing;
+  } catch { /* storage unavailable */ }
+  const id = (typeof crypto !== 'undefined' && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  try { sessionStorage.setItem(SESSION_KEY, id); } catch { /* ignore */ }
+  return id;
+};
+
+// Button and card labels, in the language the customer is writing in. The
+// intro lines themselves come from the backend.
+const LABELS = {
+  en: {
+    order: 'Order',
+    away: 'km away',
+    noDistance: 'Distance unavailable',
+    rx: 'Prescription required',
+    notInStock: 'not in stock nearby',
+    locationHint: 'Turn on location to see distances.',
+  },
+  ur: {
+    order: 'Order karein',
+    away: 'km door',
+    noDistance: 'Faasla maloom nahi',
+    rx: 'Nuskha zaroori hai',
+    notInStock: 'qareeb dastiyab nahi',
+    locationHint: 'Faasla dekhne ke liye location on karein.',
+  },
+};
+const labelsFor = (lang) => LABELS[lang] || LABELS.en;
 
 const ChatWidget = () => {
   const navigate = useNavigate();
@@ -15,118 +55,64 @@ const ChatWidget = () => {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef(null);
+  const lastMessageRef = useRef(null);
   const fileInputRef = useRef(null);
+  const sessionIdRef = useRef(null);
+  if (sessionIdRef.current === null) sessionIdRef.current = makeSessionId();
+  // undefined = not asked yet, null = unavailable or declined, else {lat, lon}.
+  // Asked once per session rather than on every message: each browser lookup
+  // can take seconds, and a customer who said no should not be asked again.
+  const coordsRef = useRef(undefined);
 
+  // A reply that carries buttons or cards is scrolled to its START, not the
+  // bottom: with a long brand list, jumping to the end landed the customer on
+  // the out-of-stock brands with the question and the in-stock ones scrolled
+  // out of sight above — and on the pharmacy cards it hid the cheapest one.
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const last = messages[messages.length - 1];
+    if (last && (last.options || last.pharmacies) && lastMessageRef.current) {
+      lastMessageRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
   }, [messages]);
 
-  const sendMessage = async () => {
-    if (!input.trim()) return;
+  const getCoords = () => {
+    if (coordsRef.current !== undefined) return Promise.resolve(coordsRef.current);
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) {
+        coordsRef.current = null;
+        return resolve(null);
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          coordsRef.current = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+          resolve(coordsRef.current);
+        },
+        () => {
+          coordsRef.current = null;
+          resolve(null);
+        },
+        { timeout: 5000, maximumAge: 10 * 60 * 1000 }
+      );
+    });
+  };
 
-    const userMessage = input.trim();
-    setInput('');
+  // `text` is passed when a brand button is tapped: it is sent exactly as if
+  // the customer had typed it, so the flow continues on the backend.
+  const sendMessage = async (text) => {
+    const userMessage = (typeof text === 'string' ? text : input).trim();
+    if (!userMessage || loading) return;
+
+    if (typeof text !== 'string') setInput('');
     setMessages(prev => [...prev, { role: 'user', content: userMessage }]);
     setLoading(true);
 
-    // ── Detect medicine query ──────────────────────────────────────────
-    const MEDICINE_KEYWORDS = ['where', 'get', 'buy', 'find', 'price', 'cost'];
-    const isMedicineQuery = MEDICINE_KEYWORDS.some(k => userMessage.toLowerCase().includes(k));
-
-    let context = null;
-
-    if (isMedicineQuery) {
-      // Extract medicine name: word after get/buy/find/price of, or fallback to full message
-      const match = userMessage.match(/(?:get|buy|find|price of|cost of)\s+([a-zA-Z\s]+?)(?:\?|$)/i);
-      let medicineName = match ? match[1].trim() : userMessage.replace(/[?.,!]/g, '').trim();
-
-      // Strip common filler words from the extracted name
-      const fillerWords = ['from', 'where', 'can', 'i', 'get', 'buy', 'find', 'price', 'cost', 'of', 'me', 'some', 'a', 'the'];
-      medicineName = medicineName
-        .split(/\s+/)
-        .filter(word => !fillerWords.includes(word.toLowerCase()))
-        .join(' ')
-        .trim();
-
-      // Ensure fallback always provides a valid string
-      if (!medicineName) {
-        medicineName = userMessage.replace(/[?.,!]/g, '').trim();
-      }
-
-      // Get user GPS
-      const getPosition = () => new Promise((resolve) => {
-        if (!navigator.geolocation) return resolve(null);
-        navigator.geolocation.getCurrentPosition(
-          (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
-          () => resolve(null)
-        );
-      });
-
-      try {
-        const coords = await getPosition();
-        if (coords) {
-          const res = await api.get('/medicines/best-deals', {
-            params: { q: medicineName, lat: coords.lat, lon: coords.lon }
-          });
-          context = {
-            type: 'medicine_deals',
-            medicine: medicineName,
-            rankedPharmacies: res.data.results || []
-          };
-        }
-      } catch {
-        // API error → fallback to normal chat
-        context = null;
-      }
-    }
-    // ── End medicine query detection ───────────────────────────────────
-
-    // ── SPEED FIX: Format medicine deals locally — no AI backend call ──
-    if (context && context.type === 'medicine_deals') {
-      const { medicine, rankedPharmacies } = context;
-      let botMessage;
-
-      // A) Filter out bad data — and out-of-stock pharmacies, since a price
-      // greater than 0 doesn't mean the medicine is actually available.
-      const validDeals = (rankedPharmacies || []).filter(p =>
-        p.distanceKm <= 50 &&
-        p.address && p.address !== 'undefined' &&
-        p.price > 0 &&
-        p.inStock !== false
-      );
-
-      // B) Show only top 3
-      const topDeals = validDeals.slice(0, 3);
-
-      let deals = null;
-
-      if (topDeals.length > 0) {
-        const count = topDeals.length;
-        botMessage = count === 1
-          ? `💊 ${medicine} — Best Option:`
-          : `💊 ${medicine} — Best Near You:`;
-
-        deals = topDeals.map(d => ({
-          pharmacyId: d.pharmacyId,
-          pharmacyName: d.pharmacyName,
-          price: d.price,
-          distanceKm: d.distanceKm,
-          timeMinutes: d.timeMinutes,
-        }));
-      } else {
-        botMessage = `Sorry, no pharmacies with ${medicine} found nearby. Try the medicines page or ask a pharmacist to order it.`;
-      }
-
-      setMessages(prev => [...prev, {
-        role: 'assistant',
-        content: botMessage,
-        type: 'MEDICINE_DEALS',
-        deals
-      }]);
-      setLoading(false);
-      return; // ← RETURN EARLY — skip AI backend entirely
-    }
-    // ── End speed fix ──────────────────────────────────────────────────
+    // Every message goes to the backend, which decides whether it is an
+    // emergency, a medicine to find, a question, or one for the AI. This used
+    // to be decided here by keyword ("where", "buy", ...), which meant the same
+    // request got a different answer depending on how it was worded.
+    const coords = await getCoords();
 
     try {
       const response = await fetch('http://127.0.0.1:8000/api/chat', {
@@ -134,9 +120,9 @@ const ChatWidget = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: userMessage,
-          session_id: 'session-' + Date.now(),
+          session_id: sessionIdRef.current,
           user_id: 'user-123',
-          context: context
+          context: coords ? { coords } : null,
         })
       });
 
@@ -151,7 +137,11 @@ const ChatWidget = () => {
         role: 'assistant',
         content: data.reply,
         type: data.type,
-        bubbleClass: bubbleClass
+        bubbleClass: bubbleClass,
+        language: data.language || 'en',
+        options: Array.isArray(data.options) ? data.options : null,
+        pharmacies: Array.isArray(data.pharmacies) ? data.pharmacies : null,
+        hasLocation: data.hasLocation !== false,
       }]);
 
     } catch {
@@ -163,6 +153,21 @@ const ChatWidget = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // A brand tapped from a list: remember which one on that message, then send
+  // it as the next message.
+  const chooseBrand = (messageIndex, value) => {
+    setMessages(prev => prev.map((m, i) => (i === messageIndex ? { ...m, chosen: value } : m)));
+    sendMessage(value);
+  };
+
+  // The same place ordering happens everywhere else in the app: this
+  // pharmacy's listing of this medicine, with its own Add to cart. The widget
+  // closes so the page is not hidden behind it; the conversation is kept.
+  const openPharmacy = (p) => {
+    setIsOpen(false);
+    navigate(p.medicineId ? `/medzone/medicines/${p.medicineId}` : `/medzone/pharmacies/${p.pharmacyId}`);
   };
 
   const handlePrescriptionUpload = async (event) => {
@@ -267,7 +272,11 @@ const ChatWidget = () => {
           {/* Messages */}
           <div className="chat-body">
             {messages.map((msg, idx) => (
-              <div key={idx} className={`chat-message ${msg.role}`}>
+              <div
+                key={idx}
+                ref={idx === messages.length - 1 ? lastMessageRef : undefined}
+                className={`chat-message ${msg.role}`}
+              >
                 {msg.role === 'assistant' && (
                   <div className="message-avatar assistant">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -277,52 +286,65 @@ const ChatWidget = () => {
                   </div>
                 )}
                 <div className={`message-content ${msg.bubbleClass || ''} ${msg.type || ''}`}>
-                  {msg.deals && msg.deals.length > 0 ? (
-                    <>
-                      {msg.content.split('\n').map((line, i) => (
-                        <p key={i} className="deals-heading">{line}</p>
-                      ))}
-                      {msg.deals.map((d, i) => (
-                        <div key={d.pharmacyId} className="pharmacy-card">
-                          <div className="pharmacy-card-name">
-                            <span>{['🥇', '🥈', '🥉'][i] || '🏪'}</span>
-                            <strong>{d.pharmacyName}</strong>
-                          </div>
-                          <div className="pharmacy-card-distance">📍 {d.distanceKm} km away</div>
-                          <div className="pharmacy-card-price">Rs {d.price} | ~{d.timeMinutes} min</div>
-                          {d.pharmacyId && (
-                            <div className="pharmacy-card-actions">
-                              <button
-                                className="pharmacy-btn"
-                                onClick={() => navigate(`/medzone/pharmacies/${d.pharmacyId}`)}
-                              >
-                                View Medicines
-                              </button>
-                              <button
-                                className="pharmacy-btn"
-                                onClick={() => navigate(`/medzone/chats?pharmacyId=${d.pharmacyId}`)}
-                              >
-                                Chat Now
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                      <div className="deals-footer">
+                  {msg.content.split('\n').map((line, i) => (
+                    <p key={i} className={msg.options || msg.pharmacies ? 'deals-heading' : undefined}>{line}</p>
+                  ))}
+
+                  {/* Brands: real buttons, not text. A tap sends the brand as
+                      the next message, which moves the flow on. */}
+                  {msg.options && msg.options.length > 0 && (
+                    <div className="chat-options" role="group" aria-label="Choose a brand">
+                      {msg.options.map((o) => (
                         <button
-                          className="deals-map-btn"
-                          onClick={() => navigate('/medzone/explore-map')}
+                          key={o.value}
+                          type="button"
+                          className={`pharmacy-btn chat-option${o.available === false ? ' is-muted' : ''}${msg.chosen === o.value ? ' is-selected' : ''}`}
+                          disabled={loading}
+                          onClick={() => chooseBrand(idx, o.value)}
+                          title={o.available === false ? labelsFor(msg.language).notInStock : undefined}
                         >
-                          🗺️ View all pharmacies on map →
+                          {o.label}
                         </button>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      {msg.content.split('\n').map((line, i) => (
-                        <p key={i}>{line}</p>
                       ))}
-                    </>
+                    </div>
+                  )}
+
+                  {/* Pharmacies: one card each, the whole card is the action. */}
+                  {msg.pharmacies && msg.pharmacies.length > 0 && (
+                    <div className="chat-pharmacy-list">
+                      {msg.pharmacies.map((p) => {
+                        const t = labelsFor(msg.language);
+                        return (
+                          <button
+                            key={`${p.pharmacyId}-${p.medicineId}`}
+                            type="button"
+                            className="pharmacy-card pharmacy-card-btn"
+                            onClick={() => openPharmacy(p)}
+                          >
+                            <div className="pharmacy-card-name">
+                              <strong>{p.pharmacyName}</strong>
+                            </div>
+                            <div className="pharmacy-card-price is-highlight">Rs {p.price}</div>
+                            <div className="pharmacy-card-distance">
+                              {p.distanceKm === null || p.distanceKm === undefined
+                                ? t.noDistance
+                                : `📍 ${p.distanceKm} ${t.away}`}
+                            </div>
+                            {p.prescriptionRequired && (
+                              <div className="pharmacy-card-distance">💊 {t.rx}</div>
+                            )}
+                            <div className="pharmacy-card-actions">
+                              <span className="pharmacy-btn">{t.order} →</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                      {!msg.hasLocation && (
+                        <p className="pharmacy-card-distance chat-location-hint">
+                          {labelsFor(msg.language).locationHint}
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>

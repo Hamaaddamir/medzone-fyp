@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { sellingLevels, findLevel } from '../utils/packLevels';
 import { useAuth } from "./AuthContext";
 
 const CartContext = createContext(null);
@@ -90,7 +91,12 @@ export const CartProvider = ({ children }) => {
   const activePharmacyId = Object.keys(carts)[0] || null;
   const activeCart = activePharmacyId ? carts[activePharmacyId] : null;
 
-  const addToCart = (pharmacyId, pharmacyName, medicine, quantity = 1) => {
+  // Batch F3 — `selection` is a { unitName, quantity } pair off the medicine's
+  // own sellable packLevels (utils/packLevels.js), the same shape the POS
+  // cart and every other storefront buy point use. A bare number is still
+  // accepted from any older caller and treated as that many of the
+  // medicine's OWN base unit, its historical meaning.
+  const addToCart = (pharmacyId, pharmacyName, medicine, selection = { unitName: undefined, quantity: 1 }) => {
     const existingPharmacyId = Object.keys(carts)[0];
 
     if (existingPharmacyId && existingPharmacyId !== pharmacyId) {
@@ -99,33 +105,71 @@ export const CartProvider = ({ children }) => {
         `Your cart has items from ${existingName}. Adding from ${pharmacyName} will clear your current cart. Continue?`
       );
       if (!confirmed) return;
-      setCarts(() => buildCartWithItem({}, pharmacyId, pharmacyName, medicine, quantity));
+      setCarts(() => buildCartWithItem({}, pharmacyId, pharmacyName, medicine, selection));
       return;
     }
 
-    setCarts((prev) => buildCartWithItem(prev, pharmacyId, pharmacyName, medicine, quantity));
+    setCarts((prev) => buildCartWithItem(prev, pharmacyId, pharmacyName, medicine, selection));
   };
 
-  const buildCartWithItem = (prev, pharmacyId, pharmacyName, medicine, quantity) => {
+  const asSelection = (medicine, selection) => {
+    if (selection && typeof selection === 'object') {
+      const levels = sellingLevels(medicine);
+      return {
+        unitName: selection.unitName || levels[levels.length - 1]?.unitName,
+        unitQuantity: Number(selection.quantity) || 0,
+      };
+    }
+    // A bare number: the medicine's own base unit, at that quantity.
+    const base = sellingLevels(medicine).slice(-1)[0];
+    return { unitName: base?.unitName, unitQuantity: Number(selection) || 0 };
+  };
+
+  const buildCartWithItem = (prev, pharmacyId, pharmacyName, medicine, selection) => {
     const cart = prev[pharmacyId] || { pharmacyId, pharmacyName, items: [] };
     const existingItem = cart.items.find((i) => i.medicineId === medicine._id);
-    const maxQty = medicine.stockQuantity ?? Infinity;
+    const levels = sellingLevels(medicine);
+    const sel = asSelection(medicine, selection);
+    const stockInBase = medicine.stockInBase ?? medicine.stockQuantity ?? Infinity;
+
+    // Capped against the shelf, in whichever unit this line is in. `quantity`
+    // is kept as the BASE-unit total — the meaning every existing reader of
+    // the cart (totals, badges, the checkout summary, CheckoutPage's stock
+    // re-check) already expects, unchanged since before packLevels existed.
+    // `unitName`/`unitQuantity` are what the customer actually picked.
+    const clamp = (unitName, unitQuantity) => {
+      const level = findLevel(medicine, unitName) || levels[levels.length - 1];
+      const cap = level ? Math.floor(stockInBase / level.factorFromBase) : 0;
+      const cappedUnitQuantity = Math.max(0, Math.min(unitQuantity, cap));
+      return {
+        unitName: level?.unitName,
+        unitQuantity: cappedUnitQuantity,
+        quantity: cappedUnitQuantity * (level?.factorFromBase || 1),
+      };
+    };
 
     let items;
     if (existingItem) {
-      const newQty = Math.min(existingItem.quantity + quantity, maxQty);
+      // Adding more of the SAME unit sums the quantity; adding a different
+      // unit (a customer who now wants Boxes instead of Strips) switches the
+      // line to it rather than trying to combine two different units into
+      // one number.
+      const merged = existingItem.unitName === sel.unitName
+        ? clamp(sel.unitName, (existingItem.unitQuantity || 0) + sel.unitQuantity)
+        : clamp(sel.unitName, sel.unitQuantity);
       items = cart.items.map((i) =>
-        i.medicineId === medicine._id ? { ...i, quantity: newQty } : i
+        i.medicineId === medicine._id ? { ...i, ...merged } : i
       );
     } else {
+      const fresh = clamp(sel.unitName, sel.unitQuantity);
       items = [
         ...cart.items,
         {
           medicineId: medicine._id,
           name: medicine.name,
-          price: medicine.price,
-          quantity: Math.min(quantity, maxQty),
-          stockQuantity: medicine.stockQuantity,
+          packLevels: levels,
+          ...fresh,
+          stockInBase,
           prescriptionRequired: !!medicine.prescriptionRequired,
           image: medicine.image || "",
         },
@@ -154,7 +198,9 @@ export const CartProvider = ({ children }) => {
   // than pinning it at 1 — the [-] button reuses this to delete an item that's
   // already at quantity 1.
   const updateQuantity = (pharmacyId, medicineId, quantity) => {
-    if (quantity <= 0) {
+    const isSelection = quantity && typeof quantity === 'object';
+    const emptied = isSelection ? (quantity.quantity || 0) <= 0 : quantity <= 0;
+    if (emptied) {
       removeFromCart(pharmacyId, medicineId);
       return;
     }
@@ -163,8 +209,25 @@ export const CartProvider = ({ children }) => {
       if (!cart) return prev;
       const items = cart.items.map((i) => {
         if (i.medicineId !== medicineId) return i;
-        const maxQty = i.stockQuantity ?? Infinity;
-        return { ...i, quantity: Math.min(quantity, maxQty) };
+        const maxBase = i.stockInBase ?? Infinity;
+        const levels = i.packLevels || [];
+
+        // A { unitName, quantity } update can also switch which unit this
+        // line is in (the dropdown in the cart itself). A bare number is an
+        // older caller adjusting the count in whichever unit the line is
+        // already in.
+        const unitName = isSelection ? (quantity.unitName || i.unitName) : i.unitName;
+        const unitQuantity = isSelection ? (Number(quantity.quantity) || 0) : Number(quantity);
+        const level = levels.find((l) => l.unitName === unitName) || levels[levels.length - 1];
+        const cap = level ? Math.floor(maxBase / level.factorFromBase) : 0;
+        const cappedUnitQuantity = Math.max(0, Math.min(unitQuantity, cap));
+
+        return {
+          ...i,
+          unitName: level?.unitName || unitName,
+          unitQuantity: cappedUnitQuantity,
+          quantity: cappedUnitQuantity * (level?.factorFromBase || 1),
+        };
       });
       return { ...prev, [pharmacyId]: { ...cart, items } };
     });
@@ -182,7 +245,17 @@ export const CartProvider = ({ children }) => {
   const getCartTotal = (pharmacyId) => {
     const cart = carts[pharmacyId];
     if (!cart) return 0;
-    return cart.items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+    // Costed from the unit's OWN price, not `price * quantity` (base units)
+    // — a Box isn't guaranteed to be exactly N times the base unit's price.
+    return cart.items.reduce((sum, i) => {
+      if (i.unitName === undefined) {
+        // An item added before this change, restored from storage — its
+        // price/quantity fields still mean what they always did.
+        return sum + (i.price || 0) * i.quantity;
+      }
+      const level = (i.packLevels || []).find((l) => l.unitName === i.unitName);
+      return sum + (i.unitQuantity || 0) * (level?.price || 0);
+    }, 0);
   };
 
   const getCartItemCount = (pharmacyId) => {

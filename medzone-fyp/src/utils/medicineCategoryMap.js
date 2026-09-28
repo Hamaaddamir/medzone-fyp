@@ -14,6 +14,7 @@ export const MEDICINE_CATEGORIES = [
   'Heart',
   'Digestive',
   'Respiratory',
+  'Skin Care',
   'Other',
 ];
 
@@ -44,6 +45,7 @@ const CATEGORY_MAP = {
   'Gastro / Antispasmodic': 'Digestive',
   'Gastro / Antidiarrhoeal': 'Digestive',
   'Hepatology': 'Digestive',
+  'Topical / Dermatology': 'Skin Care',
 };
 
 export const mapToMedicineCategory = (catalogueCategory) => {

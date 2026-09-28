@@ -92,8 +92,43 @@ const masterMedicineSchema = new mongoose.Schema({
     needsReview: { type: Boolean, default: false },
     priceSuspect: { type: Boolean, default: false },
     packagingConfident: { type: Boolean, default: true },
+    // The pack structure was derived from the pack size rather than stated
+    // outright — kept apart from `packagingConfident`, which says the derived
+    // answer is unreliable.
+    packagingInferred: { type: Boolean, default: false },
+    // The dataset gave no usable strength, so the pharmacist has to read it off
+    // the pack. Surfaced on the Add to My Inventory form.
+    strengthAmbiguous: { type: Boolean, default: false },
+    // Flagged for a check against the DRAP register; advisory only, nothing in
+    // the app gates on it yet.
+    needsDrapCheck: { type: Boolean, default: false },
     dataQuality: { type: String, default: 'B', trim: true },
     sourceUrl: { type: String, default: '', trim: true },
+
+    // ─── DRAP (Drug Regulatory Authority of Pakistan) ────────────────────────
+    // Filled by scripts/applyDrapEnrichment.js from a matched DRAP register
+    // entry. `drapVerified` means the brand, company and composition were
+    // matched against the official register — it is the difference between a
+    // salt name scraped from a retail listing and one the regulator confirms.
+    drapRegistrationNumber: { type: String, default: null, trim: true },
+    drapVerified: { type: Boolean, default: false },
+    // e.g. "Provisionally Active" — the registration's standing on the
+    // register at the time it was matched, kept as provenance.
+    drapRegistrationStatus: { type: String, default: null, trim: true },
+    // Every GTIN the register lists for this product. `barcode` above holds
+    // the first of them as the primary code; the rest are kept here because a
+    // pack can legitimately carry more than one, and a scan may present any.
+    // Note these are NOT unique across the catalogue: one GTIN is often
+    // shared by several pack sizes of the same brand.
+    drapGtins: { type: [String], default: [] },
+
+    // ─── Catalogue lifecycle ─────────────────────────────────────────────────
+    // A record dropped by a later, cleaner dataset is archived, never deleted:
+    // a pharmacy may already have copied it into inventory, and that Medicine
+    // keeps its `masterId` pointing here. Archiving hides the row from
+    // catalogue search while leaving every existing reference resolvable.
+    isArchived: { type: Boolean, default: false },
+    archivedAt: { type: Date, default: null },
 }, {
     timestamps: true,
 });

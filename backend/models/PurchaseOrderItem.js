@@ -60,6 +60,24 @@ const purchaseOrderItemSchema = new mongoose.Schema({
     discountPercent: { type: Number, default: 0, min: 0, max: 100 },
     freightCost: { type: Number, default: 0, min: 0 },
 
+    // ─── Batch F2 — the unit this line was actually ordered in ──────────────
+    // A supplier invoice reads "5 boxes", not "300 tablets" — quantityOrdered,
+    // unitCost, discountPercent and freightCost all mean per-THIS-unit, and
+    // stay that way permanently once the line is raised, exactly as printed
+    // on the invoice. Snapshotted (not a live lookup against the medicine's
+    // packLevels) for the same reason medicineName is: a medicine's pack
+    // configuration can change after this line was written, and a purchase
+    // order is a financial document that must keep reading the way it did
+    // when it was raised.
+    //
+    // `factorFromBase` is what actually converts a receipt on this line into
+    // MedicineBatch base units (routes/purchases.js /receive) — it is looked
+    // up from the medicine's packLevels at PO-creation time and frozen here.
+    // Defaults to 'Strip'/1 for a line raised against a medicine not yet
+    // migrated to base units, or not yet in inventory at all.
+    unit: { type: String, trim: true, default: 'Strip' },
+    factorFromBase: { type: Number, default: 1, min: 1 },
+
     // Deliberately NOT set when the PO is raised. Suppliers routinely finalise
     // the trade discount and the freight share only on the delivery note, so
     // the true cost of a unit is not knowable until it physically arrives —

@@ -6,10 +6,12 @@
 // outlive the session: it is cleared on a completed sale, on clock-out and on
 // logout, and it disappears with the tab.
 //
-// Batch A — Loose + Strip. Two tiers only, no third "Pack" tier. Each line
-// carries stripQty/looseQty rather than a single quantity, plus a snapshot of
-// that medicine's own pricing/stock so the cart panel can show live totals
-// and an auto-conversion preview without a lookup back into the medicines list.
+// Batch F2 — a cart line is a list of (unit, quantity) pairs off that
+// medicine's own selling levels (packLevels), replacing Batch A's fixed
+// stripQty/looseQty pair. "2 Strip + 3 Tablet" in one line is now just two
+// entries in that line's `units` array; a medicine with only one selling
+// level (a syrup, a bottle-only medicine, or Suprax — see
+// utils/packLevels.js's fallback) simply has one entry.
 
 let state = {
   items: [],
@@ -19,13 +21,29 @@ let state = {
   totalAmount: 0,
 };
 
+import { sellingLevels, findLevel } from '../utils/packLevels';
+
 const listeners = new Set();
 
 function emit() {
   listeners.forEach((fn) => fn());
 }
 
-const lineTotal = (i) => i.stripQty * i.stripPrice + i.looseQty * i.loosePrice;
+// Sum of each unit's own quantity x its own price — never derived upward
+// from a base-unit price, since a Box isn't guaranteed to be exactly N times
+// the Tablet price. Mirrors backend/routes/cashier.js's per-line pricing.
+const lineTotal = (i) => i.units.reduce((sum, u) => {
+  const level = findLevel(i, u.unitName);
+  return sum + u.quantity * (level?.price || 0);
+}, 0);
+
+/** Total base units a cart line resolves to — what the sale actually deducts. */
+export function lineBaseQty(item) {
+  return item.units.reduce((sum, u) => {
+    const level = findLevel(item, u.unitName);
+    return sum + u.quantity * (level?.factorFromBase || 1);
+  }, 0);
+}
 
 // Rupees, to the paisa. Without this a 10% discount on Rs 550.10 produces
 // 55.010000000000005 and the cart and the receipt disagree in the last digit.
@@ -75,18 +93,30 @@ export function getTotal() {
   return state.totalAmount;
 }
 
+// The unit a fresh line (or a repeat "add" of an existing medicine) bumps by
+// 1 — the level named "Strip" when one exists, matching the old default of
+// bumping the strip count, else the medicine's own base unit.
+const defaultLevel = (levels) => levels.find((l) => l.unitName === 'Strip') || levels[levels.length - 1];
+
 /**
- * Add a medicine to the cart. If it's already there, bumps the strip count
- * by 1 (or, for a medicine that isn't sellable loose, the single quantity by
- * 1) — precise strip/loose amounts are then edited directly on the cart line.
+ * Add a medicine to the cart. A fresh line gets ONE row per selling level
+ * (Strip, Tablet, Box, ...) at quantity 0, with the default level bumped to
+ * 1 — this is what lets a cart line hold "2 Strip + 3 Tablet" at once: both
+ * rows are already there, editable independently, rather than added one at a
+ * time. If the medicine is already in the cart, this just bumps the default
+ * level's quantity by 1.
  */
 export function addItem(medicine) {
   const id = medicine._id || medicine.medicineId;
   const existing = state.items.find((i) => i.medicineId === id);
+  const levels = sellingLevels(medicine);
+  const unitName = defaultLevel(levels).unitName;
 
   if (existing) {
     commit(
-      state.items.map((i) => (i.medicineId === id ? { ...i, stripQty: i.stripQty + 1 } : i))
+      state.items.map((i) => (i.medicineId === id
+        ? { ...i, units: i.units.map((u) => (u.unitName === unitName ? { ...u, quantity: u.quantity + 1 } : u)) }
+        : i))
     );
     return;
   }
@@ -96,40 +126,30 @@ export function addItem(medicine) {
     {
       medicineId: id,
       name: medicine.name,
-      unitsPerStrip: medicine.unitsPerStrip || 1,
-      // stripPrice defaults to null on a medicine nobody has opened the
-      // updated Add/Edit form for yet — fall back to the legacy `price` so it
-      // still sells for the same amount it always did (mirrors the backend's
-      // own fallback rule in routes/cashier.js and routes/medicine.js).
-      stripPrice: medicine.stripPrice ?? medicine.price ?? 0,
-      loosePrice: medicine.loosePrice ?? 0,
-      sellableLoose: !!medicine.sellableLoose,
-      stockInStrips: medicine.stockInStrips ?? 0,
-      stockLoose: medicine.stockLoose ?? 0,
-      stripQty: 1,
-      looseQty: 0,
+      unitsPerStrip: medicine.unitsPerStrip,
+      packLevels: levels,
+      // Pre-strip-era records keep their whole stock in the legacy
+      // stockQuantity; the backend repairs such records in place before it
+      // deducts, so this is only ever a display figure here.
+      stockInBase: medicine.stockInBase ?? medicine.stockQuantity ?? 0,
+      units: levels.map((l) => ({ unitName: l.unitName, quantity: l.unitName === unitName ? 1 : 0 })),
       requiresPrescription: !!medicine.prescriptionRequired,
     },
   ]);
 }
 
 /**
- * Set a cart line's strip and/or loose quantity directly — the POS cart
- * panel's two number inputs write here on every change. Either field may be
- * omitted to leave it as-is. Negative values clamp to 0; the line is never
- * removed automatically even if both end up 0 (the cashier removes a line
- * explicitly via removeItem), since a momentarily-empty field while typing
- * shouldn't make the row vanish out from under them.
+ * Set one unit row's quantity on a cart line — the POS cart panel's per-unit
+ * number input writes here on every change. Every selling level is always
+ * present as a row (seeded at 0 by addItem), so this only ever updates one,
+ * never adds or removes a row.
  */
-export function setLineQty(medicineId, { stripQty, looseQty }) {
+export function setLineUnitQty(medicineId, unitName, quantity) {
+  const qty = Math.max(0, Math.floor(Number(quantity) || 0));
   commit(
-    state.items.map((i) => {
-      if (i.medicineId !== medicineId) return i;
-      const next = { ...i };
-      if (stripQty !== undefined) next.stripQty = Math.max(0, stripQty);
-      if (looseQty !== undefined) next.looseQty = Math.max(0, looseQty);
-      return next;
-    })
+    state.items.map((i) => (i.medicineId === medicineId
+      ? { ...i, units: i.units.map((u) => (u.unitName === unitName ? { ...u, quantity: qty } : u)) }
+      : i))
   );
 }
 
@@ -139,16 +159,11 @@ export function setLineQty(medicineId, { stripQty, looseQty }) {
  * whatever stock looked like at the moment the item was added, even after
  * another sale (at this till or another) has since changed it.
  */
-export function updateLineStock(medicineId, { stockInStrips, stockLoose }) {
+export function updateLineStock(medicineId, { stockInBase }) {
   commit(
-    state.items.map((i) => {
-      if (i.medicineId !== medicineId) return i;
-      return {
-        ...i,
-        stockInStrips: stockInStrips ?? i.stockInStrips,
-        stockLoose: stockLoose ?? i.stockLoose,
-      };
-    })
+    state.items.map((i) => (i.medicineId === medicineId
+      ? { ...i, stockInBase: stockInBase ?? i.stockInBase }
+      : i))
   );
 }
 

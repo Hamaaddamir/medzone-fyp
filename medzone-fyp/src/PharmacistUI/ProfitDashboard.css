@@ -1,134 +1,163 @@
-/* Profit & Cost dashboard. Layout primitives (pharmacist-container,
-   page-header, empty-state, error-message, btn-*) come from pharmacist.css. */
+/* Profit & Cost — day-end / period report.
+
+   Visual language matches the rest of PharmacistUI exactly (Purchases,
+   Medicines, Orders): .pharmacist-card for panels, .pharmacist-table for
+   grids, the .purchases-tabs underline pattern for tabs, .badge for pills,
+   .btn-primary/.btn-secondary for actions, bootstrap-icons (bi bi-*) for
+   iconography. The only report-specific choice kept from the original pass
+   is tabular-nums on money figures, so columns of numbers line up. */
 
 .profit-subtitle {
   margin: 4px 0 0;
-  color: #6b7280;
+  color: var(--text-secondary);
   font-size: 0.9rem;
 }
 
-.profit-subtle {
-  color: #6b7280;
-  font-size: 0.85rem;
-  margin: 0 0 10px;
-}
-
-/* ── Filter bar ── */
-.profit-filter {
+/* ── Header row: quick period tabs (left) + Download (right) ── */
+.profit-toolbar {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  padding: 12px 14px;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
-.profit-filter-periods {
+.profit-tabs {
   display: flex;
-  gap: 8px;
+  gap: 6px;
+  border-bottom: 2px solid var(--border-color);
   flex-wrap: wrap;
 }
 
-.profit-period-btn {
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 0.88rem;
-  font-weight: 600;
+.profit-tab-btn {
+  background: none;
   border: none;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -2px;
+  padding: 10px 16px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-secondary);
   cursor: pointer;
-  background: #f3f4f6;
-  color: #4b5563;
-  transition: background 0.15s ease, color 0.15s ease;
 }
 
-.profit-period-btn:hover:not(:disabled) {
-  background: #e5e7eb;
+.profit-tab-btn:hover:not(:disabled) {
+  color: var(--text-primary);
 }
 
-.profit-period-btn.active {
-  background: #10b981;
-  color: #fff;
+.profit-tab-btn.active {
+  color: #059669;
+  border-bottom-color: #059669;
 }
 
-.profit-period-btn:disabled {
+.profit-tab-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-.profit-filter-custom {
+.profit-custom-range {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  padding: 10px 0 0 4px;
 }
 
-.profit-filter-custom input {
+.profit-custom-range input {
   padding: 7px 10px;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--border-color);
   border-radius: 8px;
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   font-family: inherit;
 }
 
-.profit-filter-to {
-  color: #6b7280;
+.profit-custom-range .profit-to {
+  color: var(--text-secondary);
   font-size: 0.85rem;
 }
 
-.btn-xs {
-  padding: 7px 14px;
-  font-size: 0.85rem;
+/* ── Download ── */
+.profit-download {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-/* ── Summary cards ── */
-.profit-cards {
+/* ── Summary — proper stat cards, matching the app's card language ── */
+.profit-stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 14px;
-  margin-bottom: 16px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 14px;
 }
 
-.profit-card {
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-left: 4px solid #9ca3af;
+.profit-stat-card {
+  background: var(--white);
+  border: 1px solid var(--border-color);
   border-radius: 12px;
-  padding: 16px 18px;
+  box-shadow: var(--shadow-sm);
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
-.profit-card.positive { border-left-color: #10b981; }
-.profit-card.negative { border-left-color: #dc2626; }
-
-.profit-card-label {
-  font-size: 0.72rem;
+.profit-stat-label {
+  font-size: 0.75rem;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.05em;
   font-weight: 700;
-  color: #6b7280;
+  color: var(--text-secondary);
 }
 
-.profit-card-value {
-  font-size: 1.5rem;
+.profit-stat-value {
+  font-size: 1.6rem;
   font-weight: 800;
-  color: #111827;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
 }
 
-.profit-card.negative .profit-card-value { color: #b91c1c; }
+.profit-stat-value.positive { color: #059669; }
+.profit-stat-value.negative { color: #dc2626; }
 
-.profit-card-note {
-  font-size: 0.76rem;
-  color: #9ca3af;
+.profit-summary-secondary {
+  display: flex;
+  gap: 28px;
+  padding: 2px 4px 14px;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  flex-wrap: wrap;
 }
 
-/* ── The amber "cost unknown" note — deliberately prominent ── */
-.profit-unknown-note {
+.profit-summary-secondary .value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  margin-left: 6px;
+}
+
+.profit-summary-comparison {
+  padding: 0 4px 18px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  display: flex;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+
+.profit-summary-comparison .value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-left: 4px;
+}
+
+/* ── The "cost unknown" notice — same amber-notice pattern used for the
+   missed-sales callout in Purchases.jsx ── */
+.profit-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   background: #fffbeb;
   border: 1px solid #fcd34d;
   border-left: 4px solid #f59e0b;
@@ -136,23 +165,34 @@
   border-radius: 10px;
   padding: 12px 16px;
   margin-bottom: 18px;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   line-height: 1.5;
+}
+
+.profit-notice i {
+  color: #f59e0b;
+  font-size: 1.1rem;
+  margin-top: 1px;
+  flex-shrink: 0;
 }
 
 /* ── Panels ── */
 .profit-panel {
-  background: #fff;
-  border: 1px solid #e5e7eb;
+  background: var(--white);
+  border: 1px solid var(--border-color);
   border-radius: 12px;
-  padding: 18px;
+  box-shadow: var(--shadow-sm);
+  padding: 18px 20px;
   margin-bottom: 18px;
 }
 
 .profit-panel h3 {
   margin: 0 0 12px;
-  font-size: 1rem;
-  color: #111827;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
 }
 
 /* ── Chart ── */
@@ -166,6 +206,7 @@
   min-width: 480px;
   height: auto;
   display: block;
+  max-height: 220px;
 }
 
 .profit-chart-grid {
@@ -174,7 +215,7 @@
 }
 
 .profit-chart-zero {
-  stroke: #9ca3af;
+  stroke: #d1d5db;
   stroke-width: 1;
 }
 
@@ -184,11 +225,19 @@
   font-family: inherit;
 }
 
-.profit-bar {
-  fill: #10b981;
+.profit-line {
+  fill: none;
+  stroke: #059669;
+  stroke-width: 2.25;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 
-.profit-bar.loss {
+.profit-dot {
+  fill: #059669;
+}
+
+.profit-dot.loss {
   fill: #dc2626;
 }
 
@@ -198,7 +247,38 @@
   padding: 36px 10px;
 }
 
-/* ── Tables ── */
+/* ── Breakdown tabs (By Medicine / By Category) — same underline pattern
+   as the period tabs above, just smaller, since these sit inside a panel ── */
+.profit-breakdown-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 2px solid var(--border-color);
+  margin-bottom: 14px;
+}
+
+.profit-breakdown-tab {
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -2px;
+  padding: 8px 14px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.profit-breakdown-tab:hover {
+  color: var(--text-primary);
+}
+
+.profit-breakdown-tab.active {
+  color: #059669;
+  border-bottom-color: #059669;
+}
+
+/* ── Tables — the app's standard .pharmacist-table language, right-aligned
+   figures for the money/count columns ── */
 .profit-table-wrap {
   overflow-x: auto;
 }
@@ -212,51 +292,168 @@
 
 .profit-table th,
 .profit-table td {
-  padding: 10px 12px;
+  padding: 11px 14px;
   text-align: left;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid var(--border-color);
 }
 
 .profit-table th {
-  background: #f9fafb;
-  color: #374151;
-  font-weight: 700;
-  font-size: 0.75rem;
+  background: #f8fafc;
+  color: var(--text-secondary);
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.4px;
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
   white-space: nowrap;
+}
+
+.profit-table tbody tr:hover {
+  background-color: #f8fafc;
 }
 
 .profit-table tbody tr:last-child td {
   border-bottom: none;
 }
 
+/* Total row — same "settled total" green tint used for the PO total bar
+   elsewhere in Purchases, so a total reads as visually final. */
+.profit-table tfoot td {
+  border-top: 2px solid #bbf7d0;
+  border-bottom: none;
+  font-weight: 700;
+  background: #f0fdf4;
+  color: #065f46;
+}
+
 .profit-table .num {
   text-align: right;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .profit-pos { color: #059669; font-weight: 600; }
-.profit-neg { color: #b91c1c; font-weight: 700; }
+.profit-neg { color: #dc2626; font-weight: 700; }
 
-.profit-pill {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: #fef3c7;
-  color: #92400e;
-  font-size: 0.68rem;
-  font-weight: 700;
+/* ── Breakdown controls (search + sort) ── */
+.profit-breakdown-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.profit-search {
+  flex: 1;
+  min-width: 180px;
+  max-width: 280px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-family: inherit;
+}
+
+.profit-sort {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 
-@media (max-width: 640px) {
-  .profit-filter {
+.profit-sort select {
+  padding: 6px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-family: inherit;
+  color: var(--text-primary);
+  background: var(--white);
+}
+
+/* A plain footnote marker, not a per-row pill — used only for the rare
+   partially-costed item so the table stays clean at a glance. */
+.profit-partial-note {
+  color: var(--text-secondary);
+  margin-left: 2px;
+}
+
+.profit-footnote {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  margin: 8px 0 0;
+}
+
+.profit-show-more {
+  display: block;
+  background: none;
+  border: none;
+  padding: 10px 0 0;
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #059669;
+  cursor: pointer;
+}
+
+.profit-show-more:hover {
+  text-decoration: underline;
+}
+
+/* ── Uncosted items — collapsed by default, reached deliberately rather
+   than crowding the main revenue-ranked table ── */
+.profit-uncosted {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-color);
+}
+
+.profit-uncosted-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  padding: 0 0 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.profit-uncosted-toggle:hover {
+  color: var(--text-primary);
+}
+
+.profit-uncosted-caret {
+  display: inline-block;
+  width: 10px;
+}
+
+.profit-uncosted .profit-table-wrap {
+  margin-top: 10px;
+}
+
+@media (max-width: 760px) {
+  .profit-stat-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .profit-breakdown-controls {
+    flex-direction: column;
     align-items: stretch;
   }
 
-  .profit-card-value {
-    font-size: 1.25rem;
+  .profit-search {
+    max-width: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .profit-stat-grid {
+    grid-template-columns: 1fr;
   }
 }

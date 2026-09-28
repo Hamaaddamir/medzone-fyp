@@ -39,63 +39,65 @@ except ImportError:
 # Your existing imports
 from config import settings
 from guardrails import PharmaGuardrails
-from prompts import get_pharma_system_prompt
+from knowledge_base import knowledge
+from conversation_state import conversations, blank_state
+import product_flow
 
 # ============================================================
 # MEDICAL KNOWLEDGE CACHE (40 Entries)
 # ============================================================
 MEDICAL_CACHE = {
     # === 25 SIMPLE Q&As ===
-    "what is panadol": "Panadol (Paracetamol/Acetaminophen) is a pain reliever and fever reducer. Common dosage: 500mg-1g every 4-6 hours. Max 4g per day. Side effects are rare but liver damage can occur with overdose. Always follow the recommended dose.",
-    "what is paracetamol": "Paracetamol (Panadol) is used for mild to moderate pain and fever. It's gentle on the stomach. Adults: 500mg-1g every 4-6 hours. Do not exceed 4g daily. Avoid alcohol while taking it.",
+    "what is panadol": "Panadol (Paracetamol/Acetaminophen) is a pain reliever and fever reducer. Side effects are rare but liver damage can occur with overdose. For how much to take and how often, please ask the pharmacist at the counter or your doctor — it depends on your age, weight and other medicines.",
+    "what is paracetamol": "Paracetamol (Panadol) is used for mild to moderate pain and fever. It's gentle on the stomach. Avoid alcohol while taking it. For how much to take and how often, please ask the pharmacist at the counter or your doctor — it depends on your age, weight and other medicines.",
     "side effects of panadol": "Panadol side effects are usually mild: nausea, stomach upset, insomnia, or headache. Serious: liver damage (yellow skin, dark urine) if overdosed. Seek immediate help if you suspect overdose.",
     "what is brufen": "Brufen (Ibuprofen) is a non-steroidal anti-inflammatory drug (NSAID) used for pain, inflammation, and fever. Take with food to avoid stomach upset. Avoid if you have ulcers or kidney problems.",
     "side effects of brufen": "Brufen side effects: stomach pain, heartburn, nausea, dizziness, headache. Long-term use may cause kidney issues or stomach ulcers. Avoid alcohol and take with meals.",
     "what is augmentin": "Augmentin (Amoxicillin/Clavulanate) is a broad-spectrum antibiotic for bacterial infections like respiratory, ear, sinus, and urinary tract infections. Complete the full course even if you feel better.",
     "side effects of augmentin": "Augmentin side effects: diarrhea, nausea, vomiting, skin rash, yeast infection. Seek help for severe diarrhea, allergic reactions (swelling, breathing difficulty), or jaundice.",
     "panadol vs brufen": "Panadol (Paracetamol) = pain/fever relief, gentle on stomach, no anti-inflammatory effect. Brufen (Ibuprofen) = pain/fever/inflammation relief, but harsher on stomach and kidneys. For swelling or injury: Brufen. For simple fever/headache: Panadol.",
-    "how to use flagyl": "Flagyl (Metronidazole) is an antibiotic for bacterial and parasitic infections. Take exactly as prescribed, usually 2-3 times daily with food. AVOID alcohol completely during treatment and for 48 hours after — severe reactions can occur.",
-    "best medicine for fever": "For fever: Panadol (Paracetamol) 500mg-1g every 4-6 hours is the safest first choice. Brufen (Ibuprofen) 400mg every 6-8 hours is also effective. Stay hydrated, rest, and see a doctor if fever lasts more than 3 days or exceeds 103°F (39.4°C).",
-    "best medicine for headache": "For headaches: Panadol (Paracetamol) 500mg-1g is the safest option. For tension headaches with muscle pain, Brufen (Ibuprofen) 400mg may work better. Rest in a dark room, stay hydrated. Seek help for sudden severe headaches or headaches with vision changes.",
+    "how to use flagyl": "Flagyl (Metronidazole) is an antibiotic for bacterial and parasitic infections. Take it exactly as your doctor prescribed. AVOID alcohol completely during treatment and for 48 hours after — severe reactions can occur.",
+    "best medicine for fever": "For fever: Panadol (Paracetamol) is the safest first choice. Brufen (Ibuprofen) is also effective. Stay hydrated, rest, and see a doctor if fever lasts more than 3 days or exceeds 103°F (39.4°C). For how much to take and how often, please ask the pharmacist at the counter or your doctor — it depends on your age, weight and other medicines.",
+    "best medicine for headache": "For headaches: Panadol (Paracetamol) is the safest option. For tension headaches with muscle pain, Brufen (Ibuprofen) may work better. Rest in a dark room, stay hydrated. Seek help for sudden severe headaches or headaches with vision changes. For how much to take and how often, please ask the pharmacist at the counter or your doctor — it depends on your age, weight and other medicines.",
     "best medicine for stomach pain": "For stomach pain: first identify the cause. For gas/indigestion: antacids like Gaviscon. For cramps: Buscopan (Hyoscine). For diarrhea: ORS + Imodium. Avoid spicy food. See a doctor for severe, persistent, or bloody stomach pain.",
     "what is ciprofloxacin used for": "Ciprofloxacin is a fluoroquinolone antibiotic for urinary tract infections, respiratory infections, skin infections, and some stomach infections. Take with plenty of water. Avoid in pregnancy and children. Side effects: nausea, tendon pain, sensitivity to sunlight.",
     "common antibiotics": "Common antibiotics: Amoxicillin (Augmentin), Azithromycin, Ciprofloxacin, Metronidazole (Flagyl), Cefixime. Each treats different bacteria. Always complete the full course. Never self-prescribe — wrong antibiotic can worsen resistance.",
     "medicine for cold and flu": "For cold/flu: Panadol for fever/aches, antihistamines like Cetirizine for runny nose, cough syrup (expectorant for wet cough, suppressant for dry cough), vitamin C, rest, and fluids. Antibiotics do NOT work for viral colds.",
-    "vitamin d deficiency symptoms": "Vitamin D deficiency symptoms: fatigue, bone pain, muscle weakness, mood changes (depression), frequent infections, hair loss. Treatment: Vitamin D3 supplements (1000-2000 IU daily) and sunlight exposure. Get a blood test to confirm levels.",
-    "what is omeprazole": "Omeprazole is a proton pump inhibitor (PPI) that reduces stomach acid. Used for acid reflux, GERD, stomach ulcers, and heartburn. Take 30 minutes before breakfast. Long-term use may affect calcium and B12 absorption — consult your doctor.",
+    "vitamin d deficiency symptoms": "Vitamin D deficiency symptoms: fatigue, bone pain, muscle weakness, mood changes (depression), frequent infections, hair loss. Treatment: Vitamin D3 supplements and sunlight exposure. Get a blood test to confirm levels. For how much to take and how often, please ask the pharmacist at the counter or your doctor — it depends on your age, weight and other medicines.",
+    "what is omeprazole": "Omeprazole is a proton pump inhibitor (PPI) that reduces stomach acid. Used for acid reflux, GERD, stomach ulcers, and heartburn. It works best taken before a meal. Long-term use may affect calcium and B12 absorption — consult your doctor.",
     "blood pressure medicine names": "Common BP medicines: Amlodipine (calcium channel blocker), Losartan (ARB), Metoprolol (beta-blocker), Enalapril (ACE inhibitor), Hydrochlorothiazide (diuretic). Never stop BP medication suddenly. Monitor BP regularly.",
     "diabetes medicine names": "Common diabetes medicines: Metformin (first-line for Type 2), Glimepiride, Sitagliptin, Insulin (various types). Type 1 requires insulin. Diet control and exercise are equally important. Monitor blood sugar regularly.",
     "medicine for allergies": "For allergies: Cetirizine or Loratadine (non-drowsy antihistamines) for sneezing/itching. For skin allergies: hydrocortisone cream. For severe reactions (swelling, breathing difficulty): seek emergency help immediately. Avoid known triggers.",
-    "painkiller for toothache": "For toothache: Panadol (Paracetamol) 500mg-1g every 4-6 hours. Brufen (Ibuprofen) 400mg every 6-8 hours also helps with inflammation. Apply clove oil for temporary relief. See a dentist ASAP — painkillers mask the problem, they don't fix it.",
+    "painkiller for toothache": "For toothache: Panadol (Paracetamol) helps, and Brufen (Ibuprofen) also helps with inflammation. Apply clove oil for temporary relief. See a dentist ASAP — painkillers mask the problem, they don't fix it. For how much to take and how often, please ask the pharmacist at the counter or your doctor — it depends on your age, weight and other medicines.",
     "medicine for diarrhea": "For diarrhea: ORS (Oral Rehydration Salts) is the most important — prevents dehydration. Loperamide (Imodium) for adults only if no fever/blood. Zinc supplements help recovery. Avoid dairy and spicy food. See a doctor if diarrhea lasts >2 days or has blood.",
     "what is insulin": "Insulin is a hormone that regulates blood sugar. In Type 1 diabetes, the body doesn't produce insulin — injections are essential. In Type 2, insulin may be needed if oral medicines fail. Types: Rapid-acting, Short-acting, Intermediate, Long-acting. Store in refrigerator.",
     "how to store medicines": "Store medicines: in a cool, dry place away from direct sunlight and moisture. Most need room temperature (15-25°C). Insulin and some antibiotics need refrigeration. Keep away from children. Check expiry dates. Do not use medicines that changed color or smell.",
-    "can i take panadol empty stomach": "Yes, Panadol (Paracetamol) can be taken on an empty stomach — it's gentle on the stomach. However, if you feel nauseous, take it with a small snack. Avoid alcohol. Do not exceed 4g per day (max 8 x 500mg tablets in 24 hours).",
+    "can i take panadol empty stomach": "Yes, Panadol (Paracetamol) can be taken on an empty stomach — it's gentle on the stomach. However, if you feel nauseous, take it with a small snack. Avoid alcohol. For how much to take and how often, please ask the pharmacist at the counter or your doctor — it depends on your age, weight and other medicines.",
 
     # === 15 SYMPTOM-BASED ("I have X, what should I do?") ===
-    "i have a headache what should i do": "For headaches: Take Panadol (Paracetamol) 500mg-1g. Rest in a dark, quiet room. Drink plenty of water. Avoid screens and bright lights. If the headache is severe, sudden, or accompanied by vision changes, vomiting, or neck stiffness, see a doctor immediately.",
-    "i have fever what should i do": "For fever: Take Panadol 500mg-1g every 4-6 hours. Stay hydrated with water and ORS. Rest. Wear light clothing. Use a damp cloth on forehead. See a doctor if fever lasts more than 3 days, exceeds 103°F (39.4°C), or comes with rash, confusion, or breathing difficulty.",
+    "i have a headache what should i do": "For headaches: Take Panadol (Paracetamol). Rest in a dark, quiet room. Drink plenty of water. Avoid screens and bright lights. If the headache is severe, sudden, or accompanied by vision changes, vomiting, or neck stiffness, see a doctor immediately. For how much to take and how often, please ask the pharmacist at the counter or your doctor — it depends on your age, weight and other medicines.",
+    "i have fever what should i do": "For fever: Take Panadol. Stay hydrated with water and ORS. Rest. Wear light clothing. Use a damp cloth on forehead. See a doctor if fever lasts more than 3 days, exceeds 103°F (39.4°C), or comes with rash, confusion, or breathing difficulty. For how much to take and how often, please ask the pharmacist at the counter or your doctor — it depends on your age, weight and other medicines.",
     "i have stomach pain what should i do": "For stomach pain: First identify the cause. For gas/indigestion: take antacids like Gaviscon and avoid spicy/oily food. For cramps: Buscopan helps. For diarrhea: ORS is essential. Apply a warm compress. See a doctor immediately for severe, persistent, or bloody pain.",
     "i have a cold what should i do": "For a cold: Rest, drink warm fluids (soup, tea, honey-lemon water). Take Panadol for fever/aches. Cetirizine for runny nose. Saline nasal spray helps congestion. Vitamin C and zinc support recovery. Antibiotics do NOT treat viral colds. See a doctor if symptoms worsen after 5 days.",
-    "i have cough what should i do": "For cough: Stay hydrated. Warm salt water gargles help. For dry cough: cough suppressant syrup. For wet/phlegmy cough: expectorant syrup. Honey (1 tsp) soothes throat. Avoid cold drinks and smoke. See a doctor if cough lasts >2 weeks, has blood, or causes breathing difficulty.",
+    "i have cough what should i do": "For cough: Stay hydrated. Warm salt water gargles help. For dry cough: cough suppressant syrup. For wet/phlegmy cough: expectorant syrup. Honey soothes throat. Avoid cold drinks and smoke. See a doctor if cough lasts >2 weeks, has blood, or causes breathing difficulty.",
     "i feel bloated after eating what should i do": "Bloating after eating can mean lactose intolerance, overeating, or gas buildup. Try: smaller meals, eat slowly, avoid carbonated drinks and beans, walk for 10-15 minutes after eating, try antacids or simethicone drops. If persistent, consult a doctor to check for food intolerance or IBS.",
-    "i have heartburn what should i do": "For heartburn: Avoid spicy, acidic, and fried foods. Don't lie down for 2 hours after eating. Elevate your head while sleeping. Take antacids like Gaviscon for quick relief. Omeprazole 20mg before breakfast for frequent heartburn. See a doctor if it occurs more than twice a week.",
+    "i have heartburn what should i do": "For heartburn: Avoid spicy, acidic, and fried foods. Don't lie down for 2 hours after eating. Elevate your head while sleeping. Take antacids like Gaviscon for quick relief. For frequent heartburn, ask the pharmacist about an acid reducer like omeprazole. See a doctor if it occurs more than twice a week.",
     "i feel dizzy what should i do": "For dizziness: Sit or lie down immediately to avoid falling. Drink water — dehydration is a common cause. Eat something if you haven't — low blood sugar causes dizziness. Move slowly when standing. See a doctor if dizziness is severe, frequent, or accompanied by chest pain, headache, or fainting.",
-    "i have body pain what should i do": "For body pain: Panadol (Paracetamol) 500mg-1g every 4-6 hours is safest. Brufen (Ibuprofen) 400mg every 6-8 hours helps if inflammation is present. Rest, warm baths, and gentle stretching help. Drink plenty of fluids. See a doctor if pain is severe, localized, or lasts more than 3 days.",
-    "i have sore throat what should i do": "For sore throat: Gargle with warm salt water 3-4 times daily. Drink warm honey-lemon tea. Take Panadol for pain. Lozenges soothe irritation. Avoid cold drinks and shouting. If accompanied by high fever, difficulty swallowing, or white patches, see a doctor — it may be strep throat.",
+    "i have body pain what should i do": "For body pain: Panadol (Paracetamol) is safest. Brufen (Ibuprofen) helps if inflammation is present. Rest, warm baths, and gentle stretching help. Drink plenty of fluids. See a doctor if pain is severe, localized, or lasts more than 3 days. For how much to take and how often, please ask the pharmacist at the counter or your doctor — it depends on your age, weight and other medicines.",
+    "i have sore throat what should i do": "For sore throat: Gargle with warm salt water. Drink warm honey-lemon tea. Take Panadol for pain. Lozenges soothe irritation. Avoid cold drinks and shouting. If accompanied by high fever, difficulty swallowing, or white patches, see a doctor — it may be strep throat.",
     "i have runny nose what should i do": "For runny nose: Cetirizine or Loratadine (non-drowsy antihistamines) help. Saline nasal spray clears congestion. Stay hydrated. Use tissues gently to avoid irritation. If accompanied by fever and body aches, it may be flu. See a doctor if nasal discharge is thick, yellow/green, or lasts >10 days.",
     "i feel nauseous what should i do": "For nausea: Sip small amounts of ginger tea or clear fluids. Eat bland foods (crackers, toast, bananas). Avoid greasy, spicy, or strong-smelling foods. Rest. Ginger capsules or domperidone can help. See a doctor if vomiting is severe, has blood, or lasts >24 hours.",
     "i have constipation what should i do": "For constipation: Drink 8-10 glasses of water daily. Eat fiber-rich foods (fruits, vegetables, whole grains). Walk or exercise regularly. Try stool softeners or fiber supplements (ispaghula husk). Avoid holding it in. See a doctor if constipation lasts >1 week or has blood.",
     "i have back pain what should i do": "For back pain: Rest but don't stay in bed — gentle movement helps. Apply a warm compress or heating pad. Panadol or Brufen helps with pain. Gentle stretching and proper posture are important. Avoid heavy lifting. See a doctor if pain radiates to legs, causes numbness, or follows an injury.",
-    "i have toothache what should i do": "For toothache: Rinse with warm salt water. Take Panadol 500mg-1g or Brufen 400mg for pain. Apply clove oil to the affected tooth for temporary relief. Cold compress on cheek reduces swelling. See a dentist ASAP — painkillers only mask symptoms, they don't treat the underlying cause.",
+    "i have toothache what should i do": "For toothache: Rinse with warm salt water. Take Panadol or Brufen for pain. Apply clove oil to the affected tooth for temporary relief. Cold compress on cheek reduces swelling. See a dentist ASAP — painkillers only mask symptoms, they don't treat the underlying cause. For how much to take and how often, please ask the pharmacist at the counter or your doctor — it depends on your age, weight and other medicines.",
     "i am feeling sick": "I understand you're not feeling well. To help you better, could you describe your specific symptoms? For example: fever, headache, nausea, cough, body pain, or dizziness.",
     "feeling sick": "I understand you're not feeling well. To help you better, could you describe your specific symptoms? For example: fever, headache, nausea, cough, body pain, or dizziness.",
     "not feeling well": "I understand you're not feeling well. To help you better, could you describe your specific symptoms? For example: fever, headache, nausea, cough, body pain, or dizziness.",
     "i am sick": "I understand you're not feeling well. To help you better, could you describe your specific symptoms? For example: fever, headache, nausea, cough, body pain, or dizziness.",
     "i am feeling diarrhea what should i do": "For diarrhea: Drink plenty of fluids (ORS solution), eat bland foods (banana, rice, toast), avoid dairy and spicy food. If blood in stool, high fever, or severe dehydration, see a doctor immediately.",
     "i am feeling dizzy what should i do": "For dizziness: Sit or lie down immediately to prevent falling. Drink water or juice. Avoid sudden movements. If dizziness is severe, persistent, or accompanied by chest pain, severe headache, or fainting, see a doctor immediately.",
-    "i am feeling headache, fever and cough": "For headache, fever, and cough: Take Panadol (Paracetamol) 500mg-1g every 4-6 hours for fever/headache. For cough, use Dextromethorphan syrup (e.g., Corex, Benadryl) or lozenges. Stay hydrated, rest, and use a humidifier. If fever lasts more than 3 days, cough has blood, or breathing is difficult, see a doctor immediately.",
-    "i am feeling headache and fever": "For headache and fever: Take Panadol (Paracetamol) 500mg-1g every 4-6 hours. Drink plenty of fluids. Rest in a cool, quiet room. If fever is above 103°F (39.4°C), lasts more than 3 days, or accompanied by stiff neck, confusion, or rash, see a doctor immediately.",
+    "i am feeling headache, fever and cough": "For headache, fever, and cough: Take Panadol (Paracetamol) for fever/headache. For cough, use Dextromethorphan syrup (e.g., Corex, Benadryl) or lozenges. Stay hydrated, rest, and use a humidifier. If fever lasts more than 3 days, cough has blood, or breathing is difficult, see a doctor immediately. For how much to take and how often, please ask the pharmacist at the counter or your doctor — it depends on your age, weight and other medicines.",
+    "i am feeling headache and fever": "For headache and fever: Take Panadol (Paracetamol). Drink plenty of fluids. Rest in a cool, quiet room. If fever is above 103°F (39.4°C), lasts more than 3 days, or accompanied by stiff neck, confusion, or rash, see a doctor immediately. For how much to take and how often, please ask the pharmacist at the counter or your doctor — it depends on your age, weight and other medicines.",
     "i have a cough and fever": "For cough and fever: Take Panadol (Paracetamol) for fever. For cough, use Dextromethorphan syrup or warm honey-lemon water. Stay hydrated and rest. If cough produces blood, breathing is hard, or fever lasts more than 3 days, see a doctor.",
     "i have stomach pain and diarrhea": "For stomach pain and diarrhea: Take ORS (oral rehydration salts) to prevent dehydration. Eat bland foods (BRAT diet: banana, rice, applesauce, toast). Avoid dairy, spicy, and fatty foods. If blood in stool, severe abdominal pain, or dehydration signs (dry mouth, dizziness), see a doctor immediately.",
 }
@@ -113,6 +115,11 @@ def check_cache(user_msg: str) -> Optional[str]:
 VAGUE_SYMPTOM_WORDS = ["sick", "feeling sick", "not well", "unwell", "feeling bad", "not feeling good"]
 SPECIFIC_SYMPTOM_WORDS = ["fever", "headache", "cough", "pain", "nausea", "dizziness", "cold", "flu", "stomach", "chest", "throat"]
 VAGUE_SYMPTOM_RESPONSE = "I want to help, but I need a bit more detail. Could you tell me your specific symptoms? For example: headache, fever, cough, stomach pain, dizziness, diarrhea, etc."
+# Answering a Roman Urdu message in English switches the customer's language,
+# which the system prompt forbids. These two canned replies are the only ones
+# that reach a customer without passing through the model, so they need their
+# own translation.
+VAGUE_SYMPTOM_RESPONSE_UR = "Main madad karna chahta hoon, lekin thori tafseel chahiye. Aap ki kya takleef hai? Misal ke taur par: sar dard, bukhar, khansi, pait dard, chakkar, ya dast."
 
 def is_vague_symptom(message: str) -> bool:
     """Check if the user's message is too vague/broad about symptoms"""
@@ -147,11 +154,21 @@ MEDICINE_KEYWORDS = [
 ]
 
 WALL_REDIRECT = "I'm MedZone AI, designed to help with medicine, pharmacy, and health-related questions. How can I assist with your health needs today?"
+WALL_REDIRECT_UR = "Main MedZone AI hoon — main dawaon, pharmacy aur sehat se juray sawalon mein madad karta hoon. Aaj main aap ki kya madad kar sakta hoon?"
 
 def is_medical_question(msg: str) -> bool:
-    """Check if question is medicine/pharmacy/health related"""
+    """Check if question is medicine/pharmacy/health related.
+
+    The keyword list above is English-only, so a Roman Urdu symptom message
+    ("mera gala kharab hai") used to be turned away without ever reaching the
+    model. The knowledge base's Roman Urdu health vocabulary is checked as a
+    second chance — it recognises the symptom, not the language, so ordinary
+    Roman Urdu small talk is still shown the door.
+    """
     msg_lower = msg.lower()
-    return any(kw in msg_lower for kw in MEDICINE_KEYWORDS)
+    if any(kw in msg_lower for kw in MEDICINE_KEYWORDS):
+        return True
+    return knowledge.has_health_term(msg)
 
 app = FastAPI(
     title="MedZone AI Backend",
@@ -235,6 +252,13 @@ class ChatResponse(BaseModel):
     reply: str
     type: str
     follow_up_needed: bool = False
+    # ── Medicine-finding flow (product_flow.py). All optional, so every
+    # existing response is unchanged. ──
+    language: Optional[str] = None          # 'en' | 'ur' — the widget labels buttons in it
+    stage: Optional[str] = None             # the conversation stage after this reply
+    options: Optional[List[dict]] = None    # brand buttons: {label, value, available}
+    pharmacies: Optional[List[dict]] = None # pharmacy cards
+    hasLocation: Optional[bool] = None      # False -> cards have no distance
 
 class PrescriptionResponse(BaseModel):
     extracted_text: str
@@ -242,6 +266,23 @@ class PrescriptionResponse(BaseModel):
     warnings: List[str]
     summary: str
     type: str
+
+def _coords_from(context) -> Optional[dict]:
+    """The customer's location, if the widget sent a usable one. Range-checked
+    rather than trusted: NaN fails every comparison and is dropped too."""
+    if not isinstance(context, dict):
+        return None
+    raw = context.get("coords")
+    if not isinstance(raw, dict):
+        return None
+    try:
+        lat, lon = float(raw.get("lat")), float(raw.get("lon"))
+    except (TypeError, ValueError):
+        return None
+    if -90 <= lat <= 90 and -180 <= lon <= 180:
+        return {"lat": lat, "lon": lon}
+    return None
+
 
 # ============================================================
 # PHARMACY DATABASE SEARCH FUNCTIONS
@@ -539,6 +580,13 @@ else:
 
 SAMBANOVA_URL = "https://api.sambanova.ai/v1/chat/completions"
 
+# Backup for Gemini. The model id is checked against OpenRouter's live
+# catalogue by check_ai_models.py — run that before changing it.
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY") or getattr(settings, 'OPENROUTER_API_KEY', None)
+openrouter_available = bool(OPENROUTER_API_KEY)
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_MODEL = "mistralai/mistral-small-3.2-24b-instruct"
+
 # ============================================================
 # ASYNC API WRAPPERS (Parallel Race)
 # ============================================================
@@ -581,7 +629,10 @@ async def call_gemini_async(message: str, system_prompt: str) -> Optional[str]:
                     lambda m=model_name: gemini_client.models.generate_content(
                         model=m,
                         contents=prompt,
-                        config=types.GenerateContentConfig(temperature=0.2, max_output_tokens=500, top_p=0.9)
+                        # 2.5-class models count their own reasoning against
+                        # this budget, so 500 left almost nothing for the
+                        # answer and Roman Urdu replies were cut mid-word.
+                        config=types.GenerateContentConfig(temperature=0.2, max_output_tokens=1000, top_p=0.9)
                     )
                 )
                 ai_reply = response.text.strip() if response and response.text else None
@@ -600,6 +651,51 @@ async def call_gemini_async(message: str, system_prompt: str) -> Optional[str]:
     except Exception as e:
         print(f"[DEBUG] Gemini error: {e}")
         return None
+
+async def call_openrouter_async(message: str, system_prompt: str, timeout: float = 20.0) -> Optional[str]:
+    """
+    Call OpenRouter (OpenAI-compatible). This is the backup for Gemini, and
+    deliberately a different vendor so one outage cannot take both down.
+
+    On the model choice — the lesson from Groq, whose hardcoded model was
+    silently decommissioned and returned 404 on every call:
+      * verified against OpenRouter's live catalogue before being wired in;
+      * NOT a reasoning model. A reasoning model spends `max_tokens` on its
+        own thinking and returns an empty or half-finished answer — that is
+        exactly the truncation this release had to fix on Gemini;
+      * checked to actually mirror Roman Urdu AND English. Several cheaper
+        models replied in the wrong language, or in Urdu script.
+    """
+    if not openrouter_available:
+        return None
+    try:
+        payload = {
+            "model": OPENROUTER_MODEL,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": message}
+            ],
+            "max_tokens": 1000,
+            "temperature": 0.3,
+            "stream": False
+        }
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(
+                OPENROUTER_URL,
+                headers={
+                    "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+                    "Content-Type": "application/json"
+                },
+                json=payload
+            )
+            response.raise_for_status()
+            data = response.json()
+            content = data.get("choices", [{}])[0].get("message", {}).get("content")
+            if content:
+                return content.strip()
+    except Exception as e:
+        print(f"[DEBUG] OpenRouter failed: {str(e)[:100]}")
+    return None
 
 async def call_sambanova_async(message: str, system_prompt: str, timeout: float = 7.0) -> Optional[str]:
     """Call SambaNova API (OpenAI-compatible)"""
@@ -637,31 +733,37 @@ async def call_sambanova_async(message: str, system_prompt: str, timeout: float 
 # ============================================================
 # MULTI-API CHAT FUNCTION
 # ============================================================
-async def get_chat_response(message: str) -> tuple[str, bool]:
+async def get_chat_response(message: str, lang: str = "en") -> tuple[str, bool]:
     """
     3-Layer Architecture:
     1. Vague symptom check (ask for details)
     2. Cache (exact match, instant)
     3. Medicine Wall (blocks non-medical)
     4. Parallel APIs (Groq + Gemini + SambaNova) — race, return first success
+
+    `lang` is what the caller already detected for this message, and only
+    picks which canned reply to use. The model is told to mirror the
+    customer's language itself, so nothing is passed to it.
     """
-    system_prompt = get_pharma_system_prompt()
-    
+    # The catalogue's own prompt, so the rules live with the data they
+    # describe rather than in a second copy in code.
+    system_prompt = knowledge.system_prompt
+
     # ===== LAYER 1: VAGUE SYMPTOM CHECK =====
     if is_vague_symptom(message):
         print("[DEBUG] Vague symptom detected — asking for specifics")
-        return VAGUE_SYMPTOM_RESPONSE, True
-    
+        return (VAGUE_SYMPTOM_RESPONSE_UR if lang == "ur" else VAGUE_SYMPTOM_RESPONSE), True
+
     # ===== LAYER 2: CACHE =====
     cached = check_cache(message)
     if cached:
         print("[DEBUG] Cache hit — instant response")
         return cached, True
-    
+
     # ===== LAYER 3: MEDICINE WALL =====
     if not is_medical_question(message):
         print("[DEBUG] Medicine wall blocked non-medical question")
-        return WALL_REDIRECT, True
+        return (WALL_REDIRECT_UR if lang == "ur" else WALL_REDIRECT), True
     
     # ===== LAYER 4: PARALLEL RACE =====
     print("[DEBUG] Racing APIs...")
@@ -669,6 +771,7 @@ async def get_chat_response(message: str) -> tuple[str, bool]:
     tasks = {
         "groq": asyncio.create_task(call_groq_async(message, system_prompt)),
         "gemini": asyncio.create_task(call_gemini_async(message, system_prompt)),
+        "openrouter": asyncio.create_task(call_openrouter_async(message, system_prompt)),
         "sambanova": asyncio.create_task(call_sambanova_async(message, system_prompt, timeout=7)),
     }
     
@@ -689,7 +792,11 @@ async def get_chat_response(message: str) -> tuple[str, bool]:
             except Exception as e:
                 print(f"[DEBUG] {name} error: {str(e)[:80]}")
     
-    # ALL FAILED
+    # ALL FAILED — the third canned reply that reaches a customer without
+    # passing through the model, so it needs the same translation as the other
+    # two above.
+    if lang == "ur":
+        return "Abhi rabta nahi ho pa raha. Aap poochh sakte hain: 'Panadol kahan milega?' ya 'Augmentin ki sab se sasti qeemat'.", False
     return "I'm having trouble connecting. Try asking 'Where can I get Panadol?' or 'Best deals for Augmentin near me'.", False
 
 # ============================================================
@@ -798,7 +905,7 @@ def health_check():
             "groq": groq_client is not None,
             "deepseek": DEEPSEEK_AVAILABLE,
             "sambanova": sambanova_available,
-            "openrouter": False
+            "openrouter": openrouter_available
         },
         "cache_entries": len(MEDICAL_CACHE),
         "ocr_ready": OCR_AVAILABLE
@@ -863,6 +970,36 @@ async def chat_endpoint(request: Request):
         )
     # ========== END MEDICINE DEALS ==========
 
+    # ========== PRE-AI LAYER ==========
+    # Answers everything it can from the MedZone data files before an AI call
+    # is spent, in the order the knowledge base specifies: emergency first,
+    # then the existing guardrails, refusals, Q&A, and the medicine flow.
+    session_id = payload.get("session_id") if isinstance(payload, dict) else None
+    state = conversations.get(session_id)
+    # A bare medicine name or a tapped button carries no language of its own,
+    # so it inherits the one the conversation is already in.
+    lang = knowledge.detect_language(message) or state.get("language") or "en"
+
+    def save_state(new_state: dict) -> None:
+        conversations.save(session_id, {**blank_state(), **new_state, "language": lang})
+
+    # Reset BEFORE anything else runs. Only the medicine flow below moves the
+    # stage forward, so every other exit — an emergency, a guardrail, a
+    # refusal, the AI, an exception — leaves the customer back at idle
+    # instead of stuck waiting for a brand choice that will never come.
+    save_state({})
+
+    emergency = knowledge.match_emergency(message)
+    if emergency:
+        return ChatResponse(
+            reply=knowledge.answer(emergency, lang),
+            type="CRITICAL_REFERRAL",
+            follow_up_needed=False,
+            language=lang,
+            stage="idle",
+        )
+    # ========== END EMERGENCY ==========
+
     # Guardrails check
     input_check = guardrails.scan_input(message)
     if not input_check.get("allowed", False):
@@ -872,6 +1009,24 @@ async def chat_endpoint(request: Request):
             follow_up_needed=False
         )
 
+    refusal = knowledge.match_refusal(message)
+    if refusal:
+        return ChatResponse(
+            reply=knowledge.answer(refusal, lang),
+            type="REFUSAL",
+            follow_up_needed=False,
+            language=lang,
+            stage="idle",
+        )
+
+    # Q&A answers, then salt -> brand -> pharmacy. No AI call on any of it.
+    flow = await product_flow.run(message, lang, state, _coords_from(context))
+    if flow:
+        response, new_state = flow
+        save_state(new_state)
+        return ChatResponse(follow_up_needed=True, **response)
+    # ========== END PRE-AI LAYER ==========
+
     # ========== PHARMACY MEDICINE SEARCH ==========
     medicine_name = extract_medicine_name(message)
     if medicine_name:
@@ -880,12 +1035,13 @@ async def chat_endpoint(request: Request):
             return ChatResponse(
                 reply=format_pharmacy_response(db_result),
                 type="PHARMACY_SEARCH",
-                follow_up_needed=True
+                follow_up_needed=True,
+                language=lang,
             )
     # ========== END PHARMACY SEARCH ==========
 
     # Multi-API chat
-    ai_reply, used_ai = await get_chat_response(message)
+    ai_reply, used_ai = await get_chat_response(message, lang)
     output_check = guardrails.scan_output(ai_reply)
     if not output_check.get("allowed", False):
         ai_reply = output_check["safe_response"]
@@ -893,7 +1049,8 @@ async def chat_endpoint(request: Request):
     return ChatResponse(
         reply=ai_reply,
         type="OTC_ADVICE",
-        follow_up_needed=True
+        follow_up_needed=True,
+        language=lang,
     )
 
 @app.post("/api/prescription-scan", response_model=PrescriptionResponse)

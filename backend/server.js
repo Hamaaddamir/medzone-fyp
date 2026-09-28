@@ -35,10 +35,17 @@ import purchasesRoutes from './routes/purchases.js';
 import analyticsRoutes from './routes/analytics.js';
 import stockAdjustmentRoutes from './routes/stockAdjustments.js';
 import missedSaleRoutes from './routes/missedSales.js';
+import controlledDrugRoutes from './routes/controlledDrugs.js';
+import customerRoutes from './routes/customers.js';
+import saltInfoRoutes from './routes/saltInfo.js';
+import { creditPaymentsRouter, creditOverrideRouter } from './routes/credit.js';
+import bulkImportRoutes from './routes/bulkImport.js';
 import { initSocket } from './socket.js';
 import { startExpiryChecker } from './utils/expiryChecker.js';
 import { startDepositChecker } from './utils/depositChecker.js';
 import { startCostSnapshotRetry } from './utils/costSnapshotRetry.js';
+import { startCreditOverrideExpiry } from './utils/creditOverrideExpiry.js';
+import { startImportSessionCleanup } from './utils/importSessionCleanup.js';
 import swaggerSpec from './swagger.js';
 
 // Load env vars
@@ -57,6 +64,13 @@ connectDB().then(() => {
     // Runs immediately, then every five minutes. The till never blocks on cost
     // bookkeeping, so this is what keeps the profit report complete anyway.
     startCostSnapshotRetry();
+    // Closes out credit override requests nobody answered — a 60-second window
+    // that the server may not have been running to see the end of. Runs once
+    // now to clear anything the last shutdown stranded, then every 5 minutes.
+    startCreditOverrideExpiry();
+    // Batch G1 — removes a bulk-import session nobody ever finished
+    // reviewing. Runs once now, then every hour.
+    startImportSessionCleanup();
 });
 
 const app = express();
@@ -375,6 +389,12 @@ app.use('/api/purchases', purchasesRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/stock-adjustments', stockAdjustmentRoutes);
 app.use('/api/missed-sales', missedSaleRoutes);
+app.use('/api/controlled-drugs', controlledDrugRoutes);
+app.use('/api/customers', customerRoutes);
+app.use('/api/salt-info', saltInfoRoutes);
+app.use('/api/credit-payments', creditPaymentsRouter);
+app.use('/api/credit-override', creditOverrideRouter);
+app.use('/api/import', bulkImportRoutes);
 
 // ✅ Health check endpoint
 app.get('/', (req, res) => {
