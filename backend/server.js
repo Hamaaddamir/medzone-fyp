@@ -94,8 +94,24 @@ const devOrigins = process.env.NODE_ENV === 'production'
     ? []
     : ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:3000'];
 
+const isAllowedOrigin = (origin) => {
+    if (!origin) return true; // Non-browser / server-to-server requests
+    const cleanOrigin = origin.replace(/\/$/, '');
+    const cleanFrontendUrl = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
+    if (devOrigins.includes(cleanOrigin)) return true;
+    if (cleanFrontendUrl && cleanOrigin === cleanFrontendUrl) return true;
+    if (cleanOrigin.endsWith('.vercel.app')) return true;
+    return false;
+};
+
 const corsOptions = {
-    origin: [...devOrigins, process.env.FRONTEND_URL].filter(Boolean),
+    origin: (origin, callback) => {
+        if (isAllowedOrigin(origin)) {
+            callback(null, true);
+        } else {
+            callback(new Error(`Not allowed by CORS: ${origin}`));
+        }
+    },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],

@@ -429,7 +429,7 @@ router.post('/logout', async (req, res) => {
     const clear = () => res.clearCookie('token', {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
-        sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax',
+        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
     });
 
     // A rider must clock out before logging out, or their shift runs open

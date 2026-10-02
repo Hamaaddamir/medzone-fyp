@@ -41,7 +41,7 @@ function AdminLogin() {
             const res = await api.post('/auth/admin-login', formData);
 
             if (res.data.user) {
-                login({ user: res.data.user });
+                login({ user: res.data.user, token: res.data.token });
                 navigate('/admin/dashboard');
             } else {
                 setError('Invalid response from server');

@@ -38,6 +38,19 @@ const api = axios.create({
   },
 });
 
+// Automatically attach Bearer token from localStorage for cross-origin requests
+api.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem("medzone_token");
+    if (token) {
+      config.headers = config.headers || {};
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
 // Add response interceptor to handle errors
 api.interceptors.response.use(
   (response) => response,
@@ -74,6 +87,7 @@ api.interceptors.response.use(
       // Token expired or invalid
       sessionStorage.removeItem("authUser");
       localStorage.removeItem("authUser");
+      localStorage.removeItem("medzone_token");
 
       // Prevent redirecting when a guest is on a public page or when trying to validate an old/expired token on startup.
       // Only the genuinely public /medzone/* sub-routes are listed here — a 401
@@ -108,6 +122,7 @@ api.interceptors.response.use(
     if (error.response?.status === 403 && isBlocked && !isLoginRequest) {
       sessionStorage.removeItem("authUser");
       localStorage.removeItem("authUser");
+      localStorage.removeItem("medzone_token");
       if (window.location.pathname !== "/login") {
         window.location.href = "/login";
       }

@@ -98,27 +98,44 @@ export const initSocket = (server) => {
         ? []
         : ['http://localhost:5173', 'http://localhost:5174'];
 
+    const isAllowedOrigin = (origin) => {
+        if (!origin) return true;
+        const cleanOrigin = origin.replace(/\/$/, '');
+        const cleanFrontendUrl = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
+        if (devOrigins.includes(cleanOrigin)) return true;
+        if (cleanFrontendUrl && cleanOrigin === cleanFrontendUrl) return true;
+        if (cleanOrigin.endsWith('.vercel.app')) return true;
+        return false;
+    };
+
     io = new Server(server, {
         cors: {
-            origin: [...devOrigins, process.env.FRONTEND_URL].filter(Boolean),
+            origin: (origin, callback) => {
+                if (isAllowedOrigin(origin)) {
+                    callback(null, true);
+                } else {
+                    callback(new Error(`CORS blocked for socket origin: ${origin}`));
+                }
+            },
             credentials: true,
         },
     });
 
-    // Auth middleware – parse JWT from cookie
+    // Auth middleware – parse JWT from auth object, query, or cookie
     io.use(async (socket, next) => {
         try {
-            const cookieHeader = socket.handshake.headers.cookie;
-            if (!cookieHeader) return next(new Error('Authentication error'));
+            let token = socket.handshake.auth?.token || socket.handshake.query?.token;
 
-            // Parse cookies manually
-            const cookies = {};
-            cookieHeader.split(';').forEach((c) => {
-                const [key, val] = c.trim().split('=');
-                cookies[key] = val;
-            });
+            if (!token && socket.handshake.headers.cookie) {
+                const cookieHeader = socket.handshake.headers.cookie;
+                const cookies = {};
+                cookieHeader.split(';').forEach((c) => {
+                    const [key, val] = c.trim().split('=');
+                    cookies[key] = val;
+                });
+                token = cookies.token;
+            }
 
-            const token = cookies.token;
             if (!token) return next(new Error('Authentication error'));
 
             const decoded = verifyToken(token);

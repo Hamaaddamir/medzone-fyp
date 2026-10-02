@@ -624,7 +624,7 @@ export default function Signup() {
         const res = await api.post("/auth/signup", payload);
 
         if (res.data.user) {
-          signup({ user: res.data.user });
+          signup({ user: res.data.user, token: res.data.token });
           navigate("/medzone");
         }
       }

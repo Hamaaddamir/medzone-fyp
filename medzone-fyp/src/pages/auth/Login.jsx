@@ -1,4 +1,4 @@
-﻿import React, { useState } from "react";
+import React, { useState } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { flushSync } from "react-dom";  // <-- FIXED: was "react", now "react-dom"
 import api from "../../services/api";
@@ -72,7 +72,7 @@ export default function Login() {
 
       if (user) {
         flushSync(() => {
-          login({ user });
+          login({ user, token: res.data.token });
         });
       } else {
         setError("Login response did not include user details.");

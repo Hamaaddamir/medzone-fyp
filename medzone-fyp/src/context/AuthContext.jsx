@@ -56,6 +56,7 @@ export function AuthProvider({ children }) {
   const evictStaleSession = useCallback(() => {
     sessionUserId.current = null;
     setUser(null);
+    localStorage.removeItem("medzone_token");
     const target = "/login?switched=1";
     if (!window.location.pathname.startsWith("/login")) {
       window.location.href = target;
@@ -68,6 +69,7 @@ export function AuthProvider({ children }) {
   const sendToPendingApproval = useCallback(() => {
     sessionUserId.current = null;
     setUser(null);
+    localStorage.removeItem("medzone_token");
     api.post("/auth/logout").catch(() => {});
     if (!window.location.pathname.startsWith("/pending-approval")) {
       window.location.href = "/pending-approval";
@@ -171,14 +173,19 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const login = ({ user: newUser }) => {
+  const login = ({ user: newUser, token }) => {
     const fullUser = newUser?.user || newUser;
     if (!fullUser) return null;
+
+    if (token) {
+      localStorage.setItem("medzone_token", token);
+    }
 
     // SECURITY: If user is admin but they're on /login (user login page), BLOCK them
     const currentPath = window.location.pathname;
     if (fullUser.role === 'admin' && currentPath === '/login') {
       sessionStorage.clear();
+      localStorage.removeItem("medzone_token");
 
       // Clear backend httpOnly cookie too so /auth/me doesn't re-authenticate
       api.post('/auth/logout').catch(() => {});
@@ -196,8 +203,8 @@ export function AuthProvider({ children }) {
     return fullUser;
   };
 
-  const signup = ({ user: newUser }) => {
-    login({ user: newUser });
+  const signup = ({ user: newUser, token }) => {
+    login({ user: newUser, token });
   };
 
   const updateUser = (newUserData) => {
@@ -230,6 +237,7 @@ export function AuthProvider({ children }) {
     announce("logout", null);
 
     sessionStorage.clear();
+    localStorage.removeItem("medzone_token");
 
     sessionUserId.current = null;
     setUser(null);

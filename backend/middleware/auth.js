@@ -5,10 +5,10 @@ import User from '../models/User.js';
 export const protect = async (req, res, next) => {
     let token;
 
-    // Prefer the httpOnly cookie, but also accept Bearer tokens for API clients.
-    if (req.cookies.token) token = req.cookies.token;
-    else if (req.headers.authorization?.startsWith('Bearer ')) {
+    if (req.headers.authorization?.startsWith('Bearer ')) {
         token = req.headers.authorization.slice(7);
+    } else if (req.cookies?.token) {
+        token = req.cookies.token;
     }
 
     // Make sure token exists
