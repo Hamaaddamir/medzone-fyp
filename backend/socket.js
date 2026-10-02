@@ -94,13 +94,13 @@ export const notifyAccountChanged = (userId, payload = {}) => {
 };
 
 export const initSocket = (server) => {
+    const devOrigins = process.env.NODE_ENV === 'production'
+        ? []
+        : ['http://localhost:5173', 'http://localhost:5174'];
+
     io = new Server(server, {
         cors: {
-            origin: [
-                'http://localhost:5173',
-                'http://localhost:5174',
-                process.env.FRONTEND_URL,
-            ].filter(Boolean),
+            origin: [...devOrigins, process.env.FRONTEND_URL].filter(Boolean),
             credentials: true,
         },
     });

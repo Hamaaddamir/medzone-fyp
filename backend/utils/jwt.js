@@ -33,7 +33,11 @@ export const sendTokenResponse = (user, statusCode, res) => {
     const options = {
         httpOnly: true, // Prevent XSS attacks
         secure: process.env.NODE_ENV === 'production', // HTTPS only in production
-        sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax', // Lax for development
+        // Cross-origin deployment (Vercel frontend ↔ Render backend) requires
+        // 'none' so the browser sends the cookie across different domains.
+        // 'strict' would block cookies entirely on cross-origin requests.
+        // 'none' mandates secure: true, which is already set above for production.
+        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
     };
 
     // Remove password from output

@@ -1,3 +1,4 @@
+import sys
 import os
 import re
 import json
@@ -6,6 +7,15 @@ import time
 import asyncio
 import httpx
 from typing import Optional, List
+
+# Reconfigure stdout/stderr for UTF-8 encoding on Windows
+if sys.platform == 'win32':
+    try:
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+        sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        pass
+
 from fastapi import FastAPI, HTTPException, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel

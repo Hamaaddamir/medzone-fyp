@@ -80,7 +80,8 @@ const app = express();
 // rate limiter keys on it, meaning one attacker's failed logins would lock out
 // everybody. 1 = trust exactly one hop, so X-Forwarded-For is read from our own
 // proxy rather than from whatever a client chooses to send.
-if (process.env.TRUST_PROXY_HOPS) {
+// Render always sits behind a proxy, so this is always on in production.
+if (process.env.NODE_ENV === 'production' || process.env.TRUST_PROXY_HOPS) {
     app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS) || 1);
 }
 
