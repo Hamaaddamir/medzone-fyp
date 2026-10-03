@@ -2,6 +2,8 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './ChatWidget.css';
 
+const AI_BACKEND_URL = (import.meta.env.VITE_AI_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+
 // One id per chat session, so the backend can follow a multi-step flow
 // (salt -> brand -> pharmacy). It used to be 'session-' + Date.now() on EVERY
 // message, which made each message a brand-new conversation. Kept in
@@ -115,7 +117,7 @@ const ChatWidget = () => {
     const coords = await getCoords();
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/api/chat', {
+      const response = await fetch(`${AI_BACKEND_URL}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -184,7 +186,7 @@ const ChatWidget = () => {
     formData.append('file', file);
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/api/prescription-scan', {
+      const response = await fetch(`${AI_BACKEND_URL}/api/prescription-scan`, {
         method: 'POST',
         body: formData,
       });
