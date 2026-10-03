@@ -224,123 +224,273 @@ function WeeklySettlement() {
                     <div className="page-header" style={{ marginTop: 24 }}>
                         <h1 style={{ fontSize: '1.1rem' }}>Riders</h1>
                     </div>
+
+                    {/* Rider Earnings Summary Cards */}
+                    <div className="stats-row" style={{ marginBottom: 14 }}>
+                        <div className="stat-card primary with-icon">
+                            <div className="stat-icon-circle icon-blue"><i className="bi bi-scooter"></i></div>
+                            <div className="stat-info">
+                                <h3>Total Riders</h3>
+                                <p className="stat-number">{riders.length}</p>
+                                <span className="stat-label">Active this week</span>
+                            </div>
+                        </div>
+                        <div className="stat-card warning with-icon">
+                            <div className="stat-icon-circle icon-amber"><i className="bi bi-cash"></i></div>
+                            <div className="stat-info">
+                                <h3>Rider Earnings</h3>
+                                <p className="stat-number">{money(riderTotals.earnings)}</p>
+                                <span className="stat-label">Gross earnings</span>
+                            </div>
+                        </div>
+                        <div className="stat-card success with-icon">
+                            <div className="stat-icon-circle icon-green"><i className="bi bi-wallet2"></i></div>
+                            <div className="stat-info">
+                                <h3>Net Payout</h3>
+                                <p className="stat-number">{money(riderTotals.netPayout)}</p>
+                                <span className="stat-label">After 10% commission</span>
+                            </div>
+                        </div>
+                    </div>
+
                     {riders.length === 0 ? (
                         <p className="no-data">No rider earnings for this week</p>
                     ) : (
-                        <div className="table-container">
-                            <table className="user-table">
-                                <thead>
-                                    <tr>
-                                        <th><i className="bi bi-person" /> Rider</th>
-                                        <th><i className="bi bi-box-seam" /> Deliveries</th>
-                                        <th><i className="bi bi-cash" /> Earnings</th>
-                                        <th><i className="bi bi-percent" /> Commission (10%)</th>
-                                        <th><i className="bi bi-wallet2" /> Net Payout</th>
-                                        <th><i className="bi bi-flag" /> Status</th>
-                                        <th><i className="bi bi-sliders" /> Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {riders.map((r) => (
-                                        <tr key={r.riderId} className={r.settled ? 'row-settled' : ''}>
-                                            <td><strong>{r.name}</strong></td>
-                                            <td>{r.deliveries}</td>
-                                            <td>{money(r.earnings)}</td>
-                                            <td>{money(r.commission)}</td>
-                                            <td>{money(r.netPayout)}</td>
-                                            <td>{statusCell(r)}</td>
-                                            <td>
-                                                {r.settled ? (
-                                                    <button type="button" className="btn-approve" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }}>
-                                                        Settled ✅
-                                                    </button>
-                                                ) : (
-                                                    <button
-                                                        className="btn-approve"
-                                                        onClick={() => openSettleModal('rider', r.riderId, r.name, r.netPayout)}
-                                                    >
-                                                        💰 Settle
-                                                    </button>
-                                                )}
-                                            </td>
+                        <>
+                            {/* Desktop table */}
+                            <div className="table-container desktop-only">
+                                <table className="user-table">
+                                    <thead>
+                                        <tr>
+                                            <th><i className="bi bi-person" /> Rider</th>
+                                            <th><i className="bi bi-box-seam" /> Deliveries</th>
+                                            <th><i className="bi bi-cash" /> Earnings</th>
+                                            <th><i className="bi bi-percent" /> Commission (10%)</th>
+                                            <th><i className="bi bi-wallet2" /> Net Payout</th>
+                                            <th><i className="bi bi-flag" /> Status</th>
+                                            <th><i className="bi bi-sliders" /> Action</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                                <tfoot>
-                                    <tr>
-                                        <td>Totals</td>
-                                        <td></td>
-                                        <td>{money(riderTotals.earnings)}</td>
-                                        <td></td>
-                                        <td>{money(riderTotals.netPayout)}</td>
-                                        <td colSpan={2}></td>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody>
+                                        {riders.map((r) => (
+                                            <tr key={r.riderId} className={r.settled ? 'row-settled' : ''}>
+                                                <td><strong>{r.name}</strong></td>
+                                                <td>{r.deliveries}</td>
+                                                <td>{money(r.earnings)}</td>
+                                                <td>{money(r.commission)}</td>
+                                                <td>{money(r.netPayout)}</td>
+                                                <td>{statusCell(r)}</td>
+                                                <td>
+                                                    {r.settled ? (
+                                                        <button type="button" className="btn-approve" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }}>
+                                                            Settled ✅
+                                                        </button>
+                                                    ) : (
+                                                        <button
+                                                            className="btn-approve"
+                                                            onClick={() => openSettleModal('rider', r.riderId, r.name, r.netPayout)}
+                                                        >
+                                                            💰 Settle
+                                                        </button>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                    <tfoot>
+                                        <tr>
+                                            <td>Totals</td>
+                                            <td></td>
+                                            <td>{money(riderTotals.earnings)}</td>
+                                            <td></td>
+                                            <td>{money(riderTotals.netPayout)}</td>
+                                            <td colSpan={2}></td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+
+                            {/* Mobile stacked cards */}
+                            <div className="mobile-records admin-card-body" style={{ padding: 0, marginBottom: 20 }}>
+                                {riders.map((r) => (
+                                    <div className={`mobile-record ${r.settled ? 'row-settled' : ''}`} key={r.riderId}>
+                                        <div className="mobile-record-head">
+                                            <div>
+                                                <div className="mobile-record-title">{r.name}</div>
+                                            </div>
+                                            {statusCell(r)}
+                                        </div>
+                                        <div className="mobile-record-rows">
+                                            <div className="mobile-record-row">
+                                                <span className="label">Deliveries</span>
+                                                <span className="value">{r.deliveries}</span>
+                                            </div>
+                                            <div className="mobile-record-row">
+                                                <span className="label">Gross Earnings</span>
+                                                <span className="value">{money(r.earnings)}</span>
+                                            </div>
+                                            <div className="mobile-record-row">
+                                                <span className="label">Commission (10%)</span>
+                                                <span className="value">{money(r.commission)}</span>
+                                            </div>
+                                            <div className="mobile-record-row">
+                                                <span className="label">Net Payout</span>
+                                                <span className="value cell-amount">{money(r.netPayout)}</span>
+                                            </div>
+                                        </div>
+                                        <div style={{ marginTop: 12 }}>
+                                            {r.settled ? (
+                                                <button type="button" className="btn-approve" disabled style={{ width: '100%', opacity: 0.6, cursor: 'not-allowed' }}>
+                                                    Settled ✅
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    className="btn-approve"
+                                                    style={{ width: '100%', padding: '10px' }}
+                                                    onClick={() => openSettleModal('rider', r.riderId, r.name, r.netPayout)}
+                                                >
+                                                    💰 Settle Payout
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </>
                     )}
 
                     <div className="page-header" style={{ marginTop: 32 }}>
                         <h1 style={{ fontSize: '1.1rem' }}>Pharmacies</h1>
                     </div>
+
+                    {/* Pharmacy Earnings Summary Cards */}
+                    <div className="stats-row" style={{ marginBottom: 14 }}>
+                        <div className="stat-card primary with-icon">
+                            <div className="stat-icon-circle icon-blue"><i className="bi bi-hospital"></i></div>
+                            <div className="stat-info">
+                                <h3>Total Pharmacies</h3>
+                                <p className="stat-number">{pharmacies.length}</p>
+                                <span className="stat-label">Settling this week</span>
+                            </div>
+                        </div>
+                        <div className="stat-card success with-icon">
+                            <div className="stat-icon-circle icon-green"><i className="bi bi-cash-stack"></i></div>
+                            <div className="stat-info">
+                                <h3>Total Sales</h3>
+                                <p className="stat-number">{money(pharmacyTotals.totalSales)}</p>
+                                <span className="stat-label">Pharmacy medicines</span>
+                            </div>
+                        </div>
+                    </div>
+
                     {pharmacies.length === 0 ? (
                         <p className="no-data">No pharmacy sales for this week</p>
                     ) : (
-                        <div className="table-container">
-                            <table className="user-table">
-                                <thead>
-                                    <tr>
-                                        <th><i className="bi bi-shop" /> Pharmacy</th>
-                                        <th><i className="bi bi-box-seam" /> Delivery Orders</th>
-                                        <th><i className="bi bi-cash-stack" /> Medicine Total</th>
-                                        <th><i className="bi bi-flag" /> Status</th>
-                                        <th><i className="bi bi-sliders" /> Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {pharmacies.map((p) => (
-                                        <tr key={p.pharmacyId} className={p.settled ? 'row-settled' : ''}>
-                                            <td>
-                                                <strong>{p.name}</strong>
+                        <>
+                            {/* Desktop table */}
+                            <div className="table-container desktop-only">
+                                <table className="user-table">
+                                    <thead>
+                                        <tr>
+                                            <th><i className="bi bi-shop" /> Pharmacy</th>
+                                            <th><i className="bi bi-box-seam" /> Delivery Orders</th>
+                                            <th><i className="bi bi-cash-stack" /> Medicine Total</th>
+                                            <th><i className="bi bi-flag" /> Status</th>
+                                            <th><i className="bi bi-sliders" /> Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {pharmacies.map((p) => (
+                                            <tr key={p.pharmacyId} className={p.settled ? 'row-settled' : ''}>
+                                                <td>
+                                                    <strong>{p.name}</strong>
+                                                    <button
+                                                        type="button"
+                                                        className="settled-note"
+                                                        style={{ marginLeft: 8, background: 'none', border: 'none', cursor: 'pointer', color: '#059669' }}
+                                                        onClick={() => openOrdersModal(p.pharmacyId, p.name)}
+                                                    >
+                                                        ▸ View orders
+                                                    </button>
+                                                </td>
+                                                <td>{p.orders}</td>
+                                                <td>{money(p.totalSales)}</td>
+                                                <td>{statusCell(p)}</td>
+                                                <td>
+                                                    {p.settled ? (
+                                                        <button type="button" className="btn-approve" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }}>
+                                                            Settled ✅
+                                                        </button>
+                                                    ) : (
+                                                        <button
+                                                            className="btn-approve"
+                                                            onClick={() => openSettleModal('pharmacy', p.pharmacyId, p.name, p.totalSales)}
+                                                        >
+                                                            💰 Settle
+                                                        </button>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                    <tfoot>
+                                        <tr>
+                                            <td>Totals</td>
+                                            <td></td>
+                                            <td>{money(pharmacyTotals.totalSales)}</td>
+                                            <td colSpan={2}></td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+
+                            {/* Mobile stacked cards */}
+                            <div className="mobile-records admin-card-body" style={{ padding: 0 }}>
+                                {pharmacies.map((p) => (
+                                    <div className={`mobile-record ${p.settled ? 'row-settled' : ''}`} key={p.pharmacyId}>
+                                        <div className="mobile-record-head">
+                                            <div>
+                                                <div className="mobile-record-title">{p.name}</div>
                                                 <button
                                                     type="button"
                                                     className="settled-note"
-                                                    style={{ marginLeft: 8, background: 'none', border: 'none', cursor: 'pointer', color: '#059669' }}
+                                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#059669', padding: 0, marginTop: 4, display: 'inline-block' }}
                                                     onClick={() => openOrdersModal(p.pharmacyId, p.name)}
                                                 >
                                                     ▸ View orders
                                                 </button>
-                                            </td>
-                                            <td>{p.orders}</td>
-                                            <td>{money(p.totalSales)}</td>
-                                            <td>{statusCell(p)}</td>
-                                            <td>
-                                                {p.settled ? (
-                                                    <button type="button" className="btn-approve" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }}>
-                                                        Settled ✅
-                                                    </button>
-                                                ) : (
-                                                    <button
-                                                        className="btn-approve"
-                                                        onClick={() => openSettleModal('pharmacy', p.pharmacyId, p.name, p.totalSales)}
-                                                    >
-                                                        💰 Settle
-                                                    </button>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                                <tfoot>
-                                    <tr>
-                                        <td>Totals</td>
-                                        <td></td>
-                                        <td>{money(pharmacyTotals.totalSales)}</td>
-                                        <td colSpan={2}></td>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        </div>
+                                            </div>
+                                            {statusCell(p)}
+                                        </div>
+                                        <div className="mobile-record-rows">
+                                            <div className="mobile-record-row">
+                                                <span className="label">Delivery Orders</span>
+                                                <span className="value">{p.orders}</span>
+                                            </div>
+                                            <div className="mobile-record-row">
+                                                <span className="label">Medicine Total</span>
+                                                <span className="value cell-amount">{money(p.totalSales)}</span>
+                                            </div>
+                                        </div>
+                                        <div style={{ marginTop: 12 }}>
+                                            {p.settled ? (
+                                                <button type="button" className="btn-approve" disabled style={{ width: '100%', opacity: 0.6, cursor: 'not-allowed' }}>
+                                                    Settled ✅
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    className="btn-approve"
+                                                    style={{ width: '100%', padding: '10px' }}
+                                                    onClick={() => openSettleModal('pharmacy', p.pharmacyId, p.name, p.totalSales)}
+                                                >
+                                                    💰 Settle Sales
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </>
                     )}
                 </>
             )}

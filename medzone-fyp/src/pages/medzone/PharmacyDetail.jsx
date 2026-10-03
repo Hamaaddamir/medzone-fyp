@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import api from "../../services/api";
+import api, { mediaUrl } from "../../services/api";
 import MedicineImage from "../../components/MedicineImage";
 import { getMedicineImage } from "../../utils/getMedicineImage";
 import { useAuth } from "../../context/AuthContext";
@@ -357,31 +357,81 @@ function PharmacyDetail() {
 
   return (
     <div className="pharmacy-detail-page">
-      <div className="pharmacy-detail-header">
-        <div className="pharmacy-detail-icon">🏥</div>
-        <div className="pharmacy-detail-info">
-          <h2>{pharmacy.pharmacyName}</h2>
-          <div className="pharmacy-detail-rating">
-            <StarRating value={Math.round(avgRating)} />
-            <span className="pharmacy-rating-text">
-              {Number.isFinite(avgRating) && avgRating > 0 ? `${avgRating} (${reviewCount} review${reviewCount === 1 ? "" : "s"})` : "No reviews yet"}
-            </span>
+      <div className="pharmacy-detail-card">
+        {/* Cover Photo */}
+        <div className="pharmacy-cover-banner">
+          {pharmacy.coverPhoto ? (
+            <img src={mediaUrl(pharmacy.coverPhoto)} alt={`${pharmacy.pharmacyName} cover`} />
+          ) : (
+            <div className="pharmacy-cover-placeholder">
+              <i className="bi bi-hospital"></i>
+            </div>
+          )}
+        </div>
+
+        {/* Profile Avatar & Info */}
+        <div className="pharmacy-profile-body">
+          <div className="pharmacy-avatar-wrap">
+            <div className="pharmacy-profile-avatar">
+              {pharmacy.profilePhoto ? (
+                <img src={mediaUrl(pharmacy.profilePhoto)} alt={pharmacy.pharmacyName} />
+              ) : (
+                <div className="avatar-fallback">
+                  {pharmacy.pharmacyName?.charAt(0).toUpperCase() || "🏥"}
+                </div>
+              )}
+            </div>
+
+            <div className="d-flex gap-2">
+              <button
+                className="btn-icon-action btn-chat-pharmacy"
+                title="Chat with this pharmacy"
+                onClick={() => navigate(`/medzone/chats?pharmacyId=${id}`)}
+              >
+                <i className="bi bi-chat-dots-fill"></i>
+              </button>
+              <button
+                className="btn-icon-action btn-directions"
+                title="Get Directions"
+                onClick={getDirections}
+              >
+                <i className="bi bi-signpost-2-fill"></i>
+              </button>
+            </div>
           </div>
-          <p>
-            <strong>Owner:</strong> {pharmacy.name || "—"}
-          </p>
-          <p>
-            <strong>Address:</strong> {pharmacy.address || "Not available"}
-          </p>
-          <p>
-            <strong>License:</strong> {pharmacy.licenseNumber || "—"}
-          </p>
-          <p>
-            <strong>Phone:</strong> {pharmacy.phone || "Not available"}
-          </p>
-          <p>
-            <strong>Hours:</strong> {pharmacy.openingTime || "9:00 AM"} – {pharmacy.closingTime || "11:00 PM"}
-          </p>
+
+          <div className="pharmacy-detail-info">
+            <h2>{pharmacy.pharmacyName}</h2>
+            <div className="pharmacy-detail-rating">
+              <StarRating value={Math.round(avgRating)} />
+              <span className="pharmacy-rating-text">
+                {Number.isFinite(avgRating) && avgRating > 0 ? `${avgRating} (${reviewCount} review${reviewCount === 1 ? "" : "s"})` : "No reviews yet"}
+              </span>
+            </div>
+
+            <div className="ph-meta-row">
+              <div className="ph-meta-item">
+                <i className="bi bi-person-fill"></i>
+                <span><strong>Owner:</strong> {pharmacy.name || "—"}</span>
+              </div>
+              <div className="ph-meta-item">
+                <i className="bi bi-geo-alt-fill"></i>
+                <span><strong>Address:</strong> {pharmacy.address || "Not available"}</span>
+              </div>
+              <div className="ph-meta-item">
+                <i className="bi bi-card-heading"></i>
+                <span><strong>License:</strong> {pharmacy.licenseNumber || "—"}</span>
+              </div>
+              <div className="ph-meta-item">
+                <i className="bi bi-telephone-fill"></i>
+                <span><strong>Phone:</strong> {pharmacy.phone || "Not available"}</span>
+              </div>
+              <div className="ph-meta-item">
+                <i className="bi bi-clock-fill"></i>
+                <span><strong>Hours:</strong> {pharmacy.openingTime || "9:00 AM"} – {pharmacy.closingTime || "11:00 PM"}</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 

@@ -17,7 +17,8 @@
     gap: 2px;
     flex-wrap: wrap;
     padding: 6px 0;
-    max-width: 1400px;
+    flex: 1;
+    justify-content: center;
 }
 
 .nav-item {
@@ -82,30 +83,10 @@
    RESPONSIVE
    =========================== */
 @media (max-width: 767px) {
-    .pharmacist-nav-links {
+    /* Hide the secondary nav bar entirely on mobile;
+       navigation is done through the header's mobile drawer */
+    .pharmacist-nav-wrapper {
         display: none;
-        flex-direction: column;
-        width: 100%;
-        gap: 4px;
-        padding-bottom: 10px;
-    }
-
-    .pharmacist-nav-links.open {
-        display: flex;
-    }
-
-    .nav-item {
-        width: 100%;
-        border-bottom: none;
-        border-left: 3px solid transparent;
-        border-radius: 8px;
-        padding: 10px 14px;
-        font-size: 0.9rem;
-    }
-
-    .nav-item.active {
-        border-left-color: var(--primary-color);
-        border-bottom-color: transparent;
     }
 }
 /* ===========================

@@ -4,7 +4,7 @@ import { sendTokenResponse, verifyToken } from '../utils/jwt.js';
 import RiderShift from '../models/RiderShift.js';
 import { protect } from '../middleware/auth.js';
 import { authRateLimit } from '../middleware/rateLimit.js';
-import { uploadDocuments } from '../middleware/upload.js';
+import { uploadDocuments, uploadPharmacyPhotos } from '../middleware/upload.js';
 import { areStrings } from '../utils/sanitize.js';
 
 const router = express.Router();
@@ -629,13 +629,24 @@ router.patch('/users/:id', protect, async (req, res) => {
 });
 
 // 👇 ADDED: PUT /api/auth/updatedetails
-router.put('/updatedetails', protect, async (req, res) => {
+router.put('/updatedetails', protect, uploadPharmacyPhotos.fields([
+    { name: 'profilePhoto', maxCount: 1 },
+    { name: 'coverPhoto', maxCount: 1 },
+]), async (req, res) => {
     try {
         const user = await User.findById(req.user.id);
         if (!user) {
             return res.status(404).json({ success: false, message: 'User not found' });
         }
-        const allowedFields = ['name', 'pharmacyName', 'address', 'licenseNumber', 'cnic', 'phone', 'openingTime', 'closingTime', 'latitude', 'longitude'];
+
+        if (req.files?.profilePhoto?.[0]) {
+            user.profilePhoto = `/uploads/pharmacy/${req.files.profilePhoto[0].filename}`;
+        }
+        if (req.files?.coverPhoto?.[0]) {
+            user.coverPhoto = `/uploads/pharmacy/${req.files.coverPhoto[0].filename}`;
+        }
+
+        const allowedFields = ['name', 'pharmacyName', 'address', 'licenseNumber', 'cnic', 'phone', 'openingTime', 'closingTime', 'latitude', 'longitude', 'profilePhoto', 'coverPhoto'];
         allowedFields.forEach(field => {
             if (req.body[field] !== undefined) {
                 // Guard latitude/longitude so empty strings don't cause a CastError

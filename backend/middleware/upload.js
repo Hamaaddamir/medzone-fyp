@@ -72,6 +72,11 @@ export const uploadMedicineImage = multer({
     ...commonOptions,
 });
 
+export const uploadPharmacyPhotos = multer({
+    storage: buildStorage('pharmacy'),
+    ...commonOptions,
+});
+
 // ─── Document uploads (pharmacist verification) ────────────────────────────
 // dest: uploads/documents/
 // filename: userId_timestamp_originalname

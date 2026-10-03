@@ -317,6 +317,7 @@ app.get(
 // prescriptions, CNIC scans, licences and settlement proofs. Narrowing the mount
 // removes the fall-through path entirely rather than trying to out-normalise it.
 app.use('/uploads/medicines', express.static(path.resolve('uploads', 'medicines')));
+app.use('/uploads/pharmacy', express.static(path.resolve('uploads', 'pharmacy')));
 
 // ─── Swagger UI ────────────────────────────────────────────────────────────
 /**

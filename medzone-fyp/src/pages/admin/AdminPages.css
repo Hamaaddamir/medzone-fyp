@@ -1850,15 +1850,56 @@
     .mobile-records {
         display: flex;
     }
+
+    /* Modal responsiveness for mobile */
+    .record-modal-overlay {
+        padding: 8px;
+    }
+
+    .record-modal {
+        max-height: 94vh;
+        border-radius: 14px;
+    }
+
+    .record-modal-grid {
+        grid-template-columns: 1fr;
+        gap: 14px;
+    }
+
+    .record-modal-header {
+        padding: 12px 14px;
+    }
+
+    .record-modal-body {
+        padding: 12px;
+    }
+
+    .admin-toolbar .filter-group {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+
+    .admin-toolbar .filter-group select {
+        width: 100%;
+    }
+
+    .admin-toolbar .btn-ghost {
+        width: 100%;
+        justify-content: center;
+    }
 }
 
 /* ===========================
    RESPONSIVE — SMALL PHONE
    =========================== */
-@media (max-width: 420px) {
+@media (max-width: 480px) {
     .stats-row,
     .dashboard-stats-grid {
         grid-template-columns: 1fr;
+    }
+
+    .stat-number {
+        font-size: 1.15rem;
     }
 }
 

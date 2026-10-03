@@ -20,7 +20,7 @@ router.get('/', async (req, res) => {
             // account list to spray against POST /api/auth/login. licenseNumber
             // and phone stay: both are deliberately shown in the UI as public
             // trust signals (see pages/medzone/pharmacies.jsx).
-            .select('name pharmacyName licenseNumber address phone latitude longitude openingTime closingTime role isApproved createdAt')
+            .select('name pharmacyName licenseNumber address phone latitude longitude openingTime closingTime profilePhoto coverPhoto role isApproved createdAt')
             .sort({ createdAt: -1 });
 
         // Calculate average rating and review count for each pharmacy
@@ -77,7 +77,7 @@ router.get('/:id', async (req, res) => {
             isApproved: true,
             // licenseNumber matches the list endpoint — PharmacyDetail renders it
             // and was showing a dash because this projection omitted it.
-        }).select('name pharmacyName branchName licenseNumber address phone latitude longitude openingTime closingTime');
+        }).select('name pharmacyName branchName licenseNumber address phone latitude longitude openingTime closingTime profilePhoto coverPhoto');
 
         if (!pharmacy) {
             return res.status(404).json({ success: false, message: 'Pharmacy not found' });

@@ -375,20 +375,27 @@
 
 .home-med-img-wrap {
   height: 190px;
-  background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+  background: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
   overflow: hidden;
+  border-bottom: 1px solid #f1f5f9;
 }
 
 .home-med-img-wrap img {
-  width: auto;
+  width: 100%;
   height: 100%;
   max-width: 100%;
-  object-fit: contain;
-  padding: 12px;
+  object-fit: cover;
+  padding: 0;
+  display: block;
+  transition: transform 0.35s ease;
+}
+
+.home-med-card:hover .home-med-img-wrap img {
+  transform: scale(1.06);
 }
 
 .home-med-placeholder {
@@ -713,10 +720,13 @@
    ================================================ */
 .home-cta-banner {
   background: linear-gradient(135deg, #065f46 0%, #059669 50%, #10b981 100%);
-  padding: 70px 60px;
+  padding: 70px 0;
   text-align: center;
   position: relative;
   overflow: hidden;
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
 }
 
 .home-cta-banner::before {
@@ -810,7 +820,10 @@
   background: #0f172a;
   color: rgba(255,255,255,0.7);
   text-align: center;
-  padding: 40px 60px;
+  padding: 40px 20px;
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
 }
 
 .footer-logo {

@@ -42,7 +42,7 @@ const PharmacistLayout = () => {
 
     return (
         <>
-            <PharmacistHeader />
+            <PharmacistHeader locked={locked} />
             <PharmacistNav locked={locked} />
             {/* Above the verification and subscription banners — enforcement
                 state is the most urgent thing on the page. */}

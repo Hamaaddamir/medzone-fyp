@@ -86,6 +86,15 @@ const userSchema = new mongoose.Schema(
             guarantorCnic: { type: String, default: null },
             riderPhoto: { type: String, default: null },
         },
+        // Pharmacy storefront profile and cover photos
+        profilePhoto: {
+            type: String,
+            default: null,
+        },
+        coverPhoto: {
+            type: String,
+            default: null,
+        },
         // Reason provided by admin when rejecting a pharmacist application
         rejectionReason: {
             type: String,
