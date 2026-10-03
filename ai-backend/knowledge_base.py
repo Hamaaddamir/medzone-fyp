@@ -24,7 +24,9 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+_local_data = Path(__file__).resolve().parent / "data"
+_root_data = Path(__file__).resolve().parent.parent / "data"
+DATA_DIR = _local_data if _local_data.exists() else _root_data
 
 
 def _load(name: str, default):
