@@ -1318,8 +1318,12 @@ export default function PosScreen() {
           skipped by a modified client — it is here so the cashier is told
           what is needed before pressing the button, not after. */}
       {controlledPrompt && (
-        <div className="pos-modal-overlay" onClick={() => setControlledPrompt(null)}>
-          <div className="pos-modal pos-modal-wide" onClick={(e) => e.stopPropagation()}>
+        // Not dismissible: no backdrop click, no Escape, no Cancel. The only ways
+        // out are completing the register entry or explicitly removing the
+        // controlled items from the sale — so nothing controlled can be rung up
+        // unrecorded, and the till cannot be trapped either.
+        <div className="pos-modal-overlay" role="dialog" aria-modal="true">
+          <div className="pos-modal pos-modal-wide">
             <h3>Controlled Drug — Register Entry</h3>
             <p className="pos-modal-sub">
               {controlledInCart.map((c) => c.name).join(', ')} — DRAP requires these details before dispensing.
@@ -1328,8 +1332,24 @@ export default function PosScreen() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                const { patientName, patientCNIC, prescriptionRefNumber, doctorName, doctorPMDC } = controlledPrompt;
-                completeSale({ patientName, patientCNIC, prescriptionRefNumber, doctorName, doctorPMDC });
+                // Checked here so a blank or malformed entry never leaves the modal;
+                // the server re-validates and is the actual authority.
+                const entry = {
+                  patientName: controlledPrompt.patientName.trim(),
+                  patientCNIC: controlledPrompt.patientCNIC.trim(),
+                  prescriptionRefNumber: controlledPrompt.prescriptionRefNumber.trim(),
+                  doctorName: controlledPrompt.doctorName.trim(),
+                  doctorPMDC: controlledPrompt.doctorPMDC.trim(),
+                };
+                if (Object.values(entry).some((v) => !v)) {
+                  setControlledPrompt((p) => ({ ...p, error: 'Every field is required before this sale can be completed.' }));
+                  return;
+                }
+                if (!/^\d{5}-?\d{7}-?\d$/.test(entry.patientCNIC.replace(/\s/g, ''))) {
+                  setControlledPrompt((p) => ({ ...p, error: 'CNIC must be 13 digits, e.g. 42201-1234567-1.' }));
+                  return;
+                }
+                completeSale(entry);
               }}
             >
               <div className="pos-field">
@@ -1388,7 +1408,16 @@ export default function PosScreen() {
                 />
               </div>
               <div className="pos-modal-actions">
-                <button type="button" className="btn-outline" onClick={() => setControlledPrompt(null)}>Cancel</button>
+                <button
+                  type="button"
+                  className="btn-outline"
+                  onClick={() => {
+                    controlledInCart.forEach((c) => removeFromCart(c.medicineId));
+                    setControlledPrompt(null);
+                  }}
+                >
+                  Remove controlled items from this sale
+                </button>
                 <button type="submit" className="btn-green complete-controlled-btn" disabled={loading}>
                   {loading ? 'Processing…' : 'Log & Complete Sale'}
                 </button>

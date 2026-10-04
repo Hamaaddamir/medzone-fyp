@@ -10,6 +10,8 @@ import PrescriptionUpload from "../../components/medzone/PrescriptionUpload";
 import { formatExpiry, expiryTone } from "../../utils/expiry";
 import "./user-emergency.css";
 import "./user-medicines.css";
+import { MIN_ORDER_MESSAGE, belowDeliveryMinimum } from "../../utils/orderMinimum";
+import ControlledDrugNotice from "../../components/ControlledDrugNotice";
 import "./auth-guard.css";
 import UnitQty from "../../components/UnitQty";
 import { unitsFor, priceFor, defaultQty } from "../../utils/unitSelection";
@@ -92,14 +94,15 @@ function Emergency() {
       const pharmacyId = selectedMed.pharmacistId?._id || selectedMed.pharmacistId;
       const deliveryAddress = { street: orderForm.street, city: orderForm.city, state: orderForm.state, zipCode: orderForm.zipCode };
 
+      // Delivery minimum — on the medicine subtotal only, whatever the payment method.
+      if (belowDeliveryMinimum(total)) {
+        setOrderError(MIN_ORDER_MESSAGE);
+        setOrderLoading(false);
+        return;
+      }
+
       // Pay Online → create Stripe Checkout Session (order saved as pending, confirmed after payment)
       if (orderForm.paymentMethod === "Online") {
-        // Minimum order amount required for online payment
-        if (total < 150) {
-          setOrderError("Online payment requires a minimum order of Rs 150. Please add more items or choose Cash on Delivery.");
-          setOrderLoading(false);
-          return;
-        }
 
         const res = await api.post("/payments/create-checkout-session", {
           items: [
@@ -240,18 +243,25 @@ function Emergency() {
                       {outOfStock ? "Out of stock" : `${med.stockQuantity} in stock`}
                     </span>
                   </div>
-                  <div className="med-card-order-row">
-                    <UnitQty
-                      medicine={med}
-                      value={qtyOf(med._id)}
-                      onChange={(next) => setQty(med._id, next)}
-                      disabled={outOfStock}
-                      compact
-                    />
-                    <button className="btn-add-to-order" disabled={outOfStock} onClick={() => openOrderModal(med)}>
-                      {outOfStock ? "Out of Stock" : "🚨 Order Now"}
-                    </button>
-                  </div>
+                  {/* Controlled substances are in-person only — even in an emergency.
+                      The notice replaces the order action; the server refuses these
+                      orders independently. */}
+                  {med.isControlledDrug ? (
+                    <ControlledDrugNotice compact />
+                  ) : (
+                    <div className="med-card-order-row">
+                      <UnitQty
+                        medicine={med}
+                        value={qtyOf(med._id)}
+                        onChange={(next) => setQty(med._id, next)}
+                        disabled={outOfStock}
+                        compact
+                      />
+                      <button className="btn-add-to-order" disabled={outOfStock} onClick={() => openOrderModal(med)}>
+                        {outOfStock ? "Out of Stock" : "🚨 Order Now"}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -313,9 +323,9 @@ function Emergency() {
                       <label htmlFor="emg-online"><span className="pay-icon">💳</span>Pay Online</label>
                     </div>
                   </div>
-                  {orderForm.paymentMethod === "Online" && Number(orderTotal) < 150 && (
+                  {belowDeliveryMinimum(orderTotal) && (
                     <p style={{ color: "#dc2626", fontSize: "13px", marginTop: "8px", marginBottom: 0 }}>
-                      Online payment requires a minimum order of Rs 150. Please add more items or choose Cash on Delivery.
+                      {MIN_ORDER_MESSAGE}
                     </p>
                   )}
                 </div>

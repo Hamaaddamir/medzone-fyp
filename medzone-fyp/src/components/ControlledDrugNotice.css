@@ -1,0 +1,35 @@
+.cd-notice {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-left: 4px solid #f59e0b;
+  border-radius: 8px;
+  padding: 12px 14px;
+  color: #78350f;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.cd-notice-title {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.cd-notice-text {
+  margin: 0 0 8px;
+}
+
+.cd-notice-lead {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.cd-notice-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.cd-notice-compact {
+  padding: 10px 12px;
+  font-size: 0.78rem;
+}

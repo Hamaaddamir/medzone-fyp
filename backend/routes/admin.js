@@ -1,6 +1,7 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
+import ControlledDrugBlockLog from '../models/ControlledDrugBlockLog.js';
 import Shift from '../models/Shift.js';
 import RiderTransaction from '../models/RiderTransaction.js';
 import RiderDeposit from '../models/RiderDeposit.js';
@@ -227,6 +228,21 @@ router.get('/users', protect, authorize('admin'), async (req, res) => {
             success: false,
             message: 'Server error',
         });
+    }
+});
+
+// @route   GET /api/admin/controlled-blocked
+// @desc    Controlled-drug storefront purchase attempts blocked this calendar month
+// @access  Private/Admin
+router.get('/controlled-blocked', protect, authorize('admin'), async (req, res) => {
+    try {
+        const now = new Date();
+        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+        const count = await ControlledDrugBlockLog.countDocuments({ attemptedAt: { $gte: monthStart } });
+        res.json({ success: true, data: { count, since: monthStart } });
+    } catch (error) {
+        console.error('Error counting blocked controlled-drug attempts:', error);
+        res.status(500).json({ success: false, message: 'Server error' });
     }
 });
 

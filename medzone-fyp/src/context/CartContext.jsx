@@ -181,6 +181,7 @@ export const CartProvider = ({ children }) => {
           stockInBase,
           prescriptionRequired: !!medicine.prescriptionRequired,
           image: medicine.image || "",
+          isControlledDrug: !!medicine.isControlledDrug,
         },
       ];
     }

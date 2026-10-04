@@ -7,6 +7,9 @@ import pharmacyService from "../../services/pharmacy.service";
 import PrescriptionUpload from "../../components/medzone/PrescriptionUpload";
 import { PROVINCES, citiesFor, OTHER_CITY } from "../../utils/pakistanLocations";
 import { showToast } from "../../utils/toastStore";
+import { MIN_ORDER_MESSAGE, belowDeliveryMinimum } from "../../utils/orderMinimum";
+import useControlledCart from "../../utils/useControlledCart";
+import ControlledDrugNotice from "../../components/ControlledDrugNotice";
 import "./user-medicines.css";
 
 // One cart line's cost and its human description, both derived from the
@@ -80,6 +83,10 @@ function CheckoutPage() {
   const [placingOrder, setPlacingOrder] = useState(false);
   const [stockWarning, setStockWarning] = useState("");
   const [checkingStock, setCheckingStock] = useState(true);
+  // Controlled substances cannot be bought online. Any in the cart (e.g. flagged
+  // after they were added) are shown as such and block checkout until removed.
+  const controlledIds = useControlledCart(cart?.items || []);
+  const hasControlled = controlledIds.size > 0;
 
   // Re-verify stock on mount — a cart can sit in localStorage for a while,
   // so the server's current stock may have changed since items were added.
@@ -172,6 +179,10 @@ function CheckoutPage() {
   const grandTotal = total + deliveryFee;
 
   const handlePlaceOrder = async () => {
+    if (hasControlled) {
+      showToast({ title: "Remove controlled substances from your cart to proceed. These must be purchased in person.", variant: "warning" });
+      return;
+    }
     if (!isPickup && !address.state.trim()) {
       showToast({ title: "Please select your province.", variant: "warning" });
       return;
@@ -190,6 +201,12 @@ function CheckoutPage() {
     }
     if (needsPrescription && !prescriptionUrl) {
       showToast({ title: "Please upload a prescription — one or more items require it.", variant: "warning" });
+      return;
+    }
+    // Delivery minimum — on the medicine subtotal only (the delivery fee is not
+    // counted), whatever the payment method. Pickup has no minimum.
+    if (!isPickup && belowDeliveryMinimum(total)) {
+      showToast({ title: MIN_ORDER_MESSAGE, variant: "warning" });
       return;
     }
 
@@ -212,11 +229,6 @@ function CheckoutPage() {
     setPlacingOrder(true);
     try {
       if (paymentMethod === "Online") {
-        if (total < 150) {
-          showToast({ title: "Minimum Rs 150 required for online payment", variant: "warning" });
-          setPlacingOrder(false);
-          return;
-        }
         const res = await api.post("/payments/create-checkout-session", {
           items: cart.items.map((i) => ({
             medicineId: i.medicineId,
@@ -282,6 +294,12 @@ function CheckoutPage() {
             <div className="order-summary-item" key={item.medicineId}>
               <span>{item.name} {lineLabel(item)} {item.prescriptionRequired && <span className="badge-prescription" style={{ marginLeft: "6px" }}>Rx</span>}</span>
               <span>Rs. {lineCost(item)}</span>
+            </div>
+          ))}
+          {cart.items.filter((i) => controlledIds.has(i.medicineId)).map((item) => (
+            <div key={`cd-${item.medicineId}`} style={{ margin: "8px 0" }}>
+              <div style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: "4px" }}>{item.name}</div>
+              <ControlledDrugNotice compact />
             </div>
           ))}
           {!isPickup && (
@@ -417,9 +435,9 @@ function CheckoutPage() {
               💳 Pay Online
             </button>
           </div>
-          {paymentMethod === "Online" && total < 150 && (
+          {!isPickup && belowDeliveryMinimum(total) && (
             <p style={{ color: "#dc2626", fontSize: "13px", marginTop: "8px" }}>
-              Minimum Rs 150 required for online payment
+              {MIN_ORDER_MESSAGE}
             </p>
           )}
         </div>
@@ -428,10 +446,16 @@ function CheckoutPage() {
           <PrescriptionUpload prescriptionUrl={prescriptionUrl} onChange={setPrescriptionUrl} />
         )}
 
+        {hasControlled && (
+          <p style={{ color: "#78350f", background: "#fffbeb", border: "1px solid #fcd34d", borderRadius: "8px", padding: "10px 12px", fontSize: "13px", marginTop: "12px", marginBottom: 0 }} role="alert">
+            Remove controlled substances from your cart to proceed. These must be purchased in person.
+          </p>
+        )}
+
         <button
           className="btn-place-order"
           onClick={handlePlaceOrder}
-          disabled={placingOrder || checkingStock || (needsPrescription && !prescriptionUrl)}
+          disabled={placingOrder || checkingStock || hasControlled || (needsPrescription && !prescriptionUrl)}
           style={{ marginTop: "16px" }}
         >
           {placingOrder ? "Placing Order…" : `Place Order — Rs. ${grandTotal}`}

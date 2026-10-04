@@ -13,6 +13,8 @@ import { firstSentence } from "../../utils/firstSentence";
 import UnitQty from "../../components/UnitQty";
 import { unitsFor, priceFor, defaultQty } from "../../utils/unitSelection";
 import { expandQuery, matchesExpandedTerms } from "../../utils/romanUrduSearch";
+import { MIN_ORDER_MESSAGE, belowDeliveryMinimum } from "../../utils/orderMinimum";
+import ControlledDrugNotice from "../../components/ControlledDrugNotice";
 import "./user-medicines.css";
 import "./auth-guard.css";
 
@@ -152,15 +154,16 @@ function Medicines() {
         zipCode: orderForm.zipCode,
       };
 
+      // Delivery minimum — on the medicine subtotal only, whatever the payment method.
+      if (belowDeliveryMinimum(total)) {
+        setOrderError(MIN_ORDER_MESSAGE);
+        setOrderLoading(false);
+        return;
+      }
+
       // Pay Online → create Stripe Checkout Session (order is saved as pending on backend,
       // confirmed only after payment via webhook)
       if (orderForm.paymentMethod === "Online") {
-        // Minimum order amount required for online payment
-        if (total < 150) {
-          setOrderError("Online payment requires a minimum order of Rs 150. Please add more items or choose Cash on Delivery.");
-          setOrderLoading(false);
-          return;
-        }
 
         const res = await api.post("/payments/create-checkout-session", {
           items: [
@@ -391,6 +394,12 @@ function Medicines() {
                     </span>
                   </div>
 
+                  {/* Controlled substances are in-person only: the notice REPLACES
+                      every purchase action. The server refuses these orders too. */}
+                  {med.isControlledDrug ? (
+                    <ControlledDrugNotice compact />
+                  ) : (
+                    <>
                   {/* Quantity + Order */}
                   <div className="med-card-order-row">
                     <UnitQty
@@ -421,6 +430,8 @@ function Medicines() {
                     >
                       Buy Now
                     </button>
+                  )}
+                    </>
                   )}
                 </div>
               </div>
@@ -558,9 +569,9 @@ function Medicines() {
                       </label>
                     </div>
                   </div>
-                  {orderForm.paymentMethod === "Online" && Number(orderTotal) < 150 && (
+                  {belowDeliveryMinimum(orderTotal) && (
                     <p style={{ color: "#dc2626", fontSize: "13px", marginTop: "8px", marginBottom: 0 }}>
-                      Online payment requires a minimum order of Rs 150. Please add more items or choose Cash on Delivery.
+                      {MIN_ORDER_MESSAGE}
                     </p>
                   )}
                 </div>

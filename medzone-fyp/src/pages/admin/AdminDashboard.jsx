@@ -26,17 +26,19 @@ function AdminDashboard() {
         setError('');
         try {
             // Fetch users, reviews, payments, and branch requests in parallel
-            const [usersRes, reviewsRes, paymentsRes, branchRequestsRes] = await Promise.allSettled([
+            const [usersRes, reviewsRes, paymentsRes, branchRequestsRes, blockedRes] = await Promise.allSettled([
                 api.get('/auth/users'),
                 api.get('/reviews'),
                 api.get('/admin/payments'),
                 api.get('/branch-requests'),
+                api.get('/admin/controlled-blocked'),
             ]);
 
             const allUsers = usersRes.status === 'fulfilled' ? (usersRes.value.data?.data || []) : [];
             const reviews = reviewsRes.status === 'fulfilled' ? (reviewsRes.value.data?.data || []) : [];
             const payments = paymentsRes.status === 'fulfilled' ? (paymentsRes.value.data?.data || []) : [];
             const branchRequests = branchRequestsRes.status === 'fulfilled' ? (branchRequestsRes.value.data?.data || []) : [];
+            const controlledBlocked = blockedRes.status === 'fulfilled' ? (blockedRes.value.data?.data?.count || 0) : 0;
 
             // A "pharmacy" account is either an independent pharmacist signup or a
             // CEO (large-scale) signup — both go through the same admin approval
@@ -119,6 +121,7 @@ function AdminDashboard() {
                 totalPharmacies: pharmacists.length,
                 pendingApprovals: pending.length + pendingBranchRequests.length,
                 totalRevenue,
+                controlledBlocked,
                 platformRating: avgRating,
                 reviewCount: reviews.length,
                 recentActivity
@@ -225,6 +228,19 @@ function AdminDashboard() {
                         <h3>Platform Rating</h3>
                         <p className="stat-number">{stats?.platformRating || '0.0'}</p>
                         <span className="stat-label">{stats?.reviewCount || 0} reviews</span>
+                    </div>
+                </div>
+
+                <div className="dashboard-stat-card stat-orange">
+                    <div className="stat-icon-circle">
+                        <i className="bi bi-shield-exclamation" style={{ color: '#b45309' }}></i>
+                    </div>
+                    <div className="stat-info">
+                        <h3>Controlled Drug Attempts Blocked</h3>
+                        <p className="stat-number">{stats?.controlledBlocked || 0}</p>
+                        <span className="stat-label">
+                            {stats?.controlledBlocked || 0} controlled drug purchase attempt{stats?.controlledBlocked === 1 ? '' : 's'} blocked this month
+                        </span>
                     </div>
                 </div>
             </div>

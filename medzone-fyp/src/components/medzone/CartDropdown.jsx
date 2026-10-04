@@ -4,6 +4,8 @@ import { useCart } from "../../context/CartContext.jsx";
 import MedicineImage from "../MedicineImage";
 import { getMedicineImage } from "../../utils/getMedicineImage";
 import { confirmAction } from "../../utils/confirmStore";
+import useControlledCart from "../../utils/useControlledCart";
+import ControlledDrugNotice from "../ControlledDrugNotice";
 import "./CartDropdown.css";
 
 const STOCK_WARNING_MS = 2000;
@@ -22,6 +24,11 @@ function CartDropdown({ onClose }) {
 
   const items = activeCart?.items || [];
   const isEmpty = items.length === 0;
+  // Controlled substances cannot be bought online; any in the cart (e.g. added
+  // before the pharmacy flagged the medicine) are shown as such and block
+  // checkout until removed.
+  const controlledIds = useControlledCart(items);
+  const hasControlled = controlledIds.size > 0;
 
   const flashStockWarning = (medicineId) => {
     setStockWarningId(medicineId);
@@ -51,6 +58,7 @@ function CartDropdown({ onClose }) {
   };
 
   const handleCheckout = () => {
+    if (hasControlled) return;
     onClose();
     navigate(`/checkout/${activePharmacyId}`);
   };
@@ -112,30 +120,35 @@ function CartDropdown({ onClose }) {
                   <div className="cart-item-price">
                     Rs. {(item.packLevels || []).find((l) => l.unitName === item.unitName)?.price ?? 0} / {item.unitName}
                   </div>
-                  <div className="cart-item-qty-row">
-                    <button
-                      type="button"
-                      className="cart-qty-btn"
-                      onClick={() => decrement(item)}
-                      aria-label={`Decrease quantity of ${item.name}`}
-                    >
-                      −
-                    </button>
-                    <span className="cart-qty-value">{item.unitQuantity}</span>
-                    <button
-                      type="button"
-                      className="cart-qty-btn"
-                      onClick={() => increment(item)}
-                      aria-label={`Increase quantity of ${item.name}`}
-                    >
-                      +
-                    </button>
-                    {stockWarningId === item.medicineId && (
-                      <span className="cart-stock-tooltip" role="alert">
-                        Only {Math.floor((item.stockInBase ?? 0) / ((item.packLevels || []).find((l) => l.unitName === item.unitName)?.factorFromBase || 1))} available
-                      </span>
-                    )}
-                  </div>
+                  {controlledIds.has(item.medicineId) ? (
+                    // No quantity controls: this line can only be removed.
+                    <ControlledDrugNotice compact />
+                  ) : (
+                    <div className="cart-item-qty-row">
+                      <button
+                        type="button"
+                        className="cart-qty-btn"
+                        onClick={() => decrement(item)}
+                        aria-label={`Decrease quantity of ${item.name}`}
+                      >
+                        −
+                      </button>
+                      <span className="cart-qty-value">{item.unitQuantity}</span>
+                      <button
+                        type="button"
+                        className="cart-qty-btn"
+                        onClick={() => increment(item)}
+                        aria-label={`Increase quantity of ${item.name}`}
+                      >
+                        +
+                      </button>
+                      {stockWarningId === item.medicineId && (
+                        <span className="cart-stock-tooltip" role="alert">
+                          Only {Math.floor((item.stockInBase ?? 0) / ((item.packLevels || []).find((l) => l.unitName === item.unitName)?.factorFromBase || 1))} available
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="cart-item-right">
@@ -160,7 +173,17 @@ function CartDropdown({ onClose }) {
               <span>Total</span>
               <span className="cart-total-amount">Rs. {getCartTotal(activePharmacyId)}</span>
             </div>
-            <button type="button" className="cart-checkout-btn" onClick={handleCheckout}>
+            {hasControlled && (
+              <p className="cart-controlled-blocked" role="alert">
+                Remove controlled substances from your cart to proceed. These must be purchased in person.
+              </p>
+            )}
+            <button
+              type="button"
+              className="cart-checkout-btn"
+              onClick={handleCheckout}
+              disabled={hasControlled}
+            >
               Proceed to Checkout
             </button>
           </div>

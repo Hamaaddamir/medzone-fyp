@@ -9,7 +9,8 @@ import User from '../models/User.js';
 import { protect } from '../middleware/auth.js';
 import { isValidQuantity, resolvePickupAddress, restoreOrderStock } from '../utils/orderFlow.js';
 import { assertUsablePrescription } from '../utils/prescriptions.js';
-import { DELIVERY_FEE } from '../utils/riderPay.js';
+import { DELIVERY_FEE, MIN_DELIVERY_ORDER, minOrderMessage } from '../utils/riderPay.js';
+import { refuseIfControlled } from '../utils/controlledBlock.js';
 import { emitTo } from '../socket.js';
 import { clearRoute } from '../utils/routeStore.js';
 import { notifyBranch, notifyUser } from '../utils/notify.js';
@@ -260,6 +261,10 @@ router.post('/create-checkout-session', protect, async (req, res) => {
                     + 'baseUnit packLevels dosageForm packSize pharmacistId'))
                 .map((m) => [m._id.toString(), m])
         );
+        // Controlled substances are never sold online — delivery or pickup, cash
+        // or card. Refused before any payment is initiated or stock reserved.
+        if (await refuseIfControlled(req, res, medsById.values())) return;
+
         const parsedItems = [];
         for (const raw of items) {
             const med = medsById.get(String(raw.medicineId));
@@ -298,6 +303,21 @@ router.post('/create-checkout-session', protect, async (req, res) => {
                 return res.status(400).json({ success: false, message: `${med.name}: line total must be 1000 units or fewer` });
             }
             parsedItems.push({ medicineId: raw.medicineId, med, baseQty, lineTotalPrice, unitsSold: raw.units });
+        }
+
+        // Delivery minimum on the medicine subtotal alone — the delivery fee added
+        // to the Stripe session below is not counted. Before any stock is reserved.
+        if (fulfilmentType === 'online') {
+            const subtotal = parsedItems.reduce((sum, i) => sum + i.lineTotalPrice, 0);
+            if (subtotal < MIN_DELIVERY_ORDER) {
+                return res.status(400).json({
+                    success: false,
+                    code: 'MIN_ORDER_NOT_MET',
+                    message: minOrderMessage(),
+                    minimum: MIN_DELIVERY_ORDER,
+                    subtotal,
+                });
+            }
         }
 
         // The receiving pharmacy is derived from the medicines, never from the

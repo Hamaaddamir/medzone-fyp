@@ -9,6 +9,13 @@ import RiderReviewPrompt from "../../components/rider/RiderReviewPrompt";
 import OrderChatPanel from "../../components/chat/OrderChatPanel";
 import "./user-trackorder.css";
 
+// How the customer pays, for the summary card. 'online' is a card payment;
+// everything else is cash — at the door for a delivery, at the counter for a pickup.
+const paymentLabel = (order, pickup) => {
+  if (order.paymentMethod === "online") return "Paid online";
+  return pickup ? "Pay at counter" : "Cash on delivery";
+};
+
 // The rider is reachable exactly while they hold the order. Matches
 // LIVE_ORDER_STATUSES on the server, so the button is never offered for a thread
 // the backend would refuse.
@@ -276,6 +283,11 @@ function TrackOrder() {
             const rider = order.riderId && typeof order.riderId === "object" ? order.riderId : null;
             const riderLive = !pickup && idOf(order.riderId) && CHATTABLE.includes(order.orderStatus);
             const items = getOrderItems(order);
+            // totalAmount is the medicine subtotal; deliveryFee is stored separately
+            // (0 for pickup), so what the customer pays is the two together.
+            const subtotal = Number(order.totalAmount) || 0;
+            const deliveryFee = Number(order.deliveryFee) || 0;
+            const grandTotal = Math.round((subtotal + deliveryFee) * 100) / 100;
             return (
               <div className="track-order-card" key={order._id}>
                 {/* Header */}
@@ -308,7 +320,6 @@ function TrackOrder() {
                     <span className="track-status-label">{labelOf(order.orderStatus)}</span>
                     <span className="track-status-note">{statusNote(order)}</span>
                   </div>
-                  <span className="track-status-total">Rs. {order.totalAmount}</span>
                 </div>
 
                 {pickup && order.orderStatus === "ready_for_pickup" && (
@@ -426,79 +437,89 @@ function TrackOrder() {
                     order is delivered and not yet reviewed. */}
                 <RiderReviewPrompt order={order} onDone={refetch} />
 
-                {/* Order Details grid */}
-                <div className="track-order-details">
-                  <div className="track-detail-group">
-                    <div className="track-section-title">Order Summary</div>
-                    <div className="track-detail-row">
-                      <span className="label">Pharmacy</span>
-                      <span className="value">{order.pharmacistId?.pharmacyName || "—"}</span>
-                    </div>
-                    <div className="track-detail-row">
-                      <span className="label">Contact</span>
-                      <span className="value">{order.contactNumber || "—"}</span>
-                    </div>
-                    <div className="track-detail-row">
-                      <span className="label">Payment</span>
-                      <span className="value">{order.paymentStatus}</span>
-                    </div>
-                    <div className="track-detail-row track-detail-total">
-                      <span className="label">Total</span>
-                      <span className="track-total">Rs. {order.totalAmount}</span>
-                    </div>
+                {/* Medicines — the order's lines, in a card of their own. */}
+                <div className="track-panel">
+                  <div className="track-section-title">
+                    Medicines <span className="track-section-count">{items.length}</span>
                   </div>
+                  <div className="track-med-list">
+                    {items.map((item, i) => (
+                      <div className="track-med-item" key={item.medicineId || i}>
+                        <span className="track-med-name">
+                          {item.name}
+                          {item.requiresPrescription && (
+                            <span className="track-med-rx" title="Prescription required">Rx</span>
+                          )}
+                        </span>
+                        <span className="track-med-qty">×{item.quantity}</span>
+                        <span className="track-med-price">Rs. {item.totalPrice ?? item.unitPrice * item.quantity}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
 
-                  {/* Medicines */}
-                  <div className="track-detail-group">
-                    <div className="track-section-title">
-                      Medicines <span className="track-section-count">{items.length}</span>
+                {/* Money — what the customer actually pays, itemised. `totalAmount`
+                    is the medicine subtotal only; the delivery fee is its own field,
+                    so the grand total is the two added together. */}
+                <div className="track-panel">
+                  <div className="track-money">
+                    <div className="track-money-row">
+                      <span>Subtotal (medicines)</span>
+                      <span>Rs. {subtotal}</span>
                     </div>
-                    <div className="track-med-list">
-                      {items.map((item, i) => (
-                        <div className="track-med-item" key={item.medicineId || i}>
-                          <span className="track-med-name">
-                            {item.name}
-                            {item.requiresPrescription && (
-                              <span className="track-med-rx" title="Prescription required">Rx</span>
-                            )}
-                          </span>
-                          <span className="track-med-qty">×{item.quantity}</span>
-                          <span className="track-med-price">Rs. {item.unitPrice * item.quantity}</span>
-                        </div>
-                      ))}
+                    {!pickup && (
+                      <div className="track-money-row">
+                        <span>Delivery fee</span>
+                        <span>Rs. {deliveryFee}</span>
+                      </div>
+                    )}
+                    <div className="track-money-row track-money-total">
+                      <span>Total</span>
+                      <span>Rs. {grandTotal}</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="track-order-details track-order-details-bottom">
-                  {/* Collection point — pickup orders carry no delivery address */}
+                {/* Order summary — who, how it is paid and where it goes. */}
+                <div className="track-panel track-panel-last">
+                  <div className="track-section-title">Order Summary</div>
+                  <div className="track-detail-row">
+                    <span className="label">Pharmacy</span>
+                    <span className="value">{order.pharmacistId?.pharmacyName || "—"}</span>
+                  </div>
+                  <div className="track-detail-row">
+                    <span className="label">Contact</span>
+                    <span className="value">{order.contactNumber || "—"}</span>
+                  </div>
+                  <div className="track-detail-row">
+                    <span className="label">Payment</span>
+                    <span className="value">{paymentLabel(order, pickup)} · {order.paymentStatus}</span>
+                  </div>
                   {pickup ? (
-                    <div className="track-address">
-                      <div className="track-section-title">Collect From</div>
-                      <p>{order.pickupAddress || order.pharmacistId?.pharmacyName || "The pharmacy counter"}</p>
+                    <div className="track-detail-row">
+                      <span className="label">Collect from</span>
+                      <span className="value">
+                        {order.pickupAddress || order.pharmacistId?.pharmacyName || "The pharmacy counter"}
+                      </span>
                     </div>
                   ) : (
-                    // Coerced: a bare "" would render an empty text node and stop the
-                    // wrapper below from collapsing via :empty.
                     !!order.deliveryAddress?.street && (
-                      <div className="track-address">
-                        <div className="track-section-title">Delivery Address</div>
-                        <p>
+                      <div className="track-detail-row">
+                        <span className="label">Delivery address</span>
+                        <span className="value">
                           {order.deliveryAddress.street}
                           {order.deliveryAddress.city ? `, ${order.deliveryAddress.city}` : ""}
                           {order.deliveryAddress.state ? `, ${order.deliveryAddress.state}` : ""}
                           {order.deliveryAddress.zipCode ? ` - ${order.deliveryAddress.zipCode}` : ""}
-                        </p>
+                        </span>
                       </div>
                     )
                   )}
-
-                  {/* Prescription */}
                   {order.hasPrescription && (
-                    <div className="track-address">
-                      <div className="track-section-title">Prescription</div>
-                      <p>
-                        ✅ Prescription uploaded
+                    <div className="track-detail-row">
+                      <span className="label">Prescription</span>
+                      <span className="value">
+                        Uploaded
                         {order.prescriptionUrl && (
                           <>
                             {" — "}
@@ -507,7 +528,7 @@ function TrackOrder() {
                             </a>
                           </>
                         )}
-                      </p>
+                      </span>
                     </div>
                   )}
                 </div>

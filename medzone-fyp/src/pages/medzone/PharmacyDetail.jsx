@@ -16,6 +16,8 @@ import "./user-medicines.css";
 import UnitQty from "../../components/UnitQty";
 import { unitsFor, priceFor, defaultQty } from "../../utils/unitSelection";
 import { showToast } from "../../utils/toastStore";
+import { MIN_ORDER_MESSAGE, belowDeliveryMinimum } from "../../utils/orderMinimum";
+import ControlledDrugNotice from "../../components/ControlledDrugNotice";
 
 const geocodeAddress = async (address) => {
   try {
@@ -270,12 +272,13 @@ function PharmacyDetail() {
 
     setPlacingOrder(true);
     try {
+      // Delivery minimum — on the medicine subtotal only, whatever the payment method.
+      if (belowDeliveryMinimum(total)) {
+        showToast({ title: MIN_ORDER_MESSAGE, variant: "warning" });
+        setPlacingOrder(false);
+        return;
+      }
       if (orderPaymentMethod === "online") {
-        if (total < 150) {
-          showToast({ title: "Minimum Rs 150 required for online payment", variant: "warning" });
-          setPlacingOrder(false);
-          return;
-        }
 
         const res = await api.post("/payments/create-checkout-session", {
           items: [
@@ -505,7 +508,14 @@ function PharmacyDetail() {
                     </div>
                   )}
                 </div>
-                {user?.role === "user" && (
+                {/* Controlled substances are in-person only: the notice replaces every
+                    purchase action. The server refuses these orders independently. */}
+                {med.isControlledDrug && (
+                  <div style={{ margin: "0 16px 16px" }}>
+                    <ControlledDrugNotice compact />
+                  </div>
+                )}
+                {!med.isControlledDrug && user?.role === "user" && (
                   <div style={{ margin: "0 16px 16px" }}>
                     <div style={{ marginBottom: "8px" }}>
                       <UnitQty
@@ -707,8 +717,7 @@ function PharmacyDetail() {
                     💳 Pay Online
                   </button>
                 </div>
-                {orderPaymentMethod === "online" &&
-                  priceFor(selectedMedicine, orderQuantity) < 150 && (
+                {belowDeliveryMinimum(priceFor(selectedMedicine, orderQuantity)) && (
                     <p
                       style={{
                         color: "#dc2626",
@@ -717,7 +726,7 @@ function PharmacyDetail() {
                         marginBottom: 0,
                       }}
                     >
-                      Minimum Rs 150 required for online payment
+                      {MIN_ORDER_MESSAGE}
                     </p>
                   )}
               </div>

@@ -220,3 +220,15 @@
     min-width: 100%;
   }
 }
+
+/* The one-line statement of what the register contains. Visible on screen and
+   in print. */
+.cdr-integrity-note {
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  font-size: 0.85rem;
+  color: #374151;
+  background: #f3f4f6;
+  border-left: 3px solid #9ca3af;
+  border-radius: 4px;
+}

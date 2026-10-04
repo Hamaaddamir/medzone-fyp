@@ -12,6 +12,7 @@ import { defaultQty, priceFor } from "../../utils/unitSelection";
 import { sellingLevels } from "../../utils/packLevels";
 import { formatExpiry, expiryTone } from "../../utils/expiry";
 import "./MedicineDetail.css";
+import ControlledDrugNotice from "../../components/ControlledDrugNotice";
 
 /**
  * One medicine, for a customer deciding whether to buy it.
@@ -131,7 +132,11 @@ function MedicineDetail() {
             </div>
           )}
 
-          {(!user || user.role === "user") && (
+          {/* Controlled substances are in-person only: the notice replaces the whole
+              purchase action. The server refuses these orders independently. */}
+          {medicine.isControlledDrug && <ControlledDrugNotice />}
+
+          {!medicine.isControlledDrug && (!user || user.role === "user") && (
             <div className="md-buy">
               <UnitQty medicine={medicine} value={qty} onChange={setQty} disabled={outOfStock} />
               <button

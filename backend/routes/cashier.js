@@ -137,6 +137,53 @@ const markOrderReady = async (order, cashier) => {
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
+/**
+ * Write the controlled-drug register rows for an assigned order being packed.
+ *
+ * Idempotent per (order, medicine): packing is retried when a later step fails,
+ * and a duplicate row would double-count what was dispensed. Verified by reading
+ * the rows back before returning; throws if any is missing, so the caller can
+ * refuse to mark the order ready.
+ */
+const writePackingRegister = async (order, controlledLines, info, managerId, cashierId) => {
+    const medIds = controlledLines.map((l) => l.medicineId);
+    const existing = new Set(
+        (await ControlledDrugLog.find({ orderId: order._id, medicineId: { $in: medIds } }).select('medicineId').lean())
+            .map((r) => String(r.medicineId))
+    );
+
+    const rows = [];
+    for (const line of controlledLines) {
+        if (existing.has(String(line.medicineId))) continue;
+        // The lot recorded against this order line when it was placed. Empty for
+        // legacy stock with no lot record — recorded honestly as unknown.
+        const orderLine = (order.items || []).find((i) => String(i.medicineId?._id || i.medicineId) === String(line.medicineId));
+        const lotId = orderLine?.batchConsumption?.[0]?.medicineBatchId;
+        const lot = lotId ? await MedicineBatch.findById(lotId).select('batchNumber').lean() : null;
+        rows.push({
+            medicineId: line.medicineId,
+            medicineName: line.name,
+            batchNumber: lot?.batchNumber || '',
+            quantitySold: line.quantity,
+            patientName: info.patientName,
+            patientCNIC: info.patientCNIC,
+            prescriptionRefNumber: info.prescriptionRefNumber,
+            doctorName: info.doctorName,
+            doctorPMDC: info.doctorPMDC,
+            sellingPharmacistId: managerId,
+            cashierId,
+            orderId: order._id,
+            soldAt: new Date(),
+        });
+    }
+    if (rows.length > 0) await ControlledDrugLog.create(rows, { ordered: true });
+
+    const saved = await ControlledDrugLog.countDocuments({ orderId: order._id, medicineId: { $in: medIds } });
+    if (saved < controlledLines.length) {
+        throw new Error(`expected ${controlledLines.length} register rows, found ${saved}`);
+    }
+};
+
 // Keep the first `keep` units of a line's lot draw (FEFO order), dropping the rest.
 const trimLots = (lots, keep) => {
     let left = keep;
@@ -768,6 +815,23 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
             // row, so there is nothing for a till-side discount to apply to.
             // Discounting an online order belongs to the checkout flow, not the
             // counter.
+            // A packed order that contains a controlled drug is a dispensing: the
+            // register row must exist before the order is handed on. Previously
+            // this branch demanded the patient details above and then discarded
+            // them, so a pickup or delivery order left with no register entry.
+            if (controlledLines.length > 0) {
+                try {
+                    await writePackingRegister(inHand, controlledLines, controlledInfo, managerId, req.user.id);
+                } catch (error) {
+                    console.error(`Controlled drug register failed for order ${inHand._id}: ${error.message}`);
+                    return res.status(500).json({
+                        success: false,
+                        code: 'CONTROLLED_LOG_FAILED',
+                        message: 'The controlled drug register entry could not be saved, so the order was not marked ready. Please try again.',
+                    });
+                }
+            }
+
             await markOrderReady(inHand, req.user);
             if (shortfallRecords.length > 0) {
                 await recordShortfall(inHand, shortfallRecords, req.user);
@@ -1127,6 +1191,19 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
                         };
                     });
                     await ControlledDrugLog.create(logRows, { session, ordered: true });
+
+                    // Read it back inside the same transaction. The sale only
+                    // commits if the register rows are verifiably there — a sale
+                    // that merely believes it logged is exactly the gap a DRAP
+                    // audit would find.
+                    const saved = await ControlledDrugLog.countDocuments({ orderId: order._id }).session(session);
+                    if (saved !== logRows.length) {
+                        throw new SaleRefused(500, {
+                            success: false,
+                            code: 'CONTROLLED_LOG_FAILED',
+                            message: 'The controlled drug register entry could not be saved, so the sale was not completed. Please try again.',
+                        });
+                    }
                 }
             });
         } catch (txErr) {

@@ -5,6 +5,7 @@ import Medicine from '../models/Medicine.js';
 import User from '../models/User.js';
 import { protect, authorize, checkApproval, approvedRider } from '../middleware/auth.js';
 import { startDispatch, cancelDispatch, acceptDispatch } from '../utils/dispatch.js';
+import { refuseIfControlled } from '../utils/controlledBlock.js';
 import { requireSubscription } from '../middleware/subscriptionGate.js';
 import { uploadPrescription } from '../middleware/upload.js';
 import { emitTo } from '../socket.js';
@@ -23,7 +24,7 @@ import { resolveLineUnits, resolveLegacyQuantity, deductAndConsume, StockRefused
 import { asString } from '../utils/sanitize.js';
 import { generateOtp, isOtpExpired } from '../utils/otp.js';
 import { notifyUser, notifyBranch } from '../utils/notify.js';
-import { COD_CAP } from '../utils/riderPay.js';
+import { COD_CAP, MIN_DELIVERY_ORDER, minOrderMessage } from '../utils/riderPay.js';
 import { outstandingCodForRider, UNDEPOSITED_COD_MATCH, COD_CASH_SUM } from '../utils/riderCod.js';
 import { previewUpdate } from '../utils/chatPreview.js';
 import Conversation from '../models/Conversation.js';
@@ -162,6 +163,10 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
                 .map((m) => [m._id.toString(), m])
         );
 
+        // Controlled substances are never sold online — delivery or pickup, cash
+        // or card. Refused before anything is parsed, priced or deducted.
+        if (await refuseIfControlled(req, res, medsById.values())) return;
+
         const parsedItems = [];
         for (const raw of rawItems) {
             const med = medsById.get(String(raw.medicineId));
@@ -213,6 +218,21 @@ router.post('/user', protect, authorize('user'), async (req, res) => {
                 lineTotalPrice,
                 unitsSold: Array.isArray(raw.units) ? raw.units : undefined,
             });
+        }
+
+        // Delivery minimum, on the medicine subtotal alone (never the delivery
+        // fee). Checked before anything is deducted. Pickup has no delivery.
+        if (orderType === 'online') {
+            const subtotal = parsedItems.reduce((sum, i) => sum + i.lineTotalPrice, 0);
+            if (subtotal < MIN_DELIVERY_ORDER) {
+                return res.status(400).json({
+                    success: false,
+                    code: 'MIN_ORDER_NOT_MET',
+                    message: minOrderMessage(),
+                    minimum: MIN_DELIVERY_ORDER,
+                    subtotal,
+                });
+            }
         }
 
         // All items from one pharmacy — checked here, before anything is

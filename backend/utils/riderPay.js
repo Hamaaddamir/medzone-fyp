@@ -12,6 +12,13 @@
 // What the customer's delivery is worth, in rupees.
 export const DELIVERY_FEE = 100;
 
+// The smallest MEDICINE subtotal a delivery order may have. The delivery fee is
+// deliberately not part of the comparison — a Rs 50 basket plus the Rs 100 fee is
+// still a Rs 50 order. Pickup orders have no delivery, so no minimum.
+export const MIN_DELIVERY_ORDER = 150;
+export const minOrderMessage = (min = MIN_DELIVERY_ORDER) =>
+    `Minimum order of Rs ${min} required for delivery — delivery fee is extra`;
+
 // The rider keeps 90%; MedZone takes 10% as commission.
 export const RIDER_SHARE = 0.9;
 export const MEDZONE_SHARE = 0.1;

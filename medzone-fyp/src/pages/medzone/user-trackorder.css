@@ -207,14 +207,6 @@
     margin-top: 2px;
 }
 
-.track-status-total {
-    font-size: 1.02rem;
-    font-weight: 800;
-    color: #047857;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
 /* Status accent, reusing the badge class already on the strip. */
 .track-status-strip.status-pending { border-left-color: #f59e0b; background: #fffbeb; }
 .track-status-strip.status-confirmed { border-left-color: #10b981; background: #f0fdf4; }
@@ -267,7 +259,7 @@
    STATUS TIMELINE
    =========================== */
 .order-timeline {
-    padding: 20px 22px 10px;
+    padding: 22px 22px 18px;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
 }
@@ -828,11 +820,6 @@
         flex-wrap: wrap;
     }
 
-    .track-status-total {
-        width: 100%;
-        text-align: right;
-    }
-
     .track-card-block,
     .track-otp-slot,
     .track-order-details {
@@ -917,5 +904,58 @@
     .track-med-item {
         flex-wrap: wrap;
         row-gap: 4px;
+    }
+}
+
+
+/* ===========================
+   TRACK ORDER — STACKED CARDS (medicines / money / summary)
+   Plain, bordered, no gradients. Each is its own block so nothing floats.
+   =========================== */
+.track-panel {
+    margin: 14px 22px 0;
+    padding: 14px 16px;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+}
+
+.track-panel-last {
+    margin-bottom: 20px;
+}
+
+/* The money block: stacked, right-aligned and easy to scan. */
+.track-money {
+    margin-left: auto;
+    max-width: 300px;
+}
+
+.track-money-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 5px 0;
+    font-size: 0.88rem;
+    color: #374151;
+    font-variant-numeric: tabular-nums;
+}
+
+.track-money-total {
+    margin-top: 6px;
+    padding-top: 10px;
+    border-top: 1px solid #d1d5db;
+    font-size: 1rem;
+    font-weight: 800;
+    color: #111827;
+}
+
+@media (max-width: 767px) {
+    .track-panel {
+        margin-left: 14px;
+        margin-right: 14px;
+    }
+
+    .track-money {
+        max-width: none;
     }
 }

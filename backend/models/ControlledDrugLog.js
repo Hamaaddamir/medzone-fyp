@@ -88,9 +88,12 @@ const controlledDrugLogSchema = new mongoose.Schema({
         match: [CNIC_DASHED, 'CNIC must be 13 digits in format XXXXX-XXXXXXX-X'],
     },
 
-    prescriptionRefNumber: { type: String, default: '', trim: true, maxlength: 100 },
-    doctorName: { type: String, default: '', trim: true, maxlength: 200 },
-    doctorPMDC: { type: String, default: '', trim: true, maxlength: 50 },
+    // Required here as well as in the route: a register row without its
+    // prescription and prescriber is not a register row, and the database should
+    // refuse one outright rather than rely on every writer remembering.
+    prescriptionRefNumber: { type: String, required: [true, 'Prescription reference number is required'], trim: true, maxlength: 100 },
+    doctorName: { type: String, required: [true, 'Doctor name is required'], trim: true, maxlength: 200 },
+    doctorPMDC: { type: String, required: [true, 'Doctor PMDC number is required'], trim: true, maxlength: 50 },
 
     // Who is legally answerable: the pharmacy the sale belongs to, and the
     // individual who rang it up.
