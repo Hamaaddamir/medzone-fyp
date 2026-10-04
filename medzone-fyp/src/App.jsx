@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense } from "react";
+import { lazy, Suspense } from "react";
 import { BrowserRouter as Router, Routes, Route, useLocation, Navigate, Outlet, Link } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
 import { SocketProvider } from "./context/SocketContext.jsx";
@@ -273,7 +273,20 @@ function AppContent() {
   // /medzone/explore-map is a full-height map: the floating bubble sits on top of
   // the map controls and the pharmacy list, and there is nothing to ask PharmaBot
   // on a screen whose whole job is picking a pin.
-  const hideChatPages = ["/login", "/signup", "/pending-approval", "/rider/signup", "/login-admin", "/admin-login", "/payment-success", "/payment-cancelled", "/medzone/explore-map"];
+  // PharmaBot does not belong on pages that have their own full-screen content
+  // or dedicated communication UI: the chats page is a messaging surface
+  // itself, live-tracking/track-order show a map, and notifications is a list
+  // — the floating bubble adds clutter on all screen sizes for these.
+  const hideChatPages = [
+    "/login", "/signup", "/pending-approval", "/rider/signup",
+    "/login-admin", "/admin-login",
+    "/payment-success", "/payment-cancelled",
+    "/medzone/explore-map",
+    "/medzone/chats",
+    "/medzone/live-tracking",
+    "/medzone/track-order",
+    "/medzone/notifications",
+  ];
   const staffAreas = ["/pharmacist", "/admin", "/ceo", "/cashier", "/rider"];
   const hideChatWidget = hideChatPages.includes(location.pathname) ||
     staffAreas.some((area) => location.pathname.startsWith(area));

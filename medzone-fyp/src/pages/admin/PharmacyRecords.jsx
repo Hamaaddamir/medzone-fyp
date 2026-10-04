@@ -94,6 +94,7 @@ function PharmacyRecords() {
     useEffect(() => { fetchRecords(); }, [fetchRecords]);
 
     const isManager = (r) => r.role === 'pharmacist' && !!r.parentId;
+    const pharmacyNameOf = (r) => r.pharmacyName || r.parentId?.pharmacyName || '';
 
     const filtered = records.filter((r) => {
         if (filter === 'small' && !(r.businessScale === 'small' && !isManager(r))) return false;
@@ -102,7 +103,8 @@ function PharmacyRecords() {
 
         if (search.trim()) {
             const q = search.trim().toLowerCase();
-            const haystack = `${r.name} ${r.email} ${r.licenseNumber || ''}`.toLowerCase();
+            const pName = pharmacyNameOf(r);
+            const haystack = `${r.name} ${pName} ${r.branchName || ''} ${r.email} ${r.licenseNumber || ''}`.toLowerCase();
             if (!haystack.includes(q)) return false;
         }
         return true;
@@ -355,6 +357,7 @@ function PharmacyRecords() {
                     <div className="pharmacist-grid">
                         {filtered.map((r) => {
                             const state = showPending ? 'pending' : recordState(r);
+                            const pName = pharmacyNameOf(r);
                             return (
                             <div
                                 key={r._id}
@@ -365,11 +368,13 @@ function PharmacyRecords() {
                                 <div className="card-header">
                                     <div className="record-card-head">
                                         <div className={`record-avatar ${showPending ? '' : avatarClass(state)}`}>
-                                            {getInitials(r.name)}
+                                            {getInitials(pName || r.name)}
                                         </div>
                                         <div style={{ minWidth: 0 }}>
-                                            <div className="record-card-name">{r.name}</div>
-                                            <div className="record-card-sub">{scaleLabel(r)}</div>
+                                            <div className="record-card-name" title={pName || r.name}>{pName || r.name}</div>
+                                            <div className="record-card-sub">
+                                                {pName ? `${r.name} • ${scaleLabel(r)}` : scaleLabel(r)}
+                                            </div>
                                         </div>
                                     </div>
                                     {showPending ? (
@@ -395,6 +400,9 @@ function PharmacyRecords() {
                                 )}
 
                                 <div className="card-body">
+                                    {pName && (
+                                        <p className="info-row"><i className="bi bi-hospital"></i><span><strong>Pharmacy:</strong> {pName}</span></p>
+                                    )}
                                     <p className="info-row"><i className="bi bi-envelope"></i><span>{r.email}</span></p>
                                     {r.branchName && (
                                         <p className="info-row"><i className="bi bi-shop"></i><span><strong>Branch:</strong> {r.branchName}</span></p>
@@ -475,11 +483,15 @@ function PharmacyRecords() {
                         <div className="record-modal-header">
                             <div className="record-card-head">
                                 <div className={`record-avatar record-avatar-lg ${avatarClass(recordState(selected))}`}>
-                                    {getInitials(selected.name)}
+                                    {getInitials(pharmacyNameOf(selected) || selected.name)}
                                 </div>
                                 <div style={{ minWidth: 0 }}>
-                                    <div style={{ fontSize: '17px', fontWeight: 800, color: '#111827' }}>{selected.name}</div>
-                                    <div className="record-card-sub">{selected.email}</div>
+                                    <div style={{ fontSize: '17px', fontWeight: 800, color: '#111827' }}>
+                                        {pharmacyNameOf(selected) || selected.name}
+                                    </div>
+                                    <div className="record-card-sub">
+                                        {pharmacyNameOf(selected) ? `${selected.name} (${selected.email})` : selected.email}
+                                    </div>
                                 </div>
                             </div>
                             <button className="record-modal-close" onClick={() => setSelected(null)} aria-label="Close">✕</button>
@@ -571,6 +583,12 @@ function PharmacyRecords() {
                                 <div className="record-col">
                                     <div className="record-section">
                                         <p className="record-section-title"><i className="bi bi-briefcase"></i> Business</p>
+                                        {pharmacyNameOf(selected) && (
+                                            <p className="info-row">
+                                                <i className="bi bi-hospital"></i>
+                                                <span><strong>Pharmacy:</strong> {pharmacyNameOf(selected)}</span>
+                                            </p>
+                                        )}
                                         <p className="info-row"><i className="bi bi-diagram-3"></i><span><strong>Scale:</strong> {scaleLabel(selected)}</span></p>
                                         {selected.branchName && (
                                             <p className="info-row"><i className="bi bi-shop"></i><span><strong>Branch:</strong> {selected.branchName}</span></p>

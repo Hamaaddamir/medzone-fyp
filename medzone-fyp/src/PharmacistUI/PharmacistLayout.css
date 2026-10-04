@@ -1,0 +1,265 @@
+/* ==========================================================================
+   PHARMACY PORTAL — SIDEBAR LAYOUT
+   Adopts the exact design system, fonts, and colors of AdminDashboard.css
+   ========================================================================== */
+
+@import '../pages/admin/AdminDashboard.css';
+
+/* Override pharmacist-container inside the new sidebar layout so it fills
+   the slate (#f1f5f9) main area cleanly without nested margins or double backgrounds */
+.pharmacist-dashboard-layout .pharmacist-container {
+    background: transparent;
+    padding: 0;
+    max-width: 100%;
+    margin: 0;
+    min-height: auto;
+}
+
+.pharmacist-dashboard-layout .verification-banner {
+    max-width: 100%;
+    width: 100%;
+    margin: 0 0 16px 0;
+}
+
+/* Sidebar navigation badges */
+.nav-badge {
+    background: #ef4444;
+    color: #fff;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1;
+    padding: 3px 6px;
+    border-radius: 999px;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+.nav-badge.expiry-badge {
+    background: #f59e0b;
+}
+
+.nav-badge.udhaar-badge {
+    background: #ea580c;
+}
+
+.nav-badge.chat-badge {
+    background: #10b981;
+}
+
+/* Pharmacy name pill in top header bar */
+.admin-header-pharmacy-pill {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #047857;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    border-radius: 999px;
+    padding: 3px 10px;
+    display: inline-flex;
+    align-items: center;
+}
+
+/* Header bar quick actions */
+.admin-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.admin-header-icon-btn {
+    position: relative;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    color: #64748b;
+    font-size: 1.05rem;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.admin-header-icon-btn:hover {
+    background: #f8fafc;
+    color: #0f172a;
+    border-color: #cbd5e1;
+}
+
+.admin-header-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    background: #ef4444;
+    color: #fff;
+    font-size: 0.62rem;
+    font-weight: 700;
+    line-height: 1;
+    padding: 2px 5px;
+    border-radius: 10px;
+    border: 2px solid #fff;
+    min-width: 16px;
+    text-align: center;
+}
+
+/* Expiry Alerts Bell & Dropdown in Header Bar */
+.expiry-bell-wrap {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.expiry-dropdown {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 380px;
+    max-width: calc(100vw - 32px);
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+    border: 1px solid #e5e7eb;
+    z-index: 1200;
+    overflow: hidden;
+}
+
+.expiry-dropdown-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    border-bottom: 1px solid #e5e7eb;
+    font-size: 0.95rem;
+    font-weight: 800;
+    color: #111827;
+}
+
+.expiry-mark-all {
+    background: none;
+    border: none;
+    color: #059669;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 0;
+}
+
+.expiry-mark-all:hover {
+    text-decoration: underline;
+}
+
+.expiry-dropdown-body {
+    max-height: 340px;
+    overflow-y: auto;
+}
+
+.expiry-dropdown-empty {
+    padding: 28px 16px;
+    text-align: center;
+    color: #6b7280;
+    font-size: 0.88rem;
+    font-weight: 500;
+}
+
+.expiry-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    border-bottom: 1px solid #f3f4f6;
+    transition: background 0.15s ease;
+}
+
+.expiry-row:last-child {
+    border-bottom: none;
+}
+
+.expiry-row:hover {
+    background: #f9fafb;
+}
+
+.expiry-row-main {
+    min-width: 0;
+    flex: 1;
+}
+
+.expiry-row-name {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #111827;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.expiry-row-meta {
+    font-size: 0.76rem;
+    color: #6b7280;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.expiry-row-days {
+    font-weight: 700;
+    color: #f59e0b;
+}
+
+.expiry-row-days.critical {
+    color: #ef4444;
+}
+
+.expiry-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.expiry-action-btn {
+    background: #f3f4f6;
+    border: none;
+    color: #374151;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 5px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.expiry-action-btn:hover {
+    background: #e5e7eb;
+    color: #111827;
+}
+
+.expiry-action-btn.view {
+    background: #ecfdf5;
+    color: #047857;
+}
+
+.expiry-action-btn.view:hover {
+    background: #d1fae5;
+}
+
+.expiry-dropdown-footer {
+    padding: 10px 16px;
+    background: #f9fafb;
+    border-top: 1px solid #e5e7eb;
+    text-align: center;
+}
+
+.expiry-view-all {
+    color: #059669;
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.expiry-view-all:hover {
+    text-decoration: underline;
+}

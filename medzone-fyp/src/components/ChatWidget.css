@@ -1,3 +1,11 @@
+/* Hide widget when mobile cart is full-screen */
+@media (max-width: 767px) {
+  body.cart-open-mobile .chat-widget-container,
+  body.cart-open-mobile .explore-map-fab {
+    display: none !important;
+  }
+}
+
 /* ===== FLOATING BUTTON ===== */
 .chat-widget-container {
   position: fixed;

@@ -415,7 +415,7 @@ router.get('/pharmacy-records', protect, authorize('admin'), async (req, res) =>
             role: { $in: ['pharmacist', 'ceo'] },
         })
             .select('-password')
-            .populate('parentId', 'name email')
+            .populate('parentId', 'name email pharmacyName')
             .populate('warnings.issuedBy', 'name email');
 
         // businessScale was added after the first pharmacies signed up, so those

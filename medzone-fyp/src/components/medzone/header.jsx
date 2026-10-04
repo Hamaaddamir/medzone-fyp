@@ -1,4 +1,4 @@
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useCart } from "../../context/CartContext.jsx";
@@ -41,6 +41,25 @@ function Header() {
       window.removeEventListener("resize", onResize);
     };
   }, []);
+
+  // On mobile the cart dropdown becomes full-screen. Mark the body so CSS can
+  // hide the floating ChatWidget and View Map FAB which would otherwise overlap
+  // the cart panel and be unreachable/confusing.
+  const location = useLocation();
+  useEffect(() => {
+    const isMobile = window.innerWidth < 768;
+    if (showCartDropdown && isMobile) {
+      document.body.classList.add("cart-open-mobile");
+    } else {
+      document.body.classList.remove("cart-open-mobile");
+    }
+    return () => document.body.classList.remove("cart-open-mobile");
+  }, [showCartDropdown]);
+
+  // Close cart dropdown on route change (navigating away from cart)
+  useEffect(() => {
+    setShowCartDropdown(false);
+  }, [location.pathname]);
 
   // Prevent background scroll when mobile drawer is open
   useEffect(() => {
