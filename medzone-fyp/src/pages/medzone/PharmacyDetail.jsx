@@ -15,6 +15,7 @@ import "./user-pharmacies.css";
 import "./user-medicines.css";
 import UnitQty from "../../components/UnitQty";
 import { unitsFor, priceFor, defaultQty } from "../../utils/unitSelection";
+import { showToast } from "../../utils/toastStore";
 
 const geocodeAddress = async (address) => {
   try {
@@ -154,12 +155,12 @@ function PharmacyDetail() {
     const target = mappedPharmacy || pharmacy;
 
     if (!target?.latitude || !target?.longitude) {
-      alert("Pharmacy location not available yet. Try again in a few seconds.");
+      showToast({ title: "Pharmacy location not available yet. Try again in a few seconds.", variant: "warning" });
       return;
     }
 
     if (!navigator.geolocation) {
-      alert("Geolocation is not supported by your browser.");
+      showToast({ title: "Geolocation is not supported by your browser.", variant: "warning" });
       return;
     }
 
@@ -176,21 +177,21 @@ function PharmacyDetail() {
           const data = res.data;
 
           if (data.error) {
-            alert("Route error: " + data.error);
+            showToast({ title: "Route error: " + data.error, variant: "warning" });
             return;
           }
 
-          alert(
-            `📍 ${target.pharmacyName}\n\n` +
-              `🚗 Distance: ${(data.distanceMeters / 1000).toFixed(1)} km\n` +
-              `⏱️ ETA: ${data.durationMinutes} minutes`
-          );
+          showToast({
+            title: `${target.pharmacyName}`,
+            message: `Distance: ${(data.distanceMeters / 1000).toFixed(1)} km · ETA: ${data.durationMinutes} minutes`,
+            variant: "success",
+          });
         } catch (err) {
-          alert(err.response?.data?.error || err.response?.data?.message || "Failed to get directions. Is backend running?");
+          showToast({ title: err.response?.data?.error || err.response?.data?.message || "Failed to get directions. Is backend running?", variant: "warning" });
         }
       },
       () => {
-        alert("Please allow location access to get directions.");
+        showToast({ title: "Please allow location access to get directions.", variant: "warning" });
       }
     );
   };
@@ -239,23 +240,23 @@ function PharmacyDetail() {
     const qty = orderQuantity;
     const unitCount = unitsFor(selectedMedicine, qty);
     if (!qty || !(qty.quantity > 0)) {
-      alert("Please enter a valid quantity (at least 1).");
+      showToast({ title: "Please enter a valid quantity (at least 1).", variant: "warning" });
       return;
     }
     if (unitCount > (selectedMedicine.stockInBase ?? selectedMedicine.stockQuantity ?? Infinity)) {
-      alert(`Only ${selectedMedicine.stockQuantity} in stock.`);
+      showToast({ title: `Only ${selectedMedicine.stockQuantity} in stock.`, variant: "warning" });
       return;
     }
     if (!orderAddress.street.trim()) {
-      alert("Please enter your delivery address.");
+      showToast({ title: "Please enter your delivery address.", variant: "warning" });
       return;
     }
     if (!orderContact.trim()) {
-      alert("Please enter your contact number.");
+      showToast({ title: "Please enter your contact number.", variant: "warning" });
       return;
     }
     if (selectedMedicine.prescriptionRequired && !prescriptionUrl) {
-      alert("Please upload a prescription for this medicine.");
+      showToast({ title: "Please upload a prescription for this medicine.", variant: "warning" });
       return;
     }
 
@@ -271,7 +272,7 @@ function PharmacyDetail() {
     try {
       if (orderPaymentMethod === "online") {
         if (total < 150) {
-          alert("Minimum Rs 150 required for online payment");
+          showToast({ title: "Minimum Rs 150 required for online payment", variant: "warning" });
           setPlacingOrder(false);
           return;
         }
@@ -313,12 +314,12 @@ function PharmacyDetail() {
       };
 
       await api.post("/orders/user", payload);
-      alert("Order placed!");
+      showToast({ title: "Order placed!", variant: "success" });
       setSelectedMedicine(null);
       navigate("/medzone/track-order");
     } catch (err) {
       const msg = err.response?.data?.message || "Failed to place order. Please try again.";
-      alert(msg);
+      showToast({ title: msg, variant: "warning" });
     } finally {
       setPlacingOrder(false);
     }
@@ -327,7 +328,37 @@ function PharmacyDetail() {
   if (loading) {
     return (
       <div className="pharmacy-detail-page">
-        <div className="pharmacies-loading">Loading…</div>
+        <div className="pharmacy-detail-card">
+          <div className="skeleton pd-skeleton-cover"></div>
+          <div className="pharmacy-profile-body">
+            <div className="pharmacy-avatar-wrap">
+              <div className="skeleton-avatar pd-skeleton-avatar"></div>
+            </div>
+            <div className="pharmacy-detail-info">
+              <div className="skeleton-title pd-skeleton-name"></div>
+              <div className="skeleton-line short pd-skeleton-rating"></div>
+              <div className="ph-meta-row">
+                <div className="skeleton-line medium"></div>
+                <div className="skeleton-line long"></div>
+                <div className="skeleton-line medium"></div>
+                <div className="skeleton-line short"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="pharmacy-detail-meds-title">Available Medicines</div>
+        <div className="user-medicines-grid">
+          {[1, 2, 3, 4].map((i) => (
+            <div className="user-medicine-card pd-skeleton-med-card" key={i}>
+              <div className="skeleton pd-skeleton-med-image"></div>
+              <div className="med-card-body">
+                <div className="skeleton-line medium"></div>
+                <div className="skeleton-line short"></div>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -490,7 +521,6 @@ function PharmacyDetail() {
                       disabled={outOfStock}
                       onClick={() => {
                         addToCart(pharmacy._id, pharmacy.pharmacyName, med, qty);
-                        alert("Added to cart");
                       }}
                     >
                       {outOfStock ? "Out of Stock" : "Add to Cart"}

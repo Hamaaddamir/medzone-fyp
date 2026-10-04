@@ -70,6 +70,13 @@ const missedSaleSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
     },
+    // Set when the miss came from packing an assigned order (the cashier could
+    // not supply part of it) rather than a walk-in who left empty-handed.
+    orderId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Order',
+        default: null,
+    },
 }, { timestamps: true });
 
 // Both the report table and the "top missed this week" rollup filter by

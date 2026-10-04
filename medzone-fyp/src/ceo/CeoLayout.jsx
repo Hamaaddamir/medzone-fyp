@@ -6,6 +6,7 @@ import AccountStatusBanner from "../components/AccountStatusBanner";
 import UnreadBadge from "../components/UnreadBadge";
 import useDirectoryChatUnread from "../components/useDirectoryChatUnread";
 import { useAuth } from "../context/AuthContext";
+import { confirmAction } from "../utils/confirmStore";
 
 const CeoLayout = () => {
   const { user, logout, refreshUser } = useAuth();
@@ -31,8 +32,14 @@ const CeoLayout = () => {
   ];
   const isAllowed = (to) => to.includes("/subscription");
 
-  const handleLogout = () => {
-    if (window.confirm("Log out of CEO Panel?")) logout();
+  const handleLogout = async () => {
+    const confirmed = await confirmAction({
+      title: "Log out of CEO Panel?",
+      confirmText: "Log Out",
+      cancelText: "Cancel",
+      danger: false,
+    });
+    if (confirmed) logout();
   };
 
   return (

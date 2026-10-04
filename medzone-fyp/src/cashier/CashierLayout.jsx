@@ -8,6 +8,7 @@ import useDirectoryChatUnread from '../components/useDirectoryChatUnread';
 import useAssignedOrdersCount from './useAssignedOrdersCount';
 import { getShiftState, subscribe, setShift, refreshShift } from './shiftStore';
 import { getCartState, subscribe as subscribeCart, clearCart } from './cartStore';
+import { showToast } from '../utils/toastStore';
 import './cashier.css';
 
 const BANNER_TIMEOUT_MS = 10000;
@@ -107,7 +108,7 @@ export default function CashierLayout() {
       setShowShiftModal(false);
       await doLogout();
     } catch (error) {
-      alert(error.response?.data?.message || error.message || 'Failed to clock out');
+      showToast({ title: error.response?.data?.message || error.message || 'Failed to clock out', variant: 'warning' });
       setClockingOut(false);
     }
   };

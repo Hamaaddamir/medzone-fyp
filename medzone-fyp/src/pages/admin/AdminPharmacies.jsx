@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import api, { mediaUrl } from '../../services/api';
+import { confirmAction } from '../../utils/confirmStore';
 import './AdminPages.css';
 
 // Document fields shown in pending pharmacist cards
@@ -62,7 +63,14 @@ function AdminPharmacies() {
     };
 
     const handleReject = async (id) => {
-        if (window.confirm('Are you sure you want to reject this pharmacist application?')) {
+        const confirmed = await confirmAction({
+            title: 'Reject this pharmacist application?',
+            message: '',
+            confirmText: 'Reject',
+            cancelText: 'Cancel',
+            danger: true,
+        });
+        if (confirmed) {
             try {
                 await api.patch(`/auth/users/${id}`, { isApproved: false });
                 fetchData(); // Refresh the lists

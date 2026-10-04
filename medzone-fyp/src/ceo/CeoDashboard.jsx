@@ -4,6 +4,7 @@ import api from "../services/api";
 import analyticsService from "../services/analytics.service";
 import customerService from "../services/customer.service";
 import { useAuth } from "../context/AuthContext";
+import { showToast } from "../utils/toastStore";
 
 const fmtRs = (n) => "Rs " + (Number(n) || 0).toLocaleString();
 
@@ -85,7 +86,7 @@ const CeoDashboard = () => {
         if (active) {
           const msg = err?.response?.data?.message || "Failed to load dashboard data";
           setError(msg);
-          alert(msg);
+          showToast({ title: msg, variant: "warning" });
         }
       } finally {
         if (active) setLoading(false);

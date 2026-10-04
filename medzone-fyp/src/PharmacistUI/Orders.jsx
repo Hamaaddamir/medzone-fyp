@@ -5,6 +5,8 @@ import { useSocket } from '../context/SocketContext';
 import { mediaUrl } from '../services/api';
 import { getOrderItems } from '../utils/orderItems';
 import OrderChatPanel from '../components/chat/OrderChatPanel';
+import { showToast } from '../utils/toastStore';
+import { confirmAction } from '../utils/confirmStore';
 
 // A rider is reachable exactly while they hold the order. Matches
 // LIVE_ORDER_STATUSES on the server, so the Chat button is never offered for a
@@ -27,7 +29,7 @@ const SUMMARY_TILES = [
   { key: 'Pending', label: 'Pending', icon: 'bi-hourglass-split', tone: 'amber', match: ['Pending'] },
   { key: 'Confirmed', label: 'Confirmed', icon: 'bi-check2-circle', tone: 'blue', match: ['Confirmed'] },
   { key: 'Preparing', label: 'Preparing', icon: 'bi-box-seam', tone: 'amber', match: ['Preparing'] },
-  { key: 'Ready', label: 'Ready', icon: 'bi-bag-check', tone: 'green', match: ['Ready'] },
+  { key: 'Ready', label: 'Ready', icon: 'bi-bag-check', tone: 'green', match: ['Ready', 'available_for_pickup'] },
   { key: 'Dispatched', label: 'Out for Delivery', icon: 'bi-truck', tone: 'indigo', match: ['Dispatched'] },
 ];
 
@@ -86,7 +88,30 @@ function Orders() {
   const [viewingPrescription, setViewingPrescription] = useState(null); // order currently shown in the viewer modal
   const [viewedPrescriptionIds, setViewedPrescriptionIds] = useState(() => new Set()); // orderIds the pharmacist has opened the viewer for
 
-  const orderStatuses = ['All', 'Pending', 'Confirmed', 'Assigned', 'Preparing', 'Ready', 'Dispatched', 'Delivered', 'Rejected', 'Returned', 'ready_for_pickup', 'picked_up'];
+  const orderStatuses = ['All', 'Pending', 'Confirmed', 'Assigned', 'Preparing', 'Ready', 'available_for_pickup', 'Dispatched', 'Delivered', 'Rejected', 'Returned', 'ready_for_pickup', 'picked_up'];
+
+  // 1-second ticker so a live rider broadcast flips to "Needs manual
+  // assignment" at the 60s mark without waiting for a refetch.
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const BROADCAST_WINDOW_MS = 60000;
+  const isAwaitingRider = (order) => order.orderStatus === 'available_for_pickup';
+  // Stuck = broadcast window elapsed, or no start time to prove it is still live.
+  const isStuck = (order) => {
+    if (!isAwaitingRider(order)) return false;
+    const started = order.dispatchStartedAt ? new Date(order.dispatchStartedAt).getTime() : NaN;
+    return Number.isNaN(started) || nowTick - started >= BROADCAST_WINDOW_MS;
+  };
+  const scrollToOrder = (orderId) => {
+    const el = document.getElementById(`order-card-${orderId}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add('order-card-flash');
+    setTimeout(() => el.classList.remove('order-card-flash'), 2000);
+  };
   const paymentStatuses = ['All', 'Paid', 'COD', 'Pending'];
 
   useEffect(() => {
@@ -159,7 +184,9 @@ function Orders() {
     let filtered = [...orders];
 
     if (statusFilter !== 'All') {
-      filtered = filtered.filter(order => order.orderStatus === statusFilter);
+      // The Ready filter also covers orders awaiting a rider (same tab as Ready).
+      filtered = filtered.filter(order => order.orderStatus === statusFilter
+        || (statusFilter === 'Ready' && order.orderStatus === 'available_for_pickup'));
     }
 
     if (paymentFilter !== 'All') {
@@ -184,7 +211,8 @@ function Orders() {
 
   const handleRejectOrder = async (orderId) => {
     if (actionLoadingId === orderId) return;
-    if (!window.confirm('Are you sure you want to reject this order?')) {
+    const confirmed = await confirmAction({ title: 'Reject this order?', message: '', confirmText: 'Reject', cancelText: 'Cancel', danger: true });
+    if (!confirmed) {
       return;
     }
 
@@ -245,13 +273,13 @@ function Orders() {
       if (cashier) {
         setAssignedCashierName(prev => ({ ...prev, [order._id]: cashier.name }));
       }
-      alert(`Order assigned to ${cashier ? cashier.name : 'Cashier'}`);
+      showToast({ title: `Order assigned to ${cashier ? cashier.name : 'Cashier'}`, variant: 'success' });
       // ...then reconcile with the server, same as accept/reject/status-change,
       // so any server-side side effects (timestamps, notifications) aren't lost.
       await fetchOrders();
     } catch (err) {
       const msg = err?.response?.data?.message || err?.message || 'Unknown error';
-      alert(`Assignment failed: ${msg}`);
+      showToast({ title: `Assignment failed: ${msg}`, variant: 'warning' });
     } finally {
       setAssigningId(null);
     }
@@ -276,12 +304,12 @@ function Orders() {
       if (rider) {
         setAssignedRiderName(prev => ({ ...prev, [order._id]: rider.name }));
       }
-      alert(res.message || `Offer sent to ${rider ? rider.name : 'the rider'}`);
+      showToast({ title: res.message || `Offer sent to ${rider ? rider.name : 'the rider'}`, variant: 'success' });
       // Then reconcile, same as the cashier assignment does.
       await fetchOrders();
     } catch (err) {
       const msg = err?.response?.data?.message || err?.message || 'Unknown error';
-      alert(`Could not assign a rider: ${msg}`);
+      showToast({ title: `Could not assign a rider: ${msg}`, variant: 'warning' });
     } finally {
       setAssigningRiderId(null);
     }
@@ -358,6 +386,7 @@ function Orders() {
       Assigned: 'bg-primary',
       Preparing: 'bg-warning text-dark',
       Ready: 'bg-success',
+      available_for_pickup: 'bg-warning text-dark',
       Dispatched: 'bg-info text-dark',
       Delivered: 'bg-success',
       Rejected: 'bg-danger',
@@ -374,9 +403,16 @@ function Orders() {
   const STATUS_LABEL = {
     ready_for_pickup: 'Ready for Pickup',
     picked_up: 'Picked Up',
+    available_for_pickup: 'Ready — awaiting rider',
     Dispatched: 'Out for Delivery',
   };
   const statusLabel = (status) => STATUS_LABEL[status] || status;
+  // Order-aware label: an order awaiting a rider is either still being
+  // broadcast or has gone stale and needs the manager.
+  const orderStatusLabel = (order) => {
+    if (!isAwaitingRider(order)) return statusLabel(order.orderStatus);
+    return isStuck(order) ? 'Needs manual assignment' : 'Waiting for rider';
+  };
 
   const isPickup = (order) => order.orderType === 'pickup';
 
@@ -412,6 +448,7 @@ function Orders() {
       Assigned: '#3b82f6',
       Preparing: '#f59e0b',
       Ready: '#10b981',
+      available_for_pickup: '#f59e0b',
       Dispatched: '#6366f1',
       Delivered: '#10b981',
       Rejected: '#ef4444',
@@ -439,6 +476,7 @@ function Orders() {
       Assigned: 'assigned',
       Preparing: 'preparing',
       Ready: 'ready',
+      available_for_pickup: 'ready',
       Dispatched: 'dispatched',
       Delivered: 'delivered',
       Rejected: 'rejected',
@@ -615,8 +653,10 @@ function Orders() {
       );
     }
 
-    if (order.orderStatus === 'Ready') {
+    if (order.orderStatus === 'Ready' || order.orderStatus === 'available_for_pickup') {
       const offered = riderOf(order);
+      const awaitingRider = isAwaitingRider(order);
+      const stuck = isStuck(order);
       const isAssigningRider = assigningRiderId === order._id;
       const currentRider = selectedRiderId[order._id] || '';
       const isCod = order.paymentMethod === 'cod';
@@ -628,7 +668,11 @@ function Orders() {
               <i className="bi bi-person-check-fill me-1"></i> Packed by: <strong>{getAssignedCashierName(order)}</strong>
             </div>
             <div className="waiting-note ready-note">
-              {offered
+              {awaitingRider
+                ? (stuck
+                  ? '⚠️ No rider accepted — assign one manually'
+                  : '📡 Broadcasting to nearby riders… (or assign one yourself)')
+                : offered
                 ? order.riderAcceptedAt
                   ? `🛵 ${getAssignedRiderName(order)} is collecting this order`
                   : `⏳ Waiting for ${getAssignedRiderName(order)} to accept…`
@@ -779,7 +823,7 @@ function Orders() {
     const handler = getHandlerName(order);
 
     return (
-      <div key={order._id} className={`order-card ${getCardAccent(order.orderStatus)}`}>
+      <div key={order._id} id={`order-card-${order._id}`} className={`order-card ${getCardAccent(order.orderStatus)}`}>
         {/* Card Header */}
         <div className="order-card-header">
           <div className="order-head-left">
@@ -798,7 +842,8 @@ function Orders() {
             </span>
             <span className={`badge rounded-pill ${getStatusBadge(order.orderStatus)}`}>
               <span className="badge-dot" style={{ background: getStatusDot(order.orderStatus) }}></span>
-              {statusLabel(order.orderStatus)}
+              {isAwaitingRider(order) && !isStuck(order) && <i className="bi bi-broadcast me-1 broadcast-pulse"></i>}
+              {orderStatusLabel(order)}
             </span>
             <span className={`badge rounded-pill ${getPaymentBadge(order.paymentStatus)}`}>
               <span className="badge-dot" style={{ background: getPaymentDot(order.paymentStatus) }}></span>
@@ -1088,6 +1133,23 @@ function Orders() {
             )}
           </div>
         </div>
+
+        {/* ── Stuck dispatches: nobody accepted the broadcast. Hidden when none. ── */}
+        {orders.some(isStuck) && (
+          <div className="stuck-orders-section">
+            <div className="stuck-orders-title">
+              <i className="bi bi-exclamation-triangle-fill"></i> Needs manual assignment
+            </div>
+            {orders.filter(isStuck).map((o) => (
+              <div key={o._id} className="stuck-orders-row">
+                <span><strong>#{o.orderId}</strong> · {o.customerName}</span>
+                <button type="button" className="btn-assign-rider" onClick={() => scrollToOrder(o._id)}>
+                  <i className="bi bi-scooter me-1"></i> Assign rider
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* ── Content ── */}
         {loading ? (

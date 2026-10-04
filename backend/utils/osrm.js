@@ -104,7 +104,7 @@ async function fromOrs(startLng, startLat, endLng, endLat) {
 /** Average city riding speed, for the straight-line fallback's ETA. */
 const FALLBACK_SPEED_MPS = 20 * 1000 / 3600; // 20 km/h
 
-function haversineMetres(lat1, lon1, lat2, lon2) {
+export function haversineMetres(lat1, lon1, lat2, lon2) {
     const R = 6371000;
     const toRad = (d) => (d * Math.PI) / 180;
     const dLat = toRad(lat2 - lat1);

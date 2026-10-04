@@ -149,7 +149,7 @@ const SubscriptionPage = ({
               {formatDate(user.subscriptionExpiry)})
             </span>
             <button
-              onClick={() => alert("Contact support to manage your current subscription.")}
+              onClick={() => showToast({ title: "Contact support to manage your current subscription.", variant: "warning" })}
               style={{
                 background: "#059669",
                 color: "#fff",

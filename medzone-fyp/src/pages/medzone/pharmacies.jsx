@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import pharmacyService from "../../services/pharmacy.service";
 import "./user-pharmacies.css";
+import { showToast } from "../../utils/toastStore";
 
 // "Hamaad and sons" -> "HS", "Gujranwala Medix" -> "GM", single word -> first
 // two letters. Used for the card avatar so a pharmacy is recognisable at a
@@ -63,7 +64,7 @@ function Pharmacies() {
   const showOnMap = (e, pharmacy) => {
     e.stopPropagation();
     if (!pharmacy.latitude || !pharmacy.longitude) {
-      alert("This pharmacy has not set a location on the map yet.");
+      showToast({ title: "This pharmacy has not set a location on the map yet.", variant: "warning" });
       return;
     }
     navigate(`/medzone/explore-map?pharmacy=${pharmacy._id}`);
@@ -116,8 +117,23 @@ function Pharmacies() {
 
       {/* ── States ── */}
       {loading && (
-        <div className="pharmacies-loading">
-          <div className="ph-spinner"></div>Loading pharmacies…
+        <div className="ph-skeleton-grid">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div className="skeleton-card ph-skeleton-card" key={i}>
+              <div className="ph-skeleton-top">
+                <div className="skeleton-avatar"></div>
+                <div className="skeleton-text">
+                  <div className="skeleton-line medium"></div>
+                  <div className="skeleton-line short"></div>
+                </div>
+              </div>
+              <div className="skeleton-line ph-skeleton-badge"></div>
+              <div className="skeleton-line short ph-skeleton-rating"></div>
+              <div className="skeleton-line long"></div>
+              <div className="skeleton-line medium"></div>
+              <div className="skeleton-line short"></div>
+            </div>
+          ))}
         </div>
       )}
 

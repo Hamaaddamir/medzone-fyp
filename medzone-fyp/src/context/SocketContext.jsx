@@ -47,6 +47,7 @@ const STATUS_LABEL = {
     ready_for_pickup: 'Ready for Pickup',
     picked_up: 'Picked Up',
     Dispatched: 'Out for Delivery',
+    available_for_pickup: 'Finding a rider',
 };
 const labelOf = (status) => STATUS_LABEL[status] || status;
 
@@ -65,6 +66,9 @@ export const useSocket = () => {
         assignedOrders: [],
         pickupReady: null,
         riderOffers: [],
+        broadcastOrders: [],
+        dismissBroadcastOrder: () => {},
+        bumpOrderUpdate: () => {},
         otpGenerated: null,
         otpReveal: null,
         returnOtp: null,
@@ -98,6 +102,12 @@ export const SocketProvider = ({ children }) => {
     // the single draining consumer — two clearers would race, as the
     // clearAssignedOrder comment below explains.
     const [riderOffers, setRiderOffers] = useState([]);
+    // Batch H1: the broadcast pool. Orders pushed to every nearby rider at once —
+    // unlike riderOffers (one rider, one order) several can be live together, and
+    // each is claimable by whichever rider taps Accept first. A card flagged
+    // `taken` stays briefly so the loser sees "Already taken" rather than a
+    // silent disappearance.
+    const [broadcastOrders, setBroadcastOrders] = useState([]);
     // The customer's handover code, and the rider's prompt to ask for it. Only
     // ever one of each in flight, so these are single slots rather than queues.
     const [otpGenerated, setOtpGenerated] = useState(null);
@@ -242,6 +252,55 @@ export const SocketProvider = ({ children }) => {
                 setRiderOffers((prev) => prev.filter((o) => o.orderId !== data.orderId));
             });
 
+            // ── Rider-picks dispatch (Batch H1) ──
+            socket.on('new_order_available', (data) => {
+                // data: { orderId, orderIdDisplay, pharmacyName, customerArea,
+                //         deliveryFee, riderEarnings, distanceKm, expiresAt }
+                setBroadcastOrders((prev) => [data, ...prev.filter((o) => o.orderId !== data.orderId)]);
+            });
+
+            socket.on('order_taken', (data) => {
+                setBroadcastOrders((prev) =>
+                    prev.map((o) => (o.orderId === data.orderId ? { ...o, taken: true } : o))
+                );
+                setTimeout(() => {
+                    setBroadcastOrders((prev) => prev.filter((o) => o.orderId !== data.orderId));
+                }, 3000);
+            });
+
+            // Manager side: refetch is what changes the dashboard.
+            socket.on('order_stuck', (data) => {
+                setOrderUpdateFlag(Date.now());
+                showToast({
+                    title: 'Needs manual assignment',
+                    message: `No rider accepted order ${data.orderIdDisplay || ''}`.trim(),
+                    variant: 'warning',
+                    key: `stuck-${data.orderId}`,
+                    duration: 6000,
+                });
+            });
+
+            socket.on('order_accepted', (data) => {
+                setOrderUpdateFlag(Date.now());
+                showToast({
+                    title: 'Rider accepted',
+                    message: `${data.riderName || 'A rider'} took the order`,
+                    variant: 'success',
+                    key: `accepted-${data.orderId}`,
+                });
+            });
+
+            // Customer side: the existing order_update already refetches tracking.
+            socket.on('rider_on_the_way', (data) => {
+                setOrderUpdateFlag(Date.now());
+                showToast({
+                    title: 'Rider on the way',
+                    message: `${data.riderName || 'Your rider'} is heading to the pharmacy`,
+                    variant: 'success',
+                    key: `rider-way-${data.orderId}`,
+                });
+            });
+
             socket.on('delivery_otp_generated', (data) => {
                 setOtpGenerated(data);
                 // The card lives inside the order list, so it has to refetch to
@@ -350,6 +409,11 @@ export const SocketProvider = ({ children }) => {
                 socket.off('pickup_ready');
                 socket.off('new_order_assigned');
                 socket.off('rider_offer_expired');
+                socket.off('new_order_available');
+                socket.off('order_taken');
+                socket.off('order_stuck');
+                socket.off('order_accepted');
+                socket.off('rider_on_the_way');
                 socket.off('delivery_otp_generated');
                 socket.off('delivery_otp_reveal');
                 socket.off('return_otp_generated');
@@ -388,6 +452,14 @@ export const SocketProvider = ({ children }) => {
         setRiderOffers((prev) => prev.filter((o) => o.orderId !== orderId));
     };
 
+    const dismissBroadcastOrder = (orderId) => {
+        setBroadcastOrders((prev) => prev.filter((o) => o.orderId !== orderId));
+    };
+
+    // Lets a component outside this provider's own handlers (the rider's accept
+    // button) trigger the same refetch an order_update event would.
+    const bumpOrderUpdate = () => setOrderUpdateFlag(Date.now());
+
     const clearContactShare = () => setContactShare(null);
     const clearRiderPosition = () => setRiderPosition(null);
 
@@ -403,6 +475,7 @@ export const SocketProvider = ({ children }) => {
         assignedOrders,
         pickupReady,
         riderOffers,
+        broadcastOrders,
         otpGenerated,
         otpReveal,
         returnOtp,
@@ -412,6 +485,8 @@ export const SocketProvider = ({ children }) => {
         clearAssignedOrder,
         clearPickupReady,
         clearRiderOffer,
+        dismissBroadcastOrder,
+        bumpOrderUpdate,
         clearContactShare,
         clearRiderPosition,
     };

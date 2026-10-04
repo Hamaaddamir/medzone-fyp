@@ -6,6 +6,7 @@ import { useSocket } from '../context/SocketContext';
 import { getOrderItems } from '../utils/orderItems';
 import { getRiderState, subscribe, setRiderState, refreshRiderState, setOtpState, clearOtpState } from './riderStore';
 import { ZONE_CENTRES, DEFAULT_CENTRE } from '../utils/zoneCentres';
+import { getLocationState, subscribeLocation } from './riderLocationStore';
 import './rider.css';
 
 // `customerId` / `pharmacistId` arrive as bare ids from the rider endpoints but as
@@ -63,9 +64,14 @@ export default function RiderHome() {
     const [secondsLeft, setSecondsLeft] = useState(0);
     const declinedRef = useRef(new Set());
 
+    // Batch H2: the rider's real position (or the zone they picked after denying
+    // location). Until the first fix arrives — or when the rider is offline and
+    // nothing has been asked yet — the map still needs somewhere to look, so it
+    // falls back to the zone on their profile, as it always used to.
+    const liveLocation = useSyncExternalStore(subscribeLocation, getLocationState);
     const location = useMemo(
-        () => ZONE_CENTRES[zone] || DEFAULT_CENTRE,
-        [zone]
+        () => liveLocation.position || ZONE_CENTRES[zone] || DEFAULT_CENTRE,
+        [liveLocation.position, zone]
     );
 
     const loadActive = useCallback(async () => {

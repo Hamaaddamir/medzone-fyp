@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../../services/api";
 import { useAuth } from "../../context/AuthContext.jsx";
+import { showToast } from "../../utils/toastStore";
 
 function CustomerProfile() {
   const { user, updateUser } = useAuth();
@@ -27,7 +28,7 @@ function CustomerProfile() {
         phone: form.phone.trim(),
         address: form.address.trim(),
       });
-      alert("Profile updated!");
+      showToast({ title: "Profile updated!", variant: "success" });
       updateUser({
         name: form.name.trim(),
         phone: form.phone.trim(),
@@ -35,7 +36,7 @@ function CustomerProfile() {
       });
     } catch (err) {
       const msg = err.response?.data?.message || "Failed to update profile. Please try again.";
-      alert(msg);
+      showToast({ title: msg, variant: "warning" });
     } finally {
       setSaving(false);
     }

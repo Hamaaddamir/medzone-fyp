@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import api from '../../services/api';
+import { showToast } from '../../utils/toastStore';
 import './AdminPages.css';
 
 const STATUS_BADGE = {
@@ -48,7 +49,7 @@ function TodayRiderPayments() {
         setConfirmingId(riderId);
         try {
             const res = await api.put(`/admin/riders/confirm-deposit/${riderId}`);
-            alert(res.data?.message || 'Confirmed');
+            showToast({ title: res.data?.message || 'Confirmed', variant: 'success' });
             const outstandingAfter = res.data?.reconciliation?.outstandingAfter || 0;
             await fetchRows();
             // applyConfirmedDeposits credits partial deposits oldest-debt-first on
@@ -65,7 +66,7 @@ function TodayRiderPayments() {
                 });
             }
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to confirm deposit');
+            showToast({ title: err.response?.data?.message || 'Failed to confirm deposit', variant: 'warning' });
         } finally {
             setConfirmingId(null);
         }
@@ -78,14 +79,14 @@ function TodayRiderPayments() {
                 reason: `Deposit shortfall: Rs ${outstandingAfter} still outstanding after confirming today's deposit.`,
                 severity: 'medium',
             });
-            alert(`${riderName} flagged for a deposit shortfall.`);
+            showToast({ title: `${riderName} flagged for a deposit shortfall.`, variant: 'success' });
             setShortfalls((prev) => {
                 const next = { ...prev };
                 delete next[riderId];
                 return next;
             });
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to flag rider');
+            showToast({ title: err.response?.data?.message || 'Failed to flag rider', variant: 'warning' });
         } finally {
             setFlaggingId(null);
         }

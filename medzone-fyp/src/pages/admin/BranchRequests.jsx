@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import api, { mediaUrl } from '../../services/api';
+import { showToast } from '../../utils/toastStore';
 import './AdminPages.css';
 
 const DOCUMENT_LABELS = ['Degree Certificate', 'Pharmacy License', 'ID Proof'];
@@ -40,10 +41,10 @@ function BranchRequests() {
             // Use the server's message so the "approved, but the credentials
             // email could not be sent" case is visible rather than silently
             // reported as a clean success.
-            alert(res.data?.message || 'Branch request approved — manager account created');
+            showToast({ title: res.data?.message || 'Branch request approved — manager account created', variant: 'success' });
             await fetchRequests();
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to approve request');
+            showToast({ title: err.response?.data?.message || 'Failed to approve request', variant: 'warning' });
         } finally {
             setActionLoading((p) => ({ ...p, [id]: '' }));
         }
@@ -64,7 +65,7 @@ function BranchRequests() {
             setResubmitRequest(null);
             await fetchRequests();
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to request resubmission');
+            showToast({ title: err.response?.data?.message || 'Failed to request resubmission', variant: 'warning' });
         } finally {
             setActionLoading((p) => ({ ...p, [resubmitRequest._id]: '' }));
         }
@@ -83,7 +84,7 @@ function BranchRequests() {
             setRejectRequest(null);
             await fetchRequests();
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to reject request');
+            showToast({ title: err.response?.data?.message || 'Failed to reject request', variant: 'warning' });
         } finally {
             setActionLoading((p) => ({ ...p, [rejectRequest._id]: '' }));
         }

@@ -3,7 +3,8 @@ import mongoose from 'mongoose';
 import Order from '../models/Order.js';
 import Medicine from '../models/Medicine.js';
 import User from '../models/User.js';
-import { protect, authorize, checkApproval } from '../middleware/auth.js';
+import { protect, authorize, checkApproval, approvedRider } from '../middleware/auth.js';
+import { startDispatch, cancelDispatch, acceptDispatch } from '../utils/dispatch.js';
 import { requireSubscription } from '../middleware/subscriptionGate.js';
 import { uploadPrescription } from '../middleware/upload.js';
 import { emitTo } from '../socket.js';
@@ -1064,6 +1065,56 @@ router.get('/:id/tracking', protect, authorize('user'), async (req, res) => {
     }
 });
 
+/**
+ * @swagger
+ * /api/orders/{orderId}/rider-accept:
+ *   post:
+ *     summary: Claim a broadcast delivery (Rider only)
+ *     description: >
+ *       First rider to call this on an 'available_for_pickup' order wins. The claim is
+ *       one conditional update, so simultaneous accepts yield exactly one 200; every
+ *       other caller gets 409 `{ taken: true }` (or `{ expired: true }` once the window
+ *       is over).
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200: { description: Order claimed; full delivery address included }
+ *       409: { description: Already taken, or no longer available }
+ */
+// @route   POST /api/orders/:orderId/rider-accept  @access Private/Rider
+// Declared above the pharmacist-only router.use() block on purpose.
+router.post('/:orderId/rider-accept', protect, authorize('rider'), approvedRider, async (req, res) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.orderId)) {
+            return res.status(404).json({ success: false, message: 'Order not found' });
+        }
+        const result = await acceptDispatch(req.params.orderId, req.user);
+        if (!result.ok) return res.status(result.status).json(result.body);
+
+        const order = result.order;
+        res.json({
+            success: true,
+            message: 'Order accepted',
+            data: {
+                _id: order._id,
+                orderId: order.orderId,
+                orderStatus: order.orderStatus,
+                customerName: order.customerName,
+                // The full address is withheld from the broadcast card and only
+                // revealed here, once the rider has actually claimed the order.
+                deliveryAddress: order.deliveryAddress,
+                totalAmount: order.totalAmount,
+                deliveryFee: order.deliveryFee,
+                isCod: order.paymentMethod === 'cod',
+            },
+        });
+    } catch (error) {
+        console.error('Error accepting broadcast order:', error);
+        res.status(500).json({ success: false, message: 'Failed to accept order' });
+    }
+});
+
 // ─── PHARMACIST ROUTES ────────────────────────────────────────────────────────
 router.use(protect);
 router.use(authorize('pharmacist'));
@@ -1331,6 +1382,7 @@ router.put('/:id/reject', requireSubscription, async (req, res) => {
         // delivered and returned paths cleared this, which leaked one entry per
         // order that was rejected after dispatch.
         clearRoute(order._id);
+        cancelDispatch(order._id);
 
         // TODO E-future: reverse currentBalance on credit sale cancellation
         //
@@ -1444,7 +1496,7 @@ router.put('/:id/status', requireSubscription, async (req, res) => {
         // those are set only by their own dedicated endpoints (rider assignment;
         // routes/cashier.js's pick-confirmation), never by a manager typing a
         // status here.
-        const validStatuses = ['Pending', 'Confirmed', 'Ready', 'Dispatched', 'Delivered', 'Rejected'];
+        const validStatuses = ['Pending', 'Confirmed', 'Ready', 'available_for_pickup', 'Dispatched', 'Delivered', 'Rejected'];
         if (!validStatuses.includes(status))
             return res.status(400).json({ success: false, message: 'Invalid order status' });
 
@@ -1458,6 +1510,17 @@ router.put('/:id/status', requireSubscription, async (req, res) => {
         if (!transition.ok)
             return res.status(400).json({ success: false, message: transition.message });
 
+        // Asking for the broadcast state directly opens the rider broadcast on a
+        // Ready order. The conditional update inside startDispatch does the status
+        // flip, so it must not be pre-written here.
+        if (status === 'available_for_pickup') {
+            const opened = await startDispatch(order);
+            if (!opened) {
+                return res.status(400).json({ success: false, message: 'A rider broadcast is already open for this order' });
+            }
+            return res.json({ success: true, data: order, message: 'Order offered to nearby riders' });
+        }
+
         // Same reasoning as PUT /:id/reject — a rejection reached through this route
         // has to return the reserved stock too.
         if (status === 'Rejected') {
@@ -1465,8 +1528,25 @@ router.put('/:id/status', requireSubscription, async (req, res) => {
             clearRoute(order._id);
         }
 
+        // The manager acting on an order directly ends any live rider broadcast,
+        // so a rider cannot still claim an order that was just dispatched or rejected.
+        if (status === 'Rejected' || status === 'Dispatched') {
+            cancelDispatch(order._id);
+        }
+
         order.orderStatus = status;
         await order.save();
+
+        // Batch H1: a delivery order that becomes Ready is offered to nearby riders
+        // straight away. Failure to broadcast must not undo the status change — the
+        // manager's Assign Rider fallback still works on a Ready order.
+        if (status === 'Ready' && order.orderType !== 'pickup') {
+            try {
+                await startDispatch(order);
+            } catch (e) {
+                console.error(`Failed to start dispatch for order ${order._id}: ${e.message}`);
+            }
+        }
 
         // Room-based socket emits (real-time order update)
         emitTo(`user_${order.customerId}`, 'order_update', { orderId: order._id, status: order.orderStatus });
@@ -1761,7 +1841,9 @@ router.put('/:id/assign-rider', requireSubscription, async (req, res) => {
                 message: 'A pickup order is collected at the counter — it has no rider',
             });
         }
-        if (order.orderStatus !== 'Ready') {
+        // 'available_for_pickup' is a live (or stuck) rider broadcast — the manager
+        // fallback below takes it over.
+        if (!['Ready', 'available_for_pickup'].includes(order.orderStatus)) {
             return res.status(400).json({
                 success: false,
                 message: `Order must be Ready before a rider is assigned (it is ${order.orderStatus})`,
@@ -1802,6 +1884,27 @@ router.put('/:id/assign-rider', requireSubscription, async (req, res) => {
                     code: 'COD_CAP_REACHED',
                 });
             }
+        }
+
+        // Taking over a broadcast: pull the order back to 'Ready' with one
+        // conditional update, so a rider whose accept lands in the same instant
+        // either wins cleanly (we get null and refuse) or loses cleanly. Only then
+        // are the timers cancelled and the other riders' cards cleared.
+        if (order.orderStatus === 'available_for_pickup') {
+            const reclaimed = await Order.findOneAndUpdate(
+                { _id: order._id, orderStatus: 'available_for_pickup' },
+                { $set: { orderStatus: 'Ready' }, $unset: { dispatchStartedAt: 1 } },
+                { new: true }
+            ).select('_id');
+            if (!reclaimed) {
+                return res.status(409).json({
+                    success: false,
+                    message: 'A rider just accepted this order',
+                });
+            }
+            cancelDispatch(order._id);
+            order.orderStatus = 'Ready';
+            order.dispatchStartedAt = undefined;
         }
 
         const now = new Date();

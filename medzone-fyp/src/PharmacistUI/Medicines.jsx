@@ -12,6 +12,7 @@ import saltInfoService from '../services/saltInfo.service';
 import { saltForBrand } from '../utils/brandToSalt';
 import { effectivePackLevels, formatStock } from '../utils/packLevels';
 import { showToast } from '../utils/toastStore';
+import { confirmAction } from '../utils/confirmStore';
 import "./pharmacist.css";
 
 // Whole days until expiry, both sides floored to local midnight so the result
@@ -526,7 +527,8 @@ function Medicines() {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this medicine?')) {
+    const confirmed = await confirmAction({ title: 'Delete this medicine?', message: '', confirmText: 'Delete', cancelText: 'Cancel', danger: true });
+    if (!confirmed) {
       return;
     }
 

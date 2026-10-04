@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback } from "react";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { showToast } from "../utils/toastStore";
+import { confirmAction } from "../utils/confirmStore";
 
 // Both names together, but not doubled up when a branch has no distinct
 // branchName of its own yet (the backend falls back branchName to
@@ -103,10 +105,10 @@ const CeoBranches = () => {
     setActionLoading((p) => ({ ...p, [m._id]: "toggle" }));
     try {
       await api.patch(`/ceo/managers/${m._id}/toggle`);
-      alert(m.isActive ? "Manager deactivated" : "Manager activated");
+      showToast({ title: m.isActive ? "Manager deactivated" : "Manager activated", variant: "success" });
       await fetchBranches();
     } catch (err) {
-      alert(err?.response?.data?.message || "Failed to update manager");
+      showToast({ title: err?.response?.data?.message || "Failed to update manager", variant: "warning" });
     } finally {
       setActionLoading((p) => ({ ...p, [m._id]: "" }));
     }
@@ -114,31 +116,38 @@ const CeoBranches = () => {
 
   const resetPassword = async (m) => {
     if (!newPassword || newPassword.length < 6) {
-      alert("New password must be at least 6 characters.");
+      showToast({ title: "New password must be at least 6 characters.", variant: "warning" });
       return;
     }
     setActionLoading((p) => ({ ...p, [m._id]: "reset" }));
     try {
       await api.put(`/ceo/managers/${m._id}/reset-password`, { newPassword });
-      alert("Password reset successfully");
+      showToast({ title: "Password reset successfully", variant: "success" });
       setResetId(null);
       setNewPassword("");
     } catch (err) {
-      alert(err?.response?.data?.message || "Failed to reset password");
+      showToast({ title: err?.response?.data?.message || "Failed to reset password", variant: "warning" });
     } finally {
       setActionLoading((p) => ({ ...p, [m._id]: "" }));
     }
   };
 
   const removeManager = async (m) => {
-    if (!window.confirm(`Remove ${m.managerName} and this branch? This cannot be undone.`)) return;
+    const confirmed = await confirmAction({
+      title: `Remove ${m.managerName}?`,
+      message: "This removes the branch too. This cannot be undone.",
+      confirmText: "Remove",
+      cancelText: "Cancel",
+      danger: true,
+    });
+    if (!confirmed) return;
     setActionLoading((p) => ({ ...p, [m._id]: "remove" }));
     try {
       await api.delete(`/ceo/managers/${m._id}`);
-      alert("Manager removed");
+      showToast({ title: "Manager removed", variant: "success" });
       await fetchBranches();
     } catch (err) {
-      alert(err?.response?.data?.message || "Failed to remove manager");
+      showToast({ title: err?.response?.data?.message || "Failed to remove manager", variant: "warning" });
     } finally {
       setActionLoading((p) => ({ ...p, [m._id]: "" }));
     }
@@ -157,7 +166,7 @@ const CeoBranches = () => {
       setTeamCashiers(res.data?.data || []);
     } catch (err) {
       setTeamError(err?.response?.data?.message || "Failed to load team");
-      alert(err?.response?.data?.message || "Failed to load team");
+      showToast({ title: err?.response?.data?.message || "Failed to load team", variant: "warning" });
     } finally {
       setTeamLoading(false);
     }
@@ -242,13 +251,13 @@ const CeoBranches = () => {
       await api.post("/branch-requests", payload, {
         headers: { "Content-Type": "multipart/form-data" },
       });
-      alert("Branch request submitted — awaiting admin approval");
+      showToast({ title: "Branch request submitted — awaiting admin approval", variant: "success" });
       setShowRequestModal(false);
       await fetchMyRequests();
     } catch (err) {
       const msg = err?.response?.data?.message || "Failed to submit branch request";
       setSubmitError(msg);
-      alert(msg);
+      showToast({ title: msg, variant: "warning" });
     } finally {
       setSubmitting(false);
     }
@@ -257,7 +266,7 @@ const CeoBranches = () => {
   const submitResubmission = async () => {
     if (!resubmitTarget) return;
     if (Object.keys(resubmitDocs).length === 0) {
-      alert("Please upload at least one document before resubmitting.");
+      showToast({ title: "Please upload at least one document before resubmitting.", variant: "warning" });
       return;
     }
     setResubmitting(true);
@@ -270,12 +279,12 @@ const CeoBranches = () => {
       await api.put(`/branch-requests/${resubmitTarget._id}/resubmit`, payload, {
         headers: { "Content-Type": "multipart/form-data" },
       });
-      alert("Documents resubmitted. Awaiting admin approval.");
+      showToast({ title: "Documents resubmitted. Awaiting admin approval.", variant: "success" });
       setResubmitTarget(null);
       setResubmitDocs({});
       await fetchMyRequests();
     } catch (err) {
-      alert(err?.response?.data?.message || "Failed to resubmit documents. Please try again.");
+      showToast({ title: err?.response?.data?.message || "Failed to resubmit documents. Please try again.", variant: "warning" });
     } finally {
       setResubmitting(false);
     }

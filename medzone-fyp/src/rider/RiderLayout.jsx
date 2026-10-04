@@ -4,6 +4,9 @@ import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 import riderService from '../services/rider.service';
 import useRiderChatUnread from './useRiderChatUnread';
+import BroadcastCards from './BroadcastCards';
+import LocationFallback from './LocationFallback';
+import useRiderLocation, { acquireRiderLocationOnce } from './useRiderLocation';
 import {
     getRiderState,
     subscribe,
@@ -64,11 +67,24 @@ export default function RiderLayout() {
 
     const isOnline = rider.riderStatus === 'online' || rider.riderStatus === 'on-delivery';
 
+    // Batch H2: the rider's real location (or a chosen zone if they deny it) while
+    // online — drives their map, the order pool's sorting, and the position the
+    // server's dispatch radius query reads.
+    const { socket } = useSocket();
+    useRiderLocation({
+        online: isOnline,
+        onDelivery: rider.riderStatus === 'on-delivery',
+        socket,
+    });
+
     const toggleOnline = async () => {
         setBusy(true);
         setError('');
         try {
             if (!isOnline) {
+                // First thing, before the shift requests: the browser's location
+                // dialog should appear the instant Go Online is tapped.
+                acquireRiderLocationOnce();
                 // Going online needs an open shift; start one in the same tap
                 // rather than making the rider find a separate clock-in button.
                 if (!rider.isActive) {
@@ -157,6 +173,7 @@ export default function RiderLayout() {
 
     return (
         <div className="rdr-shell">
+            <BroadcastCards />
             <header className="rdr-topbar">
                 <div className="rdr-topbar-left">
                     <span className="rdr-hello">Rider</span>
@@ -218,6 +235,8 @@ export default function RiderLayout() {
                     <NavLink to="/rider/payments" className="rdr-banner-action">Go to Payments</NavLink>
                 </div>
             )}
+
+            <LocationFallback online={isOnline} />
 
             <main className="rdr-content">
                 <Outlet />

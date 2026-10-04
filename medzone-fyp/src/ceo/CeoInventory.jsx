@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import api from "../services/api";
+import { showToast } from "../utils/toastStore";
 
 const fmtDate = (d) => {
   if (!d) return "—";
@@ -65,7 +66,7 @@ const CeoInventory = () => {
     } catch (err) {
       const msg = err?.response?.data?.message || "Failed to load inventory";
       setError(msg);
-      alert(msg);
+      showToast({ title: msg, variant: "warning" });
     } finally {
       setLoading(false);
     }

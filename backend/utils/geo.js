@@ -22,6 +22,12 @@ export const ZONE_CENTRES = {
     'Bahria Town': [31.3660, 74.1830],
     Cantt: [31.5497, 74.3736],
     'Faisal Town': [31.4818, 74.3050],
+    // Batch H2: the rider's zone-fallback list grew; mirrored in
+    // medzone-fyp/src/utils/zoneCentres.js. Approximate area centres.
+    'Wapda Town': [31.4340, 74.2670],
+    'Garden Town': [31.5040, 74.3260],
+    Township: [31.4430, 74.3000],
+    'Iqbal Town': [31.5130, 74.2900],
 };
 export const DEFAULT_CENTRE = [31.5204, 74.3587]; // Lahore
 

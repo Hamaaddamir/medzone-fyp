@@ -4,6 +4,7 @@ import customerService from '../services/customer.service';
 import creditOverrideService from '../services/creditOverride.service';
 import OverrideHistory from './OverrideHistory';
 import { showToast } from '../utils/toastStore';
+import { confirmAction } from '../utils/confirmStore';
 import './pharmacist.css';
 import './Customers.css';
 
@@ -119,7 +120,8 @@ function Customers() {
   };
 
   const disableCustomer = async (c) => {
-    if (!window.confirm(`Disable ${c.name} for credit? Their outstanding balance is not cleared.`)) return;
+    const confirmed = await confirmAction({ title: `Disable ${c.name} for credit?`, message: 'Their outstanding balance is not cleared.', confirmText: 'Disable', cancelText: 'Cancel', danger: true });
+    if (!confirmed) return;
     try {
       const res = await customerService.disable(c._id);
       setNotice(res?.message || 'Customer disabled');

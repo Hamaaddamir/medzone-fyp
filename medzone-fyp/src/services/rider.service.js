@@ -91,6 +91,17 @@ const riderService = {
         }
     },
 
+    // Batch H1: claim a broadcast order. Rejects with the server body, so the
+    // caller can tell `{ taken: true }` ("Already taken") from `{ expired: true }`.
+    acceptBroadcast: async (id) => {
+        try {
+            const res = await api.post(`/orders/${id}/rider-accept`);
+            return res.data;
+        } catch (error) {
+            throw error.response?.data || { message: 'Failed to accept' };
+        }
+    },
+
     decline: async (id) => {
         try {
             const res = await api.post(`/rider/orders/${id}/decline`);

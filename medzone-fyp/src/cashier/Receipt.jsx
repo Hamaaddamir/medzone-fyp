@@ -184,6 +184,20 @@ function Receipt({ pharmacy, order, cashierName, amountTendered, onClose }) {
             </tbody>
           </table>
 
+          {/* Part of a packed order that could not be supplied. The lines above
+              are what was actually fulfilled; this is what was ordered but missing. */}
+          {Array.isArray(order.shortfalls) && order.shortfalls.length > 0 && (
+            <>
+              <div className="receipt-divider" />
+              <div className="receipt-item-detail"><strong>NOT SUPPLIED (missed sale)</strong></div>
+              {order.shortfalls.map((s) => (
+                <div className="receipt-item-detail" key={s.medicineId}>
+                  {s.name} ×{s.quantity} — Rs {Number(s.value).toFixed(2)} removed
+                </div>
+              ))}
+            </>
+          )}
+
           <div className="receipt-divider" />
 
           <div className="receipt-totals">

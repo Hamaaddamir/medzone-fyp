@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
+import { confirmAction } from '../../utils/confirmStore';
 import './AdminPages.css';
 
 function AdminReviews() {
@@ -34,7 +35,14 @@ function AdminReviews() {
     };
 
     const handleDelete = async (id) => {
-        if (!window.confirm('Are you sure you want to delete this review?')) {
+        const confirmed = await confirmAction({
+            title: 'Delete this review?',
+            message: 'Are you sure you want to delete this review?',
+            confirmText: 'Delete',
+            cancelText: 'Cancel',
+            danger: true,
+        });
+        if (!confirmed) {
             return;
         }
         try {

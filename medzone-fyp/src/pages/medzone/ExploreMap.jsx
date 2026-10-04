@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import PharmacyMap from "../../components/PharmacyMap";
 import pharmacyService from "../../services/pharmacy.service";
 import api from "../../services/api";
+import { showToast } from "../../utils/toastStore";
 
 // Haversine distance in km
 const haversineKm = (lat1, lon1, lat2, lon2) => {
@@ -235,19 +236,19 @@ function ExploreMap() {
   // Get directions (calls backend, draws route on map, keeps alert fallback)
   const getDirections = (pharmacy) => {
     if (!pharmacy?.latitude || !pharmacy?.longitude) {
-      alert("This pharmacy has not set a valid address yet.");
+      showToast({ title: "This pharmacy has not set a valid address yet.", variant: "warning" });
       return;
     }
 
     const lat = parseFloat(pharmacy.latitude);
     const lon = parseFloat(pharmacy.longitude);
     if (Number.isNaN(lat) || Number.isNaN(lon)) {
-      alert("Invalid pharmacy coordinates.");
+      showToast({ title: "Invalid pharmacy coordinates.", variant: "warning" });
       return;
     }
 
     if (!navigator.geolocation) {
-      alert("Geolocation is not supported by your browser.");
+      showToast({ title: "Geolocation is not supported by your browser.", variant: "warning" });
       return;
     }
 
@@ -257,7 +258,7 @@ function ExploreMap() {
         const userLon = position.coords.longitude;
 
         if (!userLat || !userLon) {
-          alert("Could not get your location. Please allow location access and try again.");
+          showToast({ title: "Could not get your location. Please allow location access and try again.", variant: "warning" });
           return;
         }
 
@@ -272,7 +273,7 @@ function ExploreMap() {
           const data = res.data;
 
           if (data.error) {
-            alert("Route error: " + data.error);
+            showToast({ title: "Route error: " + data.error, variant: "warning" });
             return;
           }
 
@@ -286,27 +287,27 @@ function ExploreMap() {
                 durationMinutes: data.durationMinutes,
               });
             } else {
-              // Nothing to draw — still show alert
-              alert(
-                `📍 ${pharmacy.pharmacyName}\n\n` +
-                  `🚗 Distance: ${(data.distanceMeters / 1000).toFixed(1)} km\n` +
-                  `⏱️ ETA: ${data.durationMinutes} minutes`
-              );
+              // Nothing to draw — still show toast
+              showToast({
+                title: `${pharmacy.pharmacyName}`,
+                message: `Distance: ${(data.distanceMeters / 1000).toFixed(1)} km · ETA: ${data.durationMinutes} minutes`,
+                variant: "success",
+              });
             }
           } catch {
-            // Decode failed — fallback to alert
-            alert(
-              `📍 ${pharmacy.pharmacyName}\n\n` +
-                `🚗 Distance: ${(data.distanceMeters / 1000).toFixed(1)} km\n` +
-                `⏱️ ETA: ${data.durationMinutes} minutes`
-            );
+            // Decode failed — fallback to toast
+            showToast({
+              title: `${pharmacy.pharmacyName}`,
+              message: `Distance: ${(data.distanceMeters / 1000).toFixed(1)} km · ETA: ${data.durationMinutes} minutes`,
+              variant: "success",
+            });
           }
         } catch (err) {
-          alert(err.response?.data?.error || err.response?.data?.message || "Failed to get directions. Is backend running?");
+          showToast({ title: err.response?.data?.error || err.response?.data?.message || "Failed to get directions. Is backend running?", variant: "warning" });
         }
       },
       () => {
-        alert("Please allow location access to get directions.");
+        showToast({ title: "Please allow location access to get directions.", variant: "warning" });
       }
     );
   };

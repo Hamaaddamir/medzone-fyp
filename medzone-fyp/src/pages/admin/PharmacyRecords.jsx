@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import api, { mediaUrl } from '../../services/api';
+import { showToast } from '../../utils/toastStore';
+import { promptAction } from '../../utils/promptStore';
 import './AdminPages.css';
 
 const DOCUMENT_FIELDS = [
@@ -126,11 +128,11 @@ function PharmacyRecords() {
         setActionLoading(true);
         try {
             const res = await api.put(`/admin/pharmacy-records/${selected._id}/deactivate`);
-            alert(res.data?.message || 'Updated');
+            showToast({ title: res.data?.message || 'Updated', variant: 'success' });
             await fetchRecords();
             setSelected((prev) => (prev ? { ...prev, isActive: res.data?.data?.isActive } : prev));
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to update account');
+            showToast({ title: err.response?.data?.message || 'Failed to update account', variant: 'warning' });
         } finally {
             setActionLoading(false);
         }
@@ -139,16 +141,16 @@ function PharmacyRecords() {
     const handleResetPassword = async () => {
         if (!selected) return;
         if (!resetPasswordValue || resetPasswordValue.length < 6) {
-            alert('New password must be at least 6 characters.');
+            showToast({ title: 'New password must be at least 6 characters.', variant: 'warning' });
             return;
         }
         setActionLoading(true);
         try {
             await api.put(`/admin/pharmacy-records/${selected._id}/reset-password`, { newPassword: resetPasswordValue });
-            alert('Password reset successfully');
+            showToast({ title: 'Password reset successfully', variant: 'success' });
             setResetPasswordValue('');
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to reset password');
+            showToast({ title: err.response?.data?.message || 'Failed to reset password', variant: 'warning' });
         } finally {
             setActionLoading(false);
         }
@@ -167,7 +169,7 @@ function PharmacyRecords() {
         const config = ACTION_CONFIG[type];
 
         if (config.required && !actionReason.trim()) {
-            alert('Please provide a reason.');
+            showToast({ title: 'Please provide a reason.', variant: 'warning' });
             return;
         }
 
@@ -188,12 +190,12 @@ function PharmacyRecords() {
                     reason: actionReason.trim(),
                 });
             }
-            alert(res.data?.message || 'Done');
+            showToast({ title: res.data?.message || 'Done', variant: 'success' });
             applyRecord(res.data?.data);
             setPendingAction(null);
             await fetchRecords();
         } catch (err) {
-            alert(err.response?.data?.message || 'Action failed');
+            showToast({ title: err.response?.data?.message || 'Action failed', variant: 'warning' });
         } finally {
             setActionLoading(false);
         }
@@ -204,11 +206,11 @@ function PharmacyRecords() {
         setActionLoading(true);
         try {
             const res = await api.put(`/admin/pharmacy-records/${record._id}/${type}`);
-            alert(res.data?.message || 'Done');
+            showToast({ title: res.data?.message || 'Done', variant: 'success' });
             applyRecord(res.data?.data);
             await fetchRecords();
         } catch (err) {
-            alert(err.response?.data?.message || 'Action failed');
+            showToast({ title: err.response?.data?.message || 'Action failed', variant: 'warning' });
         } finally {
             setActionLoading(false);
         }
@@ -219,25 +221,30 @@ function PharmacyRecords() {
         setActionLoading(true);
         try {
             await api.patch(`/auth/users/${record._id}`, { isApproved: true });
-            alert(`${record.name} approved`);
+            showToast({ title: `${record.name} approved`, variant: 'success' });
             await fetchRecords();
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to approve');
+            showToast({ title: err.response?.data?.message || 'Failed to approve', variant: 'warning' });
         } finally {
             setActionLoading(false);
         }
     };
 
     const handleRejectPending = async (record) => {
-        const reason = window.prompt(`Reject ${record.name}'s application?\n\nOptional reason:`);
+        const reason = await promptAction({
+            title: `Reject ${record.name}'s application?`,
+            message: 'Optional reason:',
+            placeholder: 'Reason (optional)',
+            confirmText: 'Reject',
+        });
         if (reason === null) return;
         setActionLoading(true);
         try {
             await api.patch(`/auth/users/${record._id}`, { isApproved: false, rejectionReason: reason });
-            alert('Application rejected');
+            showToast({ title: 'Application rejected', variant: 'success' });
             await fetchRecords();
         } catch (err) {
-            alert(err.response?.data?.message || 'Failed to reject');
+            showToast({ title: err.response?.data?.message || 'Failed to reject', variant: 'warning' });
         } finally {
             setActionLoading(false);
         }

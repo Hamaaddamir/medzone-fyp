@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./pharmacist.css";
+import { showToast } from "../utils/toastStore";
 
 function Register() {
   const navigate = useNavigate();
@@ -18,7 +19,7 @@ function Register() {
 
     // Simple validation
     if (!pharmacyName || !licenseNumber || !ownerName || !email || !contactNumber || !address) {
-      alert("Please fill all fields");
+      showToast({ title: "Please fill all fields", variant: "warning" });
       return;
     }
 

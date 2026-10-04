@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import api from '../services/api';
+import { showToast } from '../utils/toastStore';
 
 const PaymentButton = ({ mode = 'order', items, priceId, label, style }) => {
   const [loading, setLoading] = useState(false);
@@ -24,11 +25,11 @@ const PaymentButton = ({ mode = 'order', items, priceId, label, style }) => {
         // Redirect to Stripe Checkout
         window.location.href = data.url;
       } else {
-        alert('Failed to start payment. Please try again.');
+        showToast({ title: 'Failed to start payment. Please try again.', variant: 'warning' });
       }
     } catch (error) {
       console.error('Payment error:', error);
-      alert(error.response?.data?.message || 'Payment failed. Please try again.');
+      showToast({ title: error.response?.data?.message || 'Payment failed. Please try again.', variant: 'warning' });
     } finally {
       setLoading(false);
     }

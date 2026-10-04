@@ -155,7 +155,7 @@ Click **Authorize** (🔒) at the top and paste your JWT token to test protected
                         totalAmount: { type: 'number', example: 241.0 },
                         orderStatus: {
                             type: 'string',
-                            enum: ['Pending', 'Confirmed', 'Assigned', 'Preparing', 'Ready', 'Dispatched', 'Delivered', 'Rejected', 'ready_for_pickup', 'picked_up'],
+                            enum: ['Pending', 'Confirmed', 'Assigned', 'Preparing', 'Ready', 'available_for_pickup', 'Dispatched', 'Delivered', 'Rejected', 'ready_for_pickup', 'picked_up'],
                             example: 'Pending',
                         },
                         orderType: {

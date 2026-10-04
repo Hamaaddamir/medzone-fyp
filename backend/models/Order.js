@@ -118,6 +118,14 @@ const orderSchema = new mongoose.Schema({
             unitName: String,
             quantity: { type: Number, min: 0 },
         }],
+        // Units of this line the cashier could not find when packing the order.
+        // `quantity` above is the quantity actually fulfilled; this records how
+        // many were ordered but missing, so the receipt can say so.
+        shortfallQty: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
 
         // ─── Batch B2 — cost of goods sold, snapshotted at sale time ──────
         // Which physical lots this line drew from, and what they cost, frozen
@@ -263,6 +271,23 @@ const orderSchema = new mongoose.Schema({
         enum: ['Paid', 'COD', 'Pending'],
         default: 'Pending',
     },
+    // Set when the cashier packed less than was ordered. `amount` has already been
+    // taken off totalAmount; `refundDue` is true when the customer had paid in
+    // advance, so that money is now owed back. No refund is issued automatically —
+    // the manager is notified and settles it.
+    shortfall: {
+        amount: { type: Number, default: 0, min: 0 },
+        items: [{
+            _id: false,
+            medicineId: { type: mongoose.Schema.Types.ObjectId, ref: 'Medicine' },
+            name: String,
+            quantity: Number,
+            value: Number,
+        }],
+        refundDue: { type: Boolean, default: false },
+        recordedAt: Date,
+        recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    },
     paymentMethod: {
         type: String,
         // 'credit' is a walk-in sold on the customer's khata (udhaar) — the
@@ -299,8 +324,16 @@ const orderSchema = new mongoose.Schema({
         type: String,
         // 'ready_for_pickup' and 'picked_up' are the pickup flow's tail — they
         // replace 'Ready' → 'Dispatched' → 'Delivered' for orderType 'pickup'.
-        enum: ['Pending', 'Confirmed', 'Assigned', 'Preparing', 'Ready', 'Dispatched', 'Delivered', 'Rejected', 'Returned', 'ready_for_pickup', 'picked_up'],
+        // 'available_for_pickup' (Batch H1) is the broadcast window between 'Ready'
+        // and a rider claiming the order — see utils/dispatch.js.
+        enum: ['Pending', 'Confirmed', 'Assigned', 'Preparing', 'Ready', 'available_for_pickup', 'Dispatched', 'Delivered', 'Rejected', 'Returned', 'ready_for_pickup', 'picked_up'],
         default: 'Pending',
+    },
+    // When the rider broadcast opened. Persisted so a manager's dashboard can tell
+    // a stuck broadcast (older than the escalation window) from a fresh one even
+    // after a server restart has dropped the in-memory timers.
+    dispatchStartedAt: {
+        type: Date,
     },
     deliveryAddress: {
         street: String,

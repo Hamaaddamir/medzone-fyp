@@ -5,6 +5,7 @@ import { useSocket } from '../context/SocketContext';
 import { getMedicineImage } from '../utils/getMedicineImage';
 import { sellingLevels, formatStock } from '../utils/packLevels';
 import { showToast } from '../utils/toastStore';
+import { confirmAction } from '../utils/confirmStore';
 import missedSaleService from '../services/missedSale.service';
 import customerService from '../services/customer.service';
 import CreditOverrideFlow from './CreditOverrideFlow';
@@ -75,6 +76,17 @@ export default function PosScreen() {
   const [orderInHand, setOrderInHand] = useState(null);
   // Per-line "you picked X, the order wants Y" rows from a refused check.
   const [mismatches, setMismatches] = useState([]);
+  // Units of the packing order the cashier could not find, keyed by medicine id
+  // and counted in the same units the packing bar shows. They come off what the
+  // basket has to match, and are recorded as missed sales when the sale completes.
+  // Keyed to the order they were entered for, so picking up a different order
+  // never inherits the last one's shortfall.
+  const [shortfallState, setShortfallState] = useState({ orderId: null, qty: {} });
+  const shortfalls = shortfallState.orderId === orderInHand?._id ? shortfallState.qty : {};
+  const setShortfall = (medicineId, qty) => setShortfallState({
+    orderId: orderInHand?._id,
+    qty: { ...shortfalls, [medicineId]: qty },
+  });
 
   const shiftState = useSyncExternalStore(subscribe, getShiftState);
   const isShiftActive = shiftState.isActive;
@@ -156,7 +168,7 @@ export default function PosScreen() {
         const res = await api.get('/cashier/medicines');
         setMedicines(res.data?.data || []);
       } catch (error) {
-        alert('Failed to load medicines: ' + (error.response?.data?.message || error.message));
+        showToast({ title: 'Failed to load medicines: ' + (error.response?.data?.message || error.message), variant: 'warning' });
       }
     };
     fetchMedicines();
@@ -265,6 +277,30 @@ export default function PosScreen() {
   // yet reading the new field.
   const getStock = (med) => med.stockInBase ?? med.stockQuantity ?? 0;
 
+  // What the order in hand needs, per medicine. Its stock was deducted when the
+  // customer ordered, so the till's free stock does not include these units —
+  // checking the pick against free stock would wrongly block an item the order
+  // legitimately needs. The server confirms the pick against the order itself.
+  const packingNeeds = useMemo(() => {
+    const needs = new Map();
+    for (const it of orderInHand?.items || []) {
+      const id = String(it.medicineId?._id || it.medicineId || '');
+      if (id) needs.set(id, (needs.get(id) || 0) + (Number(it.quantity) || 0));
+    }
+    return needs;
+  }, [orderInHand]);
+
+  // Units of this medicine the packer still has to put in the basket, or null
+  // when it is not part of the order in hand.
+  const packingRequired = (medicineId) => {
+    if (!packingNeeds.has(String(medicineId))) return null;
+    return Math.max(0, packingNeeds.get(String(medicineId)) - (Number(shortfalls[medicineId]) || 0));
+  };
+
+  const lineCheck = (ci) => (packingNeeds.has(String(ci.medicineId))
+    ? { ok: true, wanted: lineBaseQty(ci), available: ci.stockInBase || 0 }
+    : previewLine(ci));
+
   const inCartBaseUnits = (medicineId) => {
     const line = cart.find((ci) => ci.medicineId === medicineId);
     return line ? lineBaseQty(line) : 0;
@@ -297,14 +333,21 @@ export default function PosScreen() {
       const shift = res.data?.data;
       setShift({ isActive: true, clockIn: shift?.clockIn || new Date().toISOString(), loaded: true });
     } catch (error) {
-      alert(error.response?.data?.message || error.message || 'Failed to clock in');
+      showToast({ title: error.response?.data?.message || error.message || 'Failed to clock in', variant: 'warning' });
     } finally {
       setClocking(false);
     }
   };
 
   const handleClockOut = async () => {
-    if (!window.confirm('End shift? You cannot make sales after clocking out.')) return;
+    const confirmed = await confirmAction({
+      title: 'End shift?',
+      message: 'You cannot make sales after clocking out.',
+      confirmText: 'End Shift',
+      cancelText: 'Cancel',
+      danger: true,
+    });
+    if (!confirmed) return;
     setClocking(true);
     try {
       await api.post('/cashier/clock-out');
@@ -317,13 +360,13 @@ export default function PosScreen() {
       setAmountTendered('');
       setSearchQuery('');
     } catch (error) {
-      alert(error.response?.data?.message || error.message || 'Failed to clock out');
+      showToast({ title: error.response?.data?.message || error.message || 'Failed to clock out', variant: 'warning' });
     } finally {
       setClocking(false);
     }
   };
 
-  const hasLineError = cart.some((ci) => !previewLine(ci).ok);
+  const hasLineError = cart.some((ci) => !lineCheck(ci).ok);
   const cashTenderedInsufficient =
     paymentMethod === 'cash' && (amountTendered === '' || Number(amountTendered) < cartTotal);
 
@@ -391,9 +434,9 @@ export default function PosScreen() {
     // Sale" button is already disabled while any line fails this, but a
     // fresh check here covers a stock change that landed between renders.
     for (const ci of cart) {
-      const preview = previewLine(ci);
+      const preview = lineCheck(ci);
       if (!preview.ok) {
-        alert(`Insufficient stock for ${ci.name}. Available: ${formatStock(preview.available, ci.packLevels)}.`);
+        showToast({ title: `Insufficient stock for ${ci.name}. Available: ${formatStock(preview.available, ci.packLevels)}.`, variant: 'warning' });
         return;
       }
     }
@@ -401,7 +444,7 @@ export default function PosScreen() {
     // an amount received would make an udhaar sale impossible to complete.
     if (!isCreditSale && paymentMethod === 'cash'
         && (amountTendered === '' || Number(amountTendered) < cartTotal)) {
-      alert('Enter an amount received that covers the total.');
+      showToast({ title: 'Enter an amount received that covers the total.', variant: 'warning' });
       return;
     }
 
@@ -432,8 +475,17 @@ export default function PosScreen() {
           customerId: creditCustomer._id,
           creditOverrideId: overrideIdArg || creditOverrideId || undefined,
         } : {}),
+        // Units of the packing order that could not be supplied. The server checks
+        // that picked + short equals what was ordered, logs the misses and tells
+        // the customer.
+        ...(orderInHand ? {
+          shortfalls: Object.entries(shortfalls)
+            .filter(([, qty]) => Number(qty) > 0)
+            .map(([medicineId, quantity]) => ({ medicineId, quantity: Number(quantity) })),
+        } : {}),
       });
       setMismatches([]);
+      setShortfallState({ orderId: null, qty: {} });
       setLastOrder({
         ...res.data,
         paymentMethod,
@@ -465,7 +517,7 @@ export default function PosScreen() {
       } else if (data?.code === 'BATCH_OVERRIDE_REJECTED' || data?.code === 'BATCH_CONFLICT') {
         // The chosen lot cannot cover the line. Deliberately NOT falling back
         // to FEFO for the remainder — the cashier picked that lot on purpose.
-        alert(data.message);
+        showToast({ title: data.message, variant: 'warning' });
       } else if (data?.error === 'CREDIT_LIMIT_EXCEEDED') {
         // The server is the authority; if it says over-limit, open the flow
         // even when the till's own preview thought otherwise.
@@ -480,9 +532,9 @@ export default function PosScreen() {
       } else if (data?.code === 'CONTROLLED_DRUG_INFO_REQUIRED' || data?.code === 'INVALID_CNIC') {
         setControlledPrompt((prev) => ({ ...BLANK_CONTROLLED_PROMPT, ...(prev || {}), error: data.message }));
       } else if (data?.code === 'INSUFFICIENT_STOCK' || status === 409) {
-        alert(data?.message || 'Not enough stock for one of these items');
+        showToast({ title: data?.message || 'Not enough stock for one of these items', variant: 'warning' });
       } else {
-        alert('Sale failed: ' + (data?.message || error.message));
+        showToast({ title: 'Sale failed: ' + (data?.message || error.message), variant: 'warning' });
       }
     } finally {
       setLoading(false);
@@ -503,7 +555,7 @@ export default function PosScreen() {
       setMissedSale(null);
       showToast({ title: 'Missed sale logged. Your manager will see it.', variant: 'info', key: 'missed-sale' });
     } catch (error) {
-      alert(error?.message || 'Failed to log the missed sale');
+      showToast({ title: error?.message || 'Failed to log the missed sale', variant: 'warning' });
     } finally {
       setMissedSaving(false);
     }
@@ -670,15 +722,37 @@ export default function PosScreen() {
               📦 Packing order #{orderInHand.orderId}
               <span className="pos-inhand-sub">
                 Scan or add exactly these items, then complete the sale to check
-                your pick and mark the order Ready.
+                your pick and mark the order Ready. If something can&apos;t be
+                supplied, enter how many are missing — it is logged as a missed
+                sale and the customer is told.
               </span>
             </div>
             <ul className="pos-inhand-items">
-              {(orderInHand.items || []).map((it) => (
-                <li key={it.medicineId?._id || it.medicineId || it.name}>
-                  <span className="pos-inhand-qty">{it.quantity}×</span> {it.name}
-                </li>
-              ))}
+              {(orderInHand.items || []).map((it) => {
+                const id = String(it.medicineId?._id || it.medicineId || '');
+                const short = Number(shortfalls[id]) || 0;
+                return (
+                  <li key={id || it.name}>
+                    <span className="pos-inhand-qty">{it.quantity - short}×</span> {it.name}
+                    {short > 0 && (
+                      <span className="pos-inhand-short"> ({short} short — missed sale)</span>
+                    )}
+                    <label className="pos-inhand-short-input">
+                      Missing
+                      <input
+                        type="number"
+                        min="0"
+                        max={it.quantity}
+                        value={short}
+                        onChange={(e) => {
+                          const v = Math.min(it.quantity, Math.max(0, parseInt(e.target.value, 10) || 0));
+                          setShortfall(id, v);
+                        }}
+                      />
+                    </label>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         )}
@@ -784,13 +858,22 @@ export default function PosScreen() {
                     </div>
                     {stock <= 5 && stock > 0 && <span className="low-stock-badge">Low Stock</span>}
                     {stock === 0 && <span className="low-stock-badge">Out of Stock</span>}
-                    <button
-                      className="pos-add-btn"
-                      disabled={stock === 0 || inCart >= stock}
-                      onClick={() => addToCart(med)}
-                    >
-                      {inCart >= stock && stock > 0 ? 'Max in cart' : '+ Add to Cart'}
-                    </button>
+                    {(() => {
+                      // An item on the order being packed is limited by what the
+                      // order needs, not by free stock (already deducted at checkout).
+                      const required = packingRequired(med._id);
+                      const atMax = required !== null ? inCart >= required : inCart >= stock;
+                      const blocked = required !== null ? atMax : (stock === 0 || atMax);
+                      return (
+                        <button
+                          className="pos-add-btn"
+                          disabled={blocked}
+                          onClick={() => addToCart(med)}
+                        >
+                          {atMax && (required !== null || stock > 0) ? 'Max in cart' : '+ Add to Cart'}
+                        </button>
+                      );
+                    })()}
                     {/* The moment it matters most: it is on the shelf list but
                         there is none left, so log the demand right here. */}
                     {stock === 0 && (
@@ -827,7 +910,7 @@ export default function PosScreen() {
             ) : (
               <div>
                 {cart.map((ci) => {
-                  const preview = previewLine(ci);
+                  const preview = lineCheck(ci);
                   const total = ci.units.reduce((sum, u) => {
                     const level = ci.packLevels.find((l) => l.unitName === u.unitName);
                     return sum + u.quantity * (level?.price || 0);

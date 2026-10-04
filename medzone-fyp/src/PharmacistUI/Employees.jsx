@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import employeeService from '../services/employee.service';
 import api from '../services/api';
+import { showToast } from '../utils/toastStore';
+import { confirmAction } from '../utils/confirmStore';
 
 const Employees = () => {
     const [cashiers, setCashiers] = useState([]);
@@ -131,13 +133,13 @@ const Employees = () => {
                 password: formData.password,
                 phone: formData.phone.trim(),
             });
-            alert('Cashier added');
+            showToast({ title: 'Cashier added', variant: 'success' });
             setFormData({ name: '', email: '', password: '', phone: '' });
             setShowAddForm(false);
             await fetchCashiers();
         } catch (err) {
             const msg = err?.message || 'Unknown error';
-            alert(`Error: ${msg}`);
+            showToast({ title: `Error: ${msg}`, variant: 'warning' });
         } finally {
             setAdding(false);
         }
@@ -148,16 +150,17 @@ const Employees = () => {
         const confirmMsg = target
             ? `Activate ${cashier.name}?`
             : `Disable ${cashier.name}?`;
-        if (!window.confirm(confirmMsg)) return;
+        const confirmed = await confirmAction({ title: confirmMsg, message: '', confirmText: target ? 'Activate' : 'Disable', cancelText: 'Cancel', danger: !target });
+        if (!confirmed) return;
 
         toggleActionLoading(cashier._id, true);
         try {
             await employeeService.toggleEmployee(cashier._id);
-            alert(`Cashier ${target ? 'activated' : 'deactivated'}`);
+            showToast({ title: `Cashier ${target ? 'activated' : 'deactivated'}`, variant: 'success' });
             await fetchCashiers();
         } catch (err) {
             const msg = err?.message || 'Unknown error';
-            alert(`Error: ${msg}`);
+            showToast({ title: `Error: ${msg}`, variant: 'warning' });
         } finally {
             toggleActionLoading(cashier._id, false);
         }
@@ -165,37 +168,38 @@ const Employees = () => {
 
     const handleResetPassword = async (cashier) => {
         if (!newPassword) {
-            alert('Please enter a new password.');
+            showToast({ title: 'Please enter a new password.', variant: 'warning' });
             return;
         }
         if (newPassword.length < 6) {
-            alert('Password must be at least 6 characters long.');
+            showToast({ title: 'Password must be at least 6 characters long.', variant: 'warning' });
             return;
         }
         toggleActionLoading(cashier._id, true);
         try {
             await employeeService.resetPassword(cashier._id, newPassword);
-            alert('Password reset successfully');
+            showToast({ title: 'Password reset successfully', variant: 'success' });
             setResetPasswordId(null);
             setNewPassword('');
         } catch (err) {
             const msg = err?.message || 'Unknown error';
-            alert(`Failed: ${msg}`);
+            showToast({ title: `Failed: ${msg}`, variant: 'warning' });
         } finally {
             toggleActionLoading(cashier._id, false);
         }
     };
 
     const handleRemove = async (cashier) => {
-        if (!window.confirm('Are you sure? This cannot be undone.')) return;
+        const confirmed = await confirmAction({ title: 'Are you sure?', message: 'This cannot be undone.', confirmText: 'Remove', cancelText: 'Cancel', danger: true });
+        if (!confirmed) return;
         toggleActionLoading(cashier._id, true);
         try {
             await employeeService.deleteEmployee(cashier._id);
-            alert('Cashier removed');
+            showToast({ title: 'Cashier removed', variant: 'success' });
             await fetchCashiers();
         } catch (err) {
             const msg = err?.message || 'Unknown error';
-            alert(`Error: ${msg}`);
+            showToast({ title: `Error: ${msg}`, variant: 'warning' });
         } finally {
             toggleActionLoading(cashier._id, false);
         }

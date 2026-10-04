@@ -263,7 +263,7 @@ router.get('/top-employees', protect, ceoOnly, async (req, res) => {
 
         // Online orders prepared by cashier (assignedTo, status Ready or Delivered)
         const onlineSales = await Order.aggregate([
-            { $match: { assignedTo: { $in: cashierIds }, orderStatus: { $in: ['Ready', 'Dispatched', 'Delivered', 'ready_for_pickup', 'picked_up'] } } },
+            { $match: { assignedTo: { $in: cashierIds }, orderStatus: { $in: ['Ready', 'available_for_pickup', 'Dispatched', 'Delivered', 'ready_for_pickup', 'picked_up'] } } },
             { $group: { _id: '$assignedTo', totalSales: { $sum: '$totalAmount' }, totalOrders: { $sum: 1 } } },
         ]);
 

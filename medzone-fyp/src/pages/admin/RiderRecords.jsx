@@ -4,6 +4,8 @@ import api, { mediaUrl } from '../../services/api';
 import reviewService from '../../services/review.service';
 import StarRating from '../../components/StarRating';
 import { ratingColor, isLowRated, LOW_RATING_THRESHOLD } from '../../utils/rating';
+import { showToast } from '../../utils/toastStore';
+import { confirmAction } from '../../utils/confirmStore';
 import './AdminPages.css';
 
 // Server-side status filters, matching riderStatusFilters in routes/admin.js.
@@ -329,7 +331,7 @@ function RiderRecords() {
         const config = ACTION_CONFIG[type];
 
         if (config.required && !actionReason.trim()) {
-            alert('Please provide a reason.');
+            showToast({ title: 'Please provide a reason.', variant: 'warning' });
             return;
         }
 
@@ -339,12 +341,12 @@ function RiderRecords() {
             if (config.withSeverity) body.severity = actionSeverity;
 
             const res = await api.put(`/admin/riders/${record._id}/${type}`, body);
-            alert(res.data?.message || 'Done');
+            showToast({ title: res.data?.message || 'Done', variant: 'success' });
             applyRecord(res.data?.data);
             setPendingAction(null);
             await fetchRecords();
         } catch (err) {
-            alert(err.response?.data?.message || 'Action failed');
+            showToast({ title: err.response?.data?.message || 'Action failed', variant: 'warning' });
         } finally {
             setActionLoading(false);
         }
@@ -355,11 +357,11 @@ function RiderRecords() {
         setActionLoading(true);
         try {
             const res = await api.put(`/admin/riders/${record._id}/${type}`);
-            alert(res.data?.message || 'Done');
+            showToast({ title: res.data?.message || 'Done', variant: 'success' });
             applyRecord(res.data?.data);
             await fetchRecords();
         } catch (err) {
-            alert(err.response?.data?.message || 'Action failed');
+            showToast({ title: err.response?.data?.message || 'Action failed', variant: 'warning' });
         } finally {
             setActionLoading(false);
         }
@@ -367,7 +369,14 @@ function RiderRecords() {
 
     // Delete a review and refresh the rider's rating from the response.
     const deleteReview = async (id) => {
-        if (!window.confirm('Delete this review? The rider\'s average is recalculated without it.')) return;
+        const confirmed = await confirmAction({
+            title: 'Delete this review?',
+            message: "The rider's average is recalculated without it.",
+            confirmText: 'Delete',
+            cancelText: 'Cancel',
+            danger: true,
+        });
+        if (!confirmed) return;
         setActionLoading(true);
         try {
             const res = await reviewService.deleteRiderReview(id);
@@ -385,7 +394,7 @@ function RiderRecords() {
             const refreshed = await reviewService.getRiderStats(selected._id).catch(() => null);
             if (refreshed) setStats(refreshed);
         } catch (err) {
-            alert(err.message || 'Failed to delete the review');
+            showToast({ title: err.message || 'Failed to delete the review', variant: 'warning' });
         } finally {
             setActionLoading(false);
         }

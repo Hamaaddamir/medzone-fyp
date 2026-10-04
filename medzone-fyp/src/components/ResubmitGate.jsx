@@ -1,6 +1,7 @@
 import { useState } from "react";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { showToast } from "../utils/toastStore";
 
 /**
  * Hook to determine whether the document-resubmission gate is active for the
@@ -122,7 +123,7 @@ const ResubmitGate = () => {
     if (submitting) return;
 
     if (Object.keys(documents).length === 0) {
-      alert("Please upload at least one document before resubmitting.");
+      showToast({ title: "Please upload at least one document before resubmitting.", variant: "warning" });
       return;
     }
 
@@ -138,10 +139,10 @@ const ResubmitGate = () => {
         headers: { "Content-Type": "multipart/form-data" },
       });
 
-      alert("Documents resubmitted. Awaiting admin approval.");
+      showToast({ title: "Documents resubmitted. Awaiting admin approval.", variant: "success" });
       await refreshUser();
     } catch (err) {
-      alert(err.response?.data?.message || "Failed to resubmit documents. Please try again.");
+      showToast({ title: err.response?.data?.message || "Failed to resubmit documents. Please try again.", variant: "warning" });
     } finally {
       setSubmitting(false);
     }

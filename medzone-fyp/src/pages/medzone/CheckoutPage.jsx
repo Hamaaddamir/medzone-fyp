@@ -6,6 +6,7 @@ import medicineService from "../../services/medicine.service";
 import pharmacyService from "../../services/pharmacy.service";
 import PrescriptionUpload from "../../components/medzone/PrescriptionUpload";
 import { PROVINCES, citiesFor, OTHER_CITY } from "../../utils/pakistanLocations";
+import { showToast } from "../../utils/toastStore";
 import "./user-medicines.css";
 
 // One cart line's cost and its human description, both derived from the
@@ -172,23 +173,23 @@ function CheckoutPage() {
 
   const handlePlaceOrder = async () => {
     if (!isPickup && !address.state.trim()) {
-      alert("Please select your province.");
+      showToast({ title: "Please select your province.", variant: "warning" });
       return;
     }
     if (!isPickup && !address.city.trim()) {
-      alert(cityIsOther ? "Please enter your city." : "Please select your city.");
+      showToast({ title: cityIsOther ? "Please enter your city." : "Please select your city.", variant: "warning" });
       return;
     }
     if (!isPickup && !address.street.trim()) {
-      alert("Please enter your delivery address.");
+      showToast({ title: "Please enter your delivery address.", variant: "warning" });
       return;
     }
     if (!contactNumber.trim()) {
-      alert("Please enter your contact number.");
+      showToast({ title: "Please enter your contact number.", variant: "warning" });
       return;
     }
     if (needsPrescription && !prescriptionUrl) {
-      alert("Please upload a prescription — one or more items require it.");
+      showToast({ title: "Please upload a prescription — one or more items require it.", variant: "warning" });
       return;
     }
 
@@ -212,7 +213,7 @@ function CheckoutPage() {
     try {
       if (paymentMethod === "Online") {
         if (total < 150) {
-          alert("Minimum Rs 150 required for online payment");
+          showToast({ title: "Minimum Rs 150 required for online payment", variant: "warning" });
           setPlacingOrder(false);
           return;
         }
@@ -246,11 +247,15 @@ function CheckoutPage() {
         paymentMethod: "COD",
         prescriptionUrl,
       });
-      alert(isPickup ? "Pickup order placed! We'll notify you when it's ready." : "Order placed!");
+      showToast({
+        title: isPickup ? "Pickup order placed!" : "Order placed!",
+        message: isPickup ? "We'll notify you when it's ready." : "",
+        variant: "success",
+      });
       clearCart(pharmacyId);
       navigate("/medzone/track-order");
     } catch (err) {
-      alert(err.response?.data?.message || "Failed to place order. Please try again.");
+      showToast({ title: err.response?.data?.message || "Failed to place order. Please try again.", variant: "warning" });
     } finally {
       setPlacingOrder(false);
     }

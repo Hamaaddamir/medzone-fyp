@@ -715,3 +715,85 @@
     color: #b91c1c;
     font-size: 0.85rem;
 }
+
+/* ── Rider-picks order pool (Batch H1) ──
+   Pinned above everything else in the rider shell so a new order is seen on
+   whichever tab the rider is on. Sits under the offer sheet (z-index 1200): a
+   manager's direct assignment must still win over a broadcast card. */
+.rdr-pool {
+    position: fixed;
+    top: 10px;
+    left: 0;
+    right: 0;
+    margin: 0 auto;
+    width: calc(100% - 20px);
+    max-width: 460px;
+    z-index: 1100;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.rdr-pool-card {
+    background: #fff;
+    border: 2px solid #10b981;
+    border-radius: 14px;
+    padding: 12px 14px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+    animation: rdr-slide-up 0.22s ease;
+}
+
+.rdr-pool-card-gone {
+    border-color: #d1d5db;
+    opacity: 0.85;
+}
+
+.rdr-pool-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.rdr-pool-timer {
+    font-size: 18px;
+    font-weight: 800;
+    color: #059669;
+    min-width: 40px;
+    text-align: right;
+}
+
+.rdr-pool-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 8px 0 10px;
+}
+
+.rdr-pool-earn {
+    font-size: 22px;
+    font-weight: 800;
+    color: #059669;
+}
+
+.rdr-pool-taken {
+    text-align: center;
+    font-weight: 700;
+    color: #6b7280;
+    padding: 10px 0 2px;
+}
+
+/* ── Zone fallback when location is denied (Batch H2) ── */
+.rdr-zone-picker {
+    margin: 0 12px 12px;
+}
+
+.rdr-zone-select {
+    width: 100%;
+    min-height: 44px;
+    border: 1.5px solid #d1d5db;
+    border-radius: 10px;
+    padding: 0 12px;
+    font-size: 15px;
+    background: #fff;
+}

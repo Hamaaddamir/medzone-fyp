@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import billingService from '../services/billing.service';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { showToast } from '../utils/toastStore';
 
 const Billing = () => {
     const navigate = useNavigate();
@@ -93,7 +94,7 @@ const Billing = () => {
             console.error('Revenue fetch failed', err);
             const msg = err?.response?.data?.message || 'Failed to load revenue data';
             setRevenueError(msg);
-            alert(msg);
+            showToast({ title: msg, variant: 'warning' });
         } finally {
             setRevenueLoading(false);
         }
@@ -105,11 +106,11 @@ const Billing = () => {
 
     const applyDateRange = () => {
         if (!startDate || !endDate) {
-            alert('Please select both start and end dates.');
+            showToast({ title: 'Please select both start and end dates.', variant: 'warning' });
             return;
         }
         if (startDate > endDate) {
-            alert('Start date must be on or before end date.');
+            showToast({ title: 'Start date must be on or before end date.', variant: 'warning' });
             return;
         }
         fetchFilteredRevenue({ startDate, endDate });

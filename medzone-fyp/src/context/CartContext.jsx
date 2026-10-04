@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { sellingLevels, findLevel } from '../utils/packLevels';
 import { useAuth } from "./AuthContext";
+import { confirmAction } from "../utils/confirmStore";
+import { showToast } from "../utils/toastStore";
 
 const CartContext = createContext(null);
 
@@ -96,20 +98,27 @@ export const CartProvider = ({ children }) => {
   // cart and every other storefront buy point use. A bare number is still
   // accepted from any older caller and treated as that many of the
   // medicine's OWN base unit, its historical meaning.
-  const addToCart = (pharmacyId, pharmacyName, medicine, selection = { unitName: undefined, quantity: 1 }) => {
+  const addToCart = async (pharmacyId, pharmacyName, medicine, selection = { unitName: undefined, quantity: 1 }) => {
     const existingPharmacyId = Object.keys(carts)[0];
 
     if (existingPharmacyId && existingPharmacyId !== pharmacyId) {
       const existingName = carts[existingPharmacyId]?.pharmacyName || "another pharmacy";
-      const confirmed = window.confirm(
-        `Your cart has items from ${existingName}. Adding from ${pharmacyName} will clear your current cart. Continue?`
-      );
-      if (!confirmed) return;
+      const confirmed = await confirmAction({
+        title: "Replace your cart?",
+        message: `Your cart has items from ${existingName}. Adding from ${pharmacyName} will clear your current cart. Continue?`,
+        confirmText: "Replace cart",
+        cancelText: "Cancel",
+        danger: true,
+      });
+      if (!confirmed) return false;
       setCarts(() => buildCartWithItem({}, pharmacyId, pharmacyName, medicine, selection));
-      return;
+      showToast({ title: "Added to cart", variant: "success" });
+      return true;
     }
 
     setCarts((prev) => buildCartWithItem(prev, pharmacyId, pharmacyName, medicine, selection));
+    showToast({ title: "Added to cart", variant: "success" });
+    return true;
   };
 
   const asSelection = (medicine, selection) => {

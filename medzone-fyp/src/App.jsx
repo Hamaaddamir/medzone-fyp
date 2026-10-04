@@ -91,6 +91,8 @@ const ChatPage = lazy(() => import("./chat/ChatPage"));
 // Components
 import ChatWidget from "./components/ChatWidget";
 import ToastContainer from "./components/ToastContainer";
+import ConfirmDialog from "./components/ConfirmDialog";
+import PromptDialog from "./components/PromptDialog";
 
 // 404 Page
 // Shown while a lazily-loaded staff page's chunk is fetched. Deliberately quiet
@@ -110,6 +112,32 @@ function RouteFallback() {
       }}
     >
       Loading…
+    </div>
+  );
+}
+
+// Shown while AuthContext resolves the initial session check, before any
+// route (and therefore any per-page skeleton) has mounted. Mimics the real
+// Header + UserNav + content grid shape so there's no layout jump once auth
+// resolves and the actual route takes over.
+function AppSkeleton() {
+  return (
+    <div>
+      <div className="skeleton app-skeleton-header"></div>
+      <div className="skeleton app-skeleton-nav"></div>
+      <div className="app-skeleton-content">
+        <div className="skeleton app-skeleton-hero"></div>
+        <div className="skeleton-grid">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div className="skeleton-card" key={i}>
+              <div className="skeleton-image"></div>
+              <div className="skeleton-title"></div>
+              <div className="skeleton-line short"></div>
+              <div className="skeleton-line medium"></div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -251,11 +279,7 @@ function AppContent() {
     staffAreas.some((area) => location.pathname.startsWith(area));
 
   if (loading) {
-    return (
-      <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100vh" }}>
-        <p>Loading...</p>
-      </div>
-    );
+    return <AppSkeleton />;
   }
 
   return (
@@ -391,6 +415,8 @@ export default function App() {
           {/* Outside the Router on purpose: a toast raised during navigation
               must not be unmounted by the route change that triggered it. */}
           <ToastContainer />
+          <ConfirmDialog />
+          <PromptDialog />
           <Router>
             <AppContent />
           </Router>

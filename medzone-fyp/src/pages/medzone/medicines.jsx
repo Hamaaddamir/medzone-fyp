@@ -408,7 +408,6 @@ function Medicines() {
                           return;
                         }
                         addToCart(med.pharmacistId?._id || med.pharmacistId, med.pharmacistId?.pharmacyName || "Pharmacy", med, qtyOf(med._id));
-                        alert("Added to cart");
                       }}
                     >
                       {outOfStock ? "Out of Stock" : "Add to Cart"}

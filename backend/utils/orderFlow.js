@@ -41,7 +41,12 @@ export const ONLINE_NEXT = {
     Confirmed: ['Assigned', 'Preparing', 'Ready', 'Rejected'],
     Assigned: ['Preparing', 'Ready', 'Rejected'],
     Preparing: ['Ready', 'Rejected'],
-    Ready: ['Dispatched', 'Delivered', 'Rejected'],
+    Ready: ['available_for_pickup', 'Dispatched', 'Delivered', 'Rejected'],
+    // Batch H1: the rider broadcast window. A rider's accept (or the manager's
+    // manual Assign Rider) returns the order to 'Ready' with a rider attached —
+    // the exact state the pre-H1 accept produced — so arrived-pharmacy,
+    // picked-up and the OTP flow downstream are untouched.
+    available_for_pickup: ['Ready', 'Dispatched', 'Rejected'],
     // A dispatched order can come back: the customer refuses it at the door and
     // the rider carries it to the pharmacy, where the return OTP closes it out.
     Dispatched: ['Delivered', 'Rejected', 'Returned'],
@@ -76,7 +81,7 @@ export function validateTransition(order, next) {
         // rather than the generic one below, so both the manager's Dispatch
         // button and the rider's own pickup-confirmation route (which reuses
         // this same validator) surface exactly why.
-        if (next === 'Dispatched' && !isPickup && order.orderStatus !== 'Ready') {
+        if (next === 'Dispatched' && !isPickup && !['Ready', 'available_for_pickup'].includes(order.orderStatus)) {
             return { ok: false, message: 'Order must be marked Ready by cashier before dispatching' };
         }
         return {

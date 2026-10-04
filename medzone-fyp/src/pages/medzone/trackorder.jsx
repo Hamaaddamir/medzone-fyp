@@ -54,6 +54,7 @@ const STATUS_LABEL = {
   Dispatched: "Out for Delivery",
   Preparing: "Being Prepared",
   Ready: "Being Prepared",
+  available_for_pickup: "Finding a rider",
 };
 const labelOf = (status) => STATUS_LABEL[status] || status;
 
@@ -68,7 +69,9 @@ const stepStatusFor = (order) => {
   if (isPickupOrder(order)) {
     return order.orderStatus === "Assigned" ? "Confirmed" : order.orderStatus;
   }
-  return order.orderStatus === "Ready" ? "Preparing" : order.orderStatus;
+  return order.orderStatus === "Ready" || order.orderStatus === "available_for_pickup"
+    ? "Preparing"
+    : order.orderStatus;
 };
 
 function getStepClass(step, orderStatus, steps = STATUS_STEPS) {
@@ -99,6 +102,7 @@ const STATUS_NOTE = {
   Assigned: "A pharmacy team member has picked up your order.",
   Preparing: "Your medicines are being packed.",
   Ready: "Your medicines are being packed.",
+  available_for_pickup: "Your medicines are packed — we are finding a rider.",
   Dispatched: "Your rider is on the way to you.",
   Delivered: "Delivered — thanks for ordering with MeDZone.",
   Rejected: "The pharmacy could not fulfil this order.",
@@ -128,6 +132,7 @@ function getStatusBadge(status) {
     Assigned: "status-assigned",
     Preparing: "status-preparing",
     Ready: "status-ready",
+    available_for_pickup: "status-ready",
     Dispatched: "status-dispatched",
     Delivered: "status-delivered",
     Rejected: "status-rejected",

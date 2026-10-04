@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
+import { showToast } from '../utils/toastStore';
 import './MyOrders.css';
 import './cashier.css';
 
@@ -9,6 +10,7 @@ import './cashier.css';
 const STATUS_LABEL = {
   ready_for_pickup: 'Ready for Pickup',
   picked_up: 'Picked Up',
+  available_for_pickup: 'Ready',
 };
 const statusLabel = (status) => STATUS_LABEL[status] || status;
 
@@ -22,6 +24,7 @@ const CARD_ACCENT = {
   Assigned: '#3b82f6',
   Preparing: '#f59e0b',
   Ready: '#10b981',
+  available_for_pickup: '#10b981',
   ready_for_pickup: '#f59e0b',
   picked_up: '#10b981',
   Delivered: '#10b981',
@@ -31,6 +34,7 @@ const STATUS_STYLE = {
   Assigned: { background: '#dbeafe', color: '#1e40af' },
   Preparing: { background: '#fef3c7', color: '#92400e' },
   Ready: { background: '#d1fae5', color: '#065f46' },
+  available_for_pickup: { background: '#d1fae5', color: '#065f46' },
   ready_for_pickup: { background: '#fef3c7', color: '#92400e' },
   picked_up: { background: '#d1fae5', color: '#065f46' },
   Delivered: { background: '#d1fae5', color: '#065f46' },
@@ -243,7 +247,7 @@ export default function MyOrders() {
       setOrders((prev) => prev.map((o) => (o._id === order._id ? { ...o, orderStatus: 'picked_up' } : o)));
       fetchStats();
     } catch (err) {
-      alert('Failed: ' + (err.response?.data?.message || err.message));
+      showToast({ title: 'Failed: ' + (err.response?.data?.message || err.message), variant: 'warning' });
     } finally {
       setActionLoading((prev) => ({ ...prev, [order._id]: false }));
     }
@@ -267,7 +271,7 @@ export default function MyOrders() {
         </button>
       );
     }
-    if (status === 'Ready') {
+    if (status === 'Ready' || status === 'available_for_pickup') {
       return <span className="mo-wait">⏳ Waiting for manager to dispatch</span>;
     }
     if (status === 'ready_for_pickup') {

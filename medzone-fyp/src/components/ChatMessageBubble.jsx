@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { mediaUrl } from '../services/api';
 import chatService from '../services/chat.service';
+import { showToast } from '../utils/toastStore';
 import './ChatMessageBubble.css';
 
 // Must match DELETE_FOR_EVERYONE_WINDOW_MS in backend/routes/chat.js. The server
@@ -181,7 +182,7 @@ export default function ChatMessageBubble({ message, isOwn, onRemove, onRedact }
       setOpenMenu(null);
       onRemove?.(message._id);
     } catch (err) {
-      alert(err?.message || 'Failed to delete message');
+      showToast({ title: err?.message || 'Failed to delete message', variant: 'warning' });
       setBusy(false);
     }
   };
@@ -192,7 +193,7 @@ export default function ChatMessageBubble({ message, isOwn, onRemove, onRedact }
       await chatService.deleteMessageForEveryone(message._id);
       onRedact?.(message._id);
     } catch (err) {
-      alert(err?.message || 'Failed to delete message');
+      showToast({ title: err?.message || 'Failed to delete message', variant: 'warning' });
     } finally {
       setBusy(false);
       setOpenMenu(null);

@@ -14,8 +14,10 @@ import { normalizeLegacyStock } from '../utils/medicinePricing.js';
 import { protect, cashierOnly } from '../middleware/auth.js';
 import { emitTo } from '../socket.js';
 import { notifyUser, notifyBranch } from '../utils/notify.js';
+import { startDispatch } from '../utils/dispatch.js';
 import { isValidStripLooseQty } from '../utils/stripLooseConversion.js';
-import { syncBaseStockFromLegacy } from '../utils/baseUnits.js';
+import { syncBaseStockFromLegacy, effectivePackLevels } from '../utils/baseUnits.js';
+import MissedSale from '../models/MissedSale.js';
 import { resolveLineUnits, deductAndConsume, StockRefused } from '../utils/saleConsumption.js';
 
 const router = express.Router();
@@ -81,6 +83,17 @@ const markOrderReady = async (order, cashier) => {
     order.orderStatus = isPickup ? 'ready_for_pickup' : 'Ready';
     await order.save();
 
+    // Batch H1: a delivery order is offered to nearby riders as soon as it is
+    // Ready. A failed broadcast must not undo the cashier's hand-off — the
+    // manager's Assign Rider still works on a Ready order.
+    if (!isPickup) {
+        try {
+            await startDispatch(order);
+        } catch (error) {
+            console.error(`Failed to start dispatch for order ${order._id}: ${error.message}`);
+        }
+    }
+
     // Notify the manager of this branch that the order is ready.
     // Addressed by pharmacistId like every other emit in the codebase.
     // branchId is optional on the schema and is only set by PUT
@@ -120,6 +133,133 @@ const markOrderReady = async (order, cashier) => {
     }
 
     return order;
+};
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+// Keep the first `keep` units of a line's lot draw (FEFO order), dropping the rest.
+const trimLots = (lots, keep) => {
+    let left = keep;
+    const out = [];
+    for (const lot of lots || []) {
+        const q = Math.min(lot.quantityConsumed || 0, left);
+        if (q > 0) out.push({ medicineBatchId: lot.medicineBatchId, quantityConsumed: q, costAtSale: lot.costAtSale });
+        left -= q;
+    }
+    return out;
+};
+
+/**
+ * Take the units a cashier could not find off an order they are packing.
+ *
+ * Each affected line keeps the quantity actually fulfilled (the line is dropped
+ * if none), with its price, cost and lot draw scaled to match, and the order
+ * total comes down by the value lost. Stock is deliberately NOT put back: it was
+ * deducted when the customer ordered and the units are not physically there, so
+ * returning them would invent shelf stock. Mutates the order; the caller saves.
+ *
+ * @returns {Promise<Array<{medicineId: string, name: string, quantity: number, value: number}>>}
+ */
+const applyShortfall = async (order, shortfallByMed, cashier) => {
+    const meds = new Map(
+        (await Medicine.find({ _id: { $in: [...shortfallByMed.keys()] } })
+            .select('unitsPerStrip baseUnit packLevels dosageForm packSize price stripPrice loosePrice'))
+            .map((m) => [m._id.toString(), m])
+    );
+    const remaining = new Map(shortfallByMed);
+    const records = [];
+    const nextItems = [];
+    let lostValue = 0;
+
+    for (const item of order.items) {
+        const id = String(item.medicineId?._id || item.medicineId || '');
+        const cut = Math.min(remaining.get(id) || 0, item.quantity);
+        if (cut <= 0) {
+            nextItems.push(item);
+            continue;
+        }
+        remaining.set(id, (remaining.get(id) || 0) - cut);
+
+        const value = round2((item.totalPrice * cut) / item.quantity);
+        lostValue += value;
+        records.push({ medicineId: id, name: item.name, quantity: cut, value });
+
+        const keep = item.quantity - cut;
+        if (keep === 0) continue; // nothing of this line was supplied
+
+        const med = meds.get(id);
+        const unitsPerStrip = med?.unitsPerStrip || 1;
+        const baseName = med ? effectivePackLevels(med).find((l) => l.factorFromBase === 1)?.unitName : null;
+        const plain = item.toObject();
+        nextItems.push({
+            ...plain,
+            quantity: keep,
+            totalPrice: round2((item.totalPrice * keep) / item.quantity),
+            cogs: round2(((item.cogs || 0) * keep) / item.quantity),
+            stripQty: Math.floor(keep / unitsPerStrip),
+            looseQty: keep % unitsPerStrip,
+            unitsSold: baseName ? [{ unitName: baseName, quantity: keep }] : plain.unitsSold,
+            batchConsumption: trimLots(plain.batchConsumption, keep),
+            shortfallQty: (item.shortfallQty || 0) + cut,
+        });
+    }
+
+    order.items = nextItems;
+    order.totalAmount = round2(Math.max(0, order.totalAmount - lostValue));
+    if (order.subtotal > 0) order.subtotal = round2(Math.max(0, order.subtotal - lostValue));
+    order.shortfall = {
+        amount: round2(lostValue),
+        items: records,
+        // Paid in advance means the customer is owed this back. No automatic
+        // refund exists — the manager is told and settles it.
+        refundDue: order.paymentStatus === 'Paid',
+        recordedAt: new Date(),
+        recordedBy: cashier.id,
+    };
+    return records;
+};
+
+/**
+ * After a shortfall order has been saved: log each miss as a MissedSale (linked
+ * to the order, so demand reports see it), tell the customer what they will not
+ * receive, and tell the manager — flagging a refund when the order was prepaid.
+ */
+const recordShortfall = async (order, records, cashier) => {
+    try {
+        await MissedSale.insertMany(records.map((r) => ({
+            medicineName: r.name,
+            medicineId: r.medicineId,
+            requestedQty: r.quantity,
+            reason: 'out_of_stock',
+            pharmacistId: order.pharmacistId,
+            loggedBy: cashier.id,
+            orderId: order._id,
+        })));
+    } catch (error) {
+        console.error(`Failed to log missed sales for order ${order._id}: ${error.message}`);
+    }
+
+    const list = records.map((r) => `${r.name} ×${r.quantity}`).join(', ');
+    const refundDue = !!order.shortfall?.refundDue;
+    const amount = order.shortfall?.amount || 0;
+
+    await notifyUser({
+        userId: order.customerId,
+        type: 'general',
+        title: 'Part of your order is unavailable',
+        body: `Order ${order.orderId}: we could not supply ${list}. Your order total is now Rs ${order.totalAmount}.`
+            + (refundDue ? ` A refund of Rs ${amount} for the missing items is being arranged.` : ''),
+        relatedId: order._id,
+    });
+    emitTo(`user_${order.customerId}`, 'order_update', { orderId: order._id, status: order.orderStatus });
+
+    await notifyBranch(order.pharmacistId, {
+        type: 'general',
+        title: refundDue ? 'Refund owed to customer' : 'Order packed with a shortfall',
+        body: `${cashier.name} could not supply ${list} for order ${order.orderId}.`
+            + (refundDue ? ` The customer paid in advance — Rs ${amount} is owed back.` : ''),
+        relatedId: order._id,
+    });
 };
 
 /**
@@ -221,9 +361,14 @@ router.get('/medicines', protect, cashierOnly, async (req, res) => {
 
         // Batch A additions: unitsPerStrip/stripPrice/loosePrice/sellableLoose/
         // stockInStrips/stockLoose drive the POS's two-tier quantity inputs.
+        // The base-unit fields (baseUnit, packLevels, stockInBase, dosageForm,
+        // packSize) MUST be here: the till rebuilds a medicine's selling levels
+        // from them, and without them it invents a "Unit" level the sale route
+        // then refuses ("'Unit' is not a sellable unit for Panadol Extra").
         const medicines = await Medicine.find({ pharmacistId: managerId }).select(
             '_id name genericName price stockQuantity manufacturer image ' +
-            'unitsPerStrip stripPrice loosePrice sellableLoose stockInStrips stockLoose rackLocation isControlledDrug'
+            'unitsPerStrip stripPrice loosePrice sellableLoose stockInStrips stockLoose rackLocation isControlledDrug ' +
+            'baseUnit packLevels stockInBase dosageForm packSize'
         );
 
         res.json({ success: true, count: medicines.length, data: medicines });
@@ -550,8 +695,46 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
             orderStatus: { $in: CASHIER_IN_HAND_STATUSES },
         });
 
+        // ─── Packing shortfall ───────────────────────────────────────────────
+        // Items the cashier could not find. They are taken OFF what the basket
+        // must match: the check becomes "picked + short = ordered" per medicine.
+        // Only meaningful while an order is in hand.
+        const shortfallByMed = new Map();
+        for (const s of Array.isArray(req.body.shortfalls) ? req.body.shortfalls : []) {
+            const id = String(s?.medicineId || '');
+            const qty = Number(s?.quantity);
+            if (!id || !Number.isInteger(qty) || qty <= 0) {
+                return res.status(400).json({ success: false, message: 'Each shortfall needs a medicine and a whole quantity' });
+            }
+            shortfallByMed.set(id, (shortfallByMed.get(id) || 0) + qty);
+        }
+        if (shortfallByMed.size > 0 && !inHand) {
+            return res.status(400).json({ success: false, message: 'A shortfall can only be recorded against an order you are packing' });
+        }
+
         if (inHand) {
-            if (!itemsExactlyMatch(matchableItems, inHand.items)) {
+            const requested = summarizeItems(inHand.items);
+            for (const [id, qty] of shortfallByMed) {
+                if (!requested.has(id)) {
+                    return res.status(400).json({ success: false, message: 'A shortfall names a medicine that is not on this order' });
+                }
+                if (qty > requested.get(id)) {
+                    return res.status(400).json({ success: false, message: 'A shortfall is larger than the quantity ordered' });
+                }
+            }
+            // What the basket has to equal once the shortfall is taken off.
+            const requiredItems = [...requested]
+                .map(([id, qty]) => ({ medicineId: id, quantity: qty - (shortfallByMed.get(id) || 0) }))
+                .filter((i) => i.quantity > 0);
+            if (requiredItems.length === 0) {
+                return res.status(400).json({
+                    success: false,
+                    code: 'ORDER_FULLY_SHORT',
+                    message: 'Nothing on this order can be supplied. Ask the manager to reject it instead.',
+                });
+            }
+
+            if (!itemsExactlyMatch(matchableItems, requiredItems)) {
                 // Name the medicines on BOTH sides, not just the ones in the cart —
                 // a missing item has no cart line to read a name from.
                 const nameById = new Map(medicineInfoMap);
@@ -569,9 +752,15 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
                     message: `This doesn't match order #${inHand.orderId} you're preparing. Check the items and quantities, then complete the sale again.`,
                     code: 'ORDER_MISMATCH',
                     orderId: inHand.orderId,
-                    mismatches: describeMismatch(matchableItems, inHand.items, flatNames),
+                    mismatches: describeMismatch(matchableItems, requiredItems, flatNames),
                 });
             }
+
+            // The pick matches. If part of the order could not be supplied, the
+            // order itself now says what was actually fulfilled.
+            const shortfallRecords = shortfallByMed.size > 0
+                ? await applyShortfall(inHand, shortfallByMed, req.user)
+                : [];
 
             // Note: a cart discount is ignored on this path, deliberately. This
             // branch confirms a pick against an order that was already priced
@@ -580,11 +769,16 @@ router.post('/sale', protect, cashierOnly, async (req, res) => {
             // Discounting an online order belongs to the checkout flow, not the
             // counter.
             await markOrderReady(inHand, req.user);
+            if (shortfallRecords.length > 0) {
+                await recordShortfall(inHand, shortfallRecords, req.user);
+            }
             const isPickup = inHand.orderType === 'pickup';
 
             return res.status(200).json({
                 success: true,
                 code: 'ORDER_READY',
+                // What could not be supplied, so the receipt can say so.
+                shortfalls: shortfallRecords,
                 orderId: inHand._id,
                 orderIdDisplay: inHand.orderId,
                 orderType: inHand.orderType,
@@ -1333,6 +1527,7 @@ router.get('/my-notifications', protect, cashierOnly, async (req, res) => {
                 case 'Preparing':
                     return 'preparing';
                 case 'Ready':
+                case 'available_for_pickup':
                 case 'ready_for_pickup':
                     return 'ready';
                 case 'Delivered':

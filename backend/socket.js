@@ -1,6 +1,7 @@
 import { Server } from 'socket.io';
 import { verifyToken } from './utils/jwt.js';
 import User from './models/User.js';
+import { setRiderPosition, clearRiderPosition } from './utils/riderPositions.js';
 import Message from './models/Message.js';
 import Conversation from './models/Conversation.js';
 import { previewUpdate } from './utils/chatPreview.js';
@@ -322,6 +323,32 @@ export const initSocket = (server) => {
             }
         });
 
+        // ── Rider position (Batches H1/H2) ────────────────────────
+        // The rider app reports where it is — the browser's real GPS fix, or the
+        // centre of the zone they picked after denying location — every 5s on a
+        // delivery and every 30s when idle. Held in memory (utils/riderPositions.js)
+        // so the dispatch broadcast can find riders within a radius of the
+        // pharmacy; nothing here touches the database. This is NOT the
+        // `rider_location` event below, which advances a simulated route index for
+        // the customer's tracking map and is unrelated.
+        let lastPositionAt = 0;
+        socket.on('rider_location_update', ({ lat, lng, source } = {}) => {
+            if (socket.user.role !== 'rider') return;
+            if (typeof lat !== 'number' || typeof lng !== 'number') return;
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+            if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
+            // The client's own timestamp is ignored: freshness is judged on the
+            // server's clock, which a rider cannot set.
+            const now = Date.now();
+            if (now - lastPositionAt < 2000) return;
+            lastPositionAt = now;
+
+            setRiderPosition(userId, {
+                lat, lng, socketId: socket.id,
+                source: source === 'zone' ? 'zone' : 'gps',
+            });
+        });
+
         // ── Rider location ────────────────────────────────────────
         // The rider app advances an index into its cached route every 5 seconds
         // (position is simulated, same posture as everywhere else rider location
@@ -407,6 +434,7 @@ export const initSocket = (server) => {
         // ── Disconnect ───────────────────────────────────────────
         socket.on('disconnect', async () => {
             onlineUsers.delete(userId);
+            clearRiderPosition(userId, socket.id);
             announcePresence(userId, false);
             console.log(`🔴 User disconnected: ${socket.user.name}`);
 

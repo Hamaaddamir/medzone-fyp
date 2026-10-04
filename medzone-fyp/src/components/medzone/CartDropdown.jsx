@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useCart } from "../../context/CartContext.jsx";
 import MedicineImage from "../MedicineImage";
 import { getMedicineImage } from "../../utils/getMedicineImage";
+import { confirmAction } from "../../utils/confirmStore";
 import "./CartDropdown.css";
 
 const STOCK_WARNING_MS = 2000;
@@ -54,9 +55,15 @@ function CartDropdown({ onClose }) {
     navigate(`/checkout/${activePharmacyId}`);
   };
 
-  const handleClearCart = () => {
+  const handleClearCart = async () => {
     if (!activePharmacyId) return;
-    if (window.confirm("Remove all items from your cart?")) {
+    const confirmed = await confirmAction({
+      title: "Clear your cart?",
+      message: "Remove all items from your cart?",
+      confirmText: "Clear Cart",
+      danger: true,
+    });
+    if (confirmed) {
       clearCart(activePharmacyId);
     }
   };
